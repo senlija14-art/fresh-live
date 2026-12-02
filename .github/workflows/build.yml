@@ -1,0 +1,48 @@
+
+name: Fresh Live Android Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+
+      - name: Create Android Project
+        run: |
+          flutter create --platforms=android --org com.freshlive app
+
+      - name: Copy App Files
+        run: |
+          cp pubspec.yaml app/pubspec.yaml
+          cp -r lib/. app/lib/
+          if [ -d assets ]; then
+            cp -r assets app/assets
+          fi
+
+      - name: Install Dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build APK
+        working-directory: app
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fresh-Live-APK
+          path: app/build/app/outputs/flutter-apk/app-release.apk
