@@ -1,11 +1,61 @@
-import 'package:flutter/material.dart';
 
-class ProfileScreen extends StatelessWidget {
+import 'package:flutter/material.dart';
+import 'edit_profile_screen.dart';
+
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
   static const Color darkGreen = Color(0xFF003D25);
   static const Color mainGreen = Color(0xFF008B45);
   static const Color gold = Color(0xFFFFD45C);
+
+  String name = 'Fresh Live User';
+  String bio = 'Welcome to Fresh Live';
+  String country = 'Bangladesh';
+  String gender = 'Male';
+  String birthDate = 'Not selected';
+
+  Future<void> _editProfile() async {
+    final result = await Navigator.push<Map<String, String>>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => EditProfileScreen(
+          name: name,
+          bio: bio,
+          country: country,
+          gender: gender,
+          birthDate: birthDate,
+        ),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        name = result['name'] ?? name;
+        bio = result['bio'] ?? bio;
+        country = result['country'] ?? country;
+        gender = result['gender'] ?? gender;
+        birthDate = result['birthDate'] ?? birthDate;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profile updated successfully'),
+        ),
+      );
+    }
+  }
+
+  void _showMessage(String title) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$title পরের ধাপে যুক্ত হবে')),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -17,13 +67,7 @@ class ProfileScreen extends StatelessWidget {
         foregroundColor: Colors.white,
         actions: [
           IconButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Settings পরের ধাপে যুক্ত হবে'),
-                ),
-              );
-            },
+            onPressed: () => _showMessage('Settings'),
             icon: const Icon(Icons.settings),
           ),
         ],
@@ -54,9 +98,10 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Fresh Live User',
-                    style: TextStyle(
+                  Text(
+                    name,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 21,
                       fontWeight: FontWeight.bold,
@@ -70,6 +115,17 @@ class ProfileScreen extends StatelessWidget {
                       fontSize: 13,
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '$country • $gender',
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    bio,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white),
+                  ),
                   const SizedBox(height: 14),
                   const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -81,7 +137,11 @@ class ProfileScreen extends StatelessWidget {
                         style: TextStyle(color: gold),
                       ),
                       SizedBox(width: 18),
-                      Icon(Icons.workspace_premium, color: gold, size: 18),
+                      Icon(
+                        Icons.workspace_premium,
+                        color: gold,
+                        size: 18,
+                      ),
                       SizedBox(width: 5),
                       Text(
                         'VIP Normal',
@@ -92,7 +152,9 @@ class ProfileScreen extends StatelessWidget {
                 ],
               ),
             ),
+
             const SizedBox(height: 18),
+
             Row(
               children: [
                 _infoCard('Coins', '0', Icons.monetization_on),
@@ -102,14 +164,44 @@ class ProfileScreen extends StatelessWidget {
                 _infoCard('Followers', '0', Icons.people),
               ],
             ),
+
             const SizedBox(height: 20),
-            _menuItem(Icons.edit, 'Edit Profile'),
-            _menuItem(Icons.account_balance_wallet, 'My Wallet'),
-            _menuItem(Icons.workspace_premium, 'VIP Center'),
-            _menuItem(Icons.card_giftcard, 'My Gifts'),
-            _menuItem(Icons.people, 'My Friends'),
-            _menuItem(Icons.settings, 'Settings'),
-            _menuItem(Icons.help_outline, 'Help & Support'),
+
+            _menuItem(
+              Icons.edit,
+              'Edit Profile',
+              _editProfile,
+            ),
+            _menuItem(
+              Icons.account_balance_wallet,
+              'My Wallet',
+              () => _showMessage('My Wallet'),
+            ),
+            _menuItem(
+              Icons.workspace_premium,
+              'VIP Center',
+              () => _showMessage('VIP Center'),
+            ),
+            _menuItem(
+              Icons.card_giftcard,
+              'My Gifts',
+              () => _showMessage('My Gifts'),
+            ),
+            _menuItem(
+              Icons.people,
+              'My Friends',
+              () => _showMessage('My Friends'),
+            ),
+            _menuItem(
+              Icons.settings,
+              'Settings',
+              () => _showMessage('Settings'),
+            ),
+            _menuItem(
+              Icons.help_outline,
+              'Help & Support',
+              () => _showMessage('Help & Support'),
+            ),
           ],
         ),
       ),
@@ -123,7 +215,9 @@ class ProfileScreen extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: const Color(0xFFD5EBDD)),
+          border: Border.all(
+            color: const Color(0xFFD5EBDD),
+          ),
         ),
         child: Column(
           children: [
@@ -150,7 +244,11 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _menuItem(IconData icon, String title) {
+  Widget _menuItem(
+    IconData icon,
+    String title,
+    VoidCallback onTap,
+  ) {
     return Card(
       color: Colors.white,
       elevation: 1,
@@ -169,7 +267,7 @@ class ProfileScreen extends StatelessWidget {
           size: 15,
           color: Colors.black45,
         ),
-        onTap: () {},
+        onTap: onTap,
       ),
     );
   }
