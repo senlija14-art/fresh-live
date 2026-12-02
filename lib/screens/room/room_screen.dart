@@ -2,7 +2,14 @@
 import 'package:flutter/material.dart';
 
 class RoomScreen extends StatefulWidget {
-  const RoomScreen({super.key});
+  final String roomName;
+  final int seatCount;
+
+  const RoomScreen({
+    super.key,
+    this.roomName = 'Fresh Live Room',
+    this.seatCount = 12,
+  });
 
   @override
   State<RoomScreen> createState() => _RoomScreenState();
@@ -14,8 +21,19 @@ class _RoomScreenState extends State<RoomScreen> {
   static const Color gold = Color(0xFFFFD45C);
 
   bool isMuted = false;
+  late List<String> seats;
 
-  final List<String> seats = List.generate(12, (index) => '');
+  @override
+  void initState() {
+    super.initState();
+
+    final count = [12, 15, 30].contains(widget.seatCount)
+        ? widget.seatCount
+        : 12;
+
+    seats = List.generate(count, (index) => '');
+    seats[0] = 'You';
+  }
 
   void joinSeat(int index) {
     setState(() {
@@ -34,29 +52,24 @@ class _RoomScreenState extends State<RoomScreen> {
       appBar: AppBar(
         backgroundColor: darkGreen,
         foregroundColor: Colors.white,
-        title: const Text('Fresh Live Room'),
-        actions: [
-          IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.more_vert),
-          ),
-        ],
+        title: Text(widget.roomName),
       ),
       body: Column(
         children: [
           const SizedBox(height: 15),
-          const Text(
-            'Welcome to Fresh Live',
-            style: TextStyle(
+          Text(
+            widget.roomName,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
               color: gold,
               fontSize: 22,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Host: Fresh Live Host  •  Room ID: 10001',
-            style: TextStyle(color: Colors.white70),
+          Text(
+            'Host: You  •  Room Seats: ${seats.length}',
+            style: const TextStyle(color: Colors.white70),
           ),
           const SizedBox(height: 25),
           Expanded(
@@ -82,7 +95,9 @@ class _RoomScreenState extends State<RoomScreen> {
                         height: 58,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: occupied ? mainGreen : Colors.white12,
+                          color: occupied
+                              ? mainGreen
+                              : Colors.white12,
                           border: Border.all(
                             color: gold,
                             width: 2,
