@@ -1,6 +1,7 @@
 
-
 import 'package:flutter/material.dart';
+import '../profile/profile_screen.dart';
+import '../message/message_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -73,26 +74,39 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: darkGreen,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildHeader(),
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    _buildBanner(),
-                    _buildSpecialCards(),
-                    _buildCountryList(),
-                    _buildRoomGrid(),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+      body: IndexedStack(
+        index: selectedBottom,
+        children: [
+          _buildHomePage(),
+          _buildSimplePage('Game', Icons.sports_esports),
+          _buildSimplePage('Discover', Icons.explore),
+          const MessageScreen(),
+          const ProfileScreen(),
+        ],
       ),
       bottomNavigationBar: _buildBottomNavigation(),
+    );
+  }
+
+  Widget _buildHomePage() {
+    return SafeArea(
+      child: Column(
+        children: [
+          _buildHeader(),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  _buildBanner(),
+                  _buildSpecialCards(),
+                  _buildCountryList(),
+                  _buildRoomGrid(),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -111,11 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.mic,
-                color: gold,
-                size: 35,
-              ),
+              const Icon(Icons.mic, color: gold, size: 35),
               const SizedBox(width: 7),
               const Text(
                 'Fresh ',
@@ -134,15 +144,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const Spacer(),
-              const Icon(Icons.search, color: Colors.white, size: 28),
-              const SizedBox(width: 18),
-              const Icon(
-                Icons.notifications_none,
-                color: Colors.white,
-                size: 27,
+              IconButton(
+                onPressed: () => _showMessage('Search'),
+                icon: const Icon(Icons.search, color: Colors.white),
               ),
-              const SizedBox(width: 12),
-              const Icon(Icons.more_vert, color: Colors.white),
+              IconButton(
+                onPressed: () => _showMessage('Notifications'),
+                icon: const Icon(
+                  Icons.notifications_none,
+                  color: Colors.white,
+                ),
+              ),
+              IconButton(
+                onPressed: () => _showMessage('More Options'),
+                icon: const Icon(Icons.more_vert, color: Colors.white),
+              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -167,7 +183,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       borderRadius: BorderRadius.circular(25),
                       border: Border.all(
                         color: selected ? gold : Colors.transparent,
-                        width: 1,
                       ),
                     ),
                     child: Text(
@@ -275,9 +290,21 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildSpecialCards() {
     final items = [
-      {'title': 'CP', 'icon': Icons.favorite, 'color': Color(0xFF8C4A19)},
-      {'title': 'Family', 'icon': Icons.people, 'color': Color(0xFF673B8C)},
-      {'title': 'Rank', 'icon': Icons.workspace_premium, 'color': Color(0xFF245B9B)},
+      {
+        'title': 'CP',
+        'icon': Icons.favorite,
+        'color': Color(0xFF8C4A19),
+      },
+      {
+        'title': 'Family',
+        'icon': Icons.people,
+        'color': Color(0xFF673B8C),
+      },
+      {
+        'title': 'Rank',
+        'icon': Icons.workspace_premium,
+        'color': Color(0xFF245B9B),
+      },
     ];
 
     return SizedBox(
@@ -289,37 +316,40 @@ class _HomeScreenState extends State<HomeScreen> {
         itemBuilder: (context, index) {
           final item = items[index];
 
-          return Container(
-            width: (MediaQuery.of(context).size.width - 40) / 3,
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: gold, width: 2),
-              gradient: LinearGradient(
-                colors: [
-                  item['color'] as Color,
-                  darkGreen,
+          return GestureDetector(
+            onTap: () => _showMessage(item['title'] as String),
+            child: Container(
+              width: (MediaQuery.of(context).size.width - 40) / 3,
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: gold, width: 2),
+                gradient: LinearGradient(
+                  colors: [
+                    item['color'] as Color,
+                    darkGreen,
+                  ],
+                ),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    item['icon'] as IconData,
+                    color: gold,
+                    size: 28,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    item['title'] as String,
+                    style: const TextStyle(
+                      color: gold,
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ],
               ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  item['icon'] as IconData,
-                  color: gold,
-                  size: 28,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  item['title'] as String,
-                  style: const TextStyle(
-                    color: gold,
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
             ),
           );
         },
@@ -385,9 +415,7 @@ class _HomeScreenState extends State<HomeScreen> {
         childAspectRatio: 0.57,
       ),
       itemBuilder: (context, index) {
-        final room = rooms[index];
-
-        return _buildRoomCard(room);
+        return _buildRoomCard(rooms[index]);
       },
     );
   }
@@ -495,7 +523,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             colors: [gold, darkGold],
                           ),
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: Colors.white, width: 1),
+                          border: Border.all(color: Colors.white),
                         ),
                         child: Text(
                           room['vip'] as String,
@@ -541,13 +569,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     width: double.infinity,
                     height: 35,
                     child: ElevatedButton(
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('লাইভ রুম ফিচার পরের ধাপে যুক্ত হবে'),
-                          ),
-                        );
-                      },
+                      onPressed: () => _showMessage(
+                        'লাইভ রুম ফিচার পরের ধাপে যুক্ত হবে',
+                      ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: mainGreen,
                         foregroundColor: Colors.white,
@@ -555,9 +579,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       child: const Text(
                         'Join',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),
                   ),
@@ -566,6 +588,34 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSimplePage(String title, IconData icon) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4FBF6),
+      appBar: AppBar(
+        title: Text(title),
+        backgroundColor: darkGreen,
+        foregroundColor: Colors.white,
+      ),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 70, color: mainGreen),
+            const SizedBox(height: 12),
+            Text(
+              '$title Coming Soon',
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: darkGreen,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -623,6 +673,12 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }),
       ),
+    );
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
     );
   }
 }
