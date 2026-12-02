@@ -2,7 +2,20 @@
 import 'package:flutter/material.dart';
 
 class EditProfileScreen extends StatefulWidget {
-  const EditProfileScreen({super.key});
+  final String name;
+  final String bio;
+  final String country;
+  final String gender;
+  final String birthDate;
+
+  const EditProfileScreen({
+    super.key,
+    required this.name,
+    required this.bio,
+    required this.country,
+    required this.gender,
+    required this.birthDate,
+  });
 
   @override
   State<EditProfileScreen> createState() =>
@@ -13,19 +26,70 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   static const Color darkGreen = Color(0xFF003D25);
   static const Color mainGreen = Color(0xFF008B45);
 
-  final nameController =
-      TextEditingController(text: 'Fresh Live User');
+  late final TextEditingController nameController;
+  late final TextEditingController bioController;
 
-  final bioController =
-      TextEditingController(text: 'Welcome to Fresh Live');
+  late String selectedCountry;
+  late String selectedGender;
+  late String selectedBirthDate;
 
-  String selectedCountry = 'Bangladesh';
+  final List<String> countries = [
+    'Bangladesh',
+    'India',
+    'Pakistan',
+    'Philippines',
+    'Others',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+
+    nameController = TextEditingController(text: widget.name);
+    bioController = TextEditingController(text: widget.bio);
+    selectedCountry = widget.country;
+    selectedGender = widget.gender;
+    selectedBirthDate = widget.birthDate;
+  }
 
   @override
   void dispose() {
     nameController.dispose();
     bioController.dispose();
     super.dispose();
+  }
+
+  Future<void> _selectBirthDate() async {
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime(2000, 1, 1),
+      firstDate: DateTime(1950),
+      lastDate: DateTime.now(),
+    );
+
+    if (picked != null) {
+      setState(() {
+        selectedBirthDate =
+            '${picked.day}/${picked.month}/${picked.year}';
+      });
+    }
+  }
+
+  void _saveProfile() {
+    final name = nameController.text.trim();
+
+    if (name.length < 3) {
+      _showMessage('কমপক্ষে ৩ অক্ষরের নাম দিন');
+      return;
+    }
+
+    Navigator.pop(context, {
+      'name': name,
+      'bio': bioController.text.trim(),
+      'country': selectedCountry,
+      'gender': selectedGender,
+      'birthDate': selectedBirthDate,
+    });
   }
 
   @override
@@ -50,43 +114,42 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 color: Colors.white,
               ),
             ),
-            TextButton(
-              onPressed: () {
-                _showMessage('ছবি পরিবর্তনের ব্যবস্থা পরে যুক্ত হবে');
-              },
-              child: const Text(
-                'Change Profile Photo',
-                style: TextStyle(color: mainGreen),
+            const SizedBox(height: 10),
+            const Text(
+              'Profile Photo',
+              style: TextStyle(
+                color: mainGreen,
+                fontWeight: FontWeight.bold,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
+
             _field(
               label: 'Your Name',
               controller: nameController,
               icon: Icons.person,
             ),
+
             const SizedBox(height: 16),
+
             _field(
               label: 'About Me',
               controller: bioController,
               icon: Icons.info,
               maxLines: 3,
             ),
+
             const SizedBox(height: 16),
+
             DropdownButtonFormField<String>(
               value: selectedCountry,
               decoration: const InputDecoration(
                 labelText: 'Country',
                 prefixIcon: Icon(Icons.flag),
                 filled: true,
+                fillColor: Colors.white,
               ),
-              items: const [
-                'Bangladesh',
-                'India',
-                'Pakistan',
-                'Philippines',
-                'Others',
-              ].map((country) {
+              items: countries.map((country) {
                 return DropdownMenuItem(
                   value: country,
                   child: Text(country),
@@ -100,26 +163,72 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 }
               },
             ),
+
+            const SizedBox(height: 16),
+
+            DropdownButtonFormField<String>(
+              value: selectedGender,
+              decoration: const InputDecoration(
+                labelText: 'Gender',
+                prefixIcon: Icon(Icons.person_outline),
+                filled: true,
+                fillColor: Colors.white,
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'Male',
+                  child: Text('Male'),
+                ),
+                DropdownMenuItem(
+                  value: 'Female',
+                  child: Text('Female'),
+                ),
+                DropdownMenuItem(
+                  value: 'Other',
+                  child: Text('Other'),
+                ),
+              ],
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() {
+                    selectedGender = value;
+                  });
+                }
+              },
+            ),
+
+            const SizedBox(height: 16),
+
+            InkWell(
+              onTap: _selectBirthDate,
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'Date of Birth',
+                  prefixIcon: Icon(Icons.calendar_month),
+                  filled: true,
+                  fillColor: Colors.white,
+                ),
+                child: Text(selectedBirthDate),
+              ),
+            ),
+
             const SizedBox(height: 28),
+
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 52,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: mainGreen,
                   foregroundColor: Colors.white,
                 ),
-                onPressed: () {
-                  if (nameController.text.trim().length < 3) {
-                    _showMessage('কমপক্ষে ৩ অক্ষরের নাম দিন');
-                    return;
-                  }
-
-                  _showMessage('প্রোফাইল সেভ করার ব্যবস্থা পরে যুক্ত হবে');
-                },
+                onPressed: _saveProfile,
                 child: const Text(
                   'Save Changes',
-                  style: TextStyle(fontSize: 16),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
