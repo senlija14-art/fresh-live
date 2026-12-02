@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 import '../profile/profile_screen.dart';
 import '../message/message_screen.dart';
+import '../room/create_room_screen.dart';
+import '../room/room_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -43,6 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'vip': 'SVIP1',
       'emoji': '👩🏻',
       'color': Color(0xFF176B32),
+      'seats': 12,
     },
     {
       'name': 'বন্ধুদের আড্ডা',
@@ -51,6 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'vip': 'SVIP2',
       'emoji': '🧑🏻',
       'color': Color(0xFF263D55),
+      'seats': 12,
     },
     {
       'name': 'গানের আসর 🎵',
@@ -59,6 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'vip': 'SVIP1',
       'emoji': '👩🏻‍🎤',
       'color': Color(0xFF7939A5),
+      'seats': 12,
     },
     {
       'name': 'খোলামেলা আড্ডা',
@@ -67,8 +72,48 @@ class _HomeScreenState extends State<HomeScreen> {
       'vip': 'SVIP3',
       'emoji': '🧑🏽',
       'color': Color(0xFF9B5726),
+      'seats': 12,
     },
   ];
+
+  Future<void> _openCreateRoom() async {
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const CreateRoomScreen(),
+      ),
+    );
+
+    if (!mounted || result == null) return;
+
+    setState(() {
+      rooms.insert(0, {
+        'name': result['name'] as String,
+        'country': '🇧🇩 Bangladesh',
+        'viewers': '1',
+        'vip': 'HOST',
+        'emoji': '🎤',
+        'color': const Color(0xFF008B45),
+        'seats': result['seats'],
+        'category': result['category'],
+        'isPrivate': result['isPrivate'],
+      });
+    });
+
+    _showMessage('তোমার রুম তৈরি হয়েছে!');
+  }
+
+  void _joinRoom(Map<String, dynamic> room) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => RoomScreen(
+          roomName: room['name'] as String,
+          seatCount: room['seats'] as int,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +142,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: SingleChildScrollView(
               child: Column(
                 children: [
+                  _buildCreateRoomButton(),
                   _buildBanner(),
                   _buildSpecialCards(),
                   _buildCountryList(),
@@ -106,6 +152,34 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildCreateRoomButton() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      child: SizedBox(
+        width: double.infinity,
+        height: 52,
+        child: ElevatedButton.icon(
+          onPressed: _openCreateRoom,
+          icon: const Icon(Icons.add_circle),
+          label: const Text(
+            'Create Your Own Room',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: gold,
+            foregroundColor: darkGreen,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -569,9 +643,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     width: double.infinity,
                     height: 35,
                     child: ElevatedButton(
-                      onPressed: () => _showMessage(
-                        'লাইভ রুম ফিচার পরের ধাপে যুক্ত হবে',
-                      ),
+                      onPressed: () => _joinRoom(room),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: mainGreen,
                         foregroundColor: Colors.white,
