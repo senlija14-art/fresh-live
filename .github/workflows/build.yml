@@ -33,6 +33,10 @@ jobs:
       - name: Create Android Project
         run: flutter create --platforms=android --org com.freshlive app
 
+      - name: Fix Kotlin Version
+        run: |
+          sed -i -E 's/(id "org\.jetbrains\.kotlin\.android" version ")[^"]+/\12.2.0/' app/android/settings.gradle
+
       - name: Fix Android Minimum SDK
         run: |
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 22/' app/android/app/build.gradle.kts
