@@ -1,9 +1,11 @@
 
-
 class AppConstants {
   static const String appName = 'Fresh Live';
 
   static const String appTagline = 'Connect, Talk & Make Friends';
+
+  // ZEGOCLOUD Configuration
+  static const int zegoAppId = 0;840528243
 
   static const String defaultCountry = 'Bangladesh';
 
