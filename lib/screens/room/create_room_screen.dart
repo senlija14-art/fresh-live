@@ -46,7 +46,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       return;
     }
 
-    final roomData = {
+    final Map<String, dynamic> roomData = {
       'name': roomName,
       'category': selectedCategory,
       'seats': selectedSeats,
@@ -79,7 +79,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               ),
             ),
             const SizedBox(height: 20),
-
             const Text(
               'Room Name',
               style: TextStyle(
@@ -88,7 +87,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               ),
             ),
             const SizedBox(height: 8),
-
             TextField(
               controller: roomNameController,
               maxLength: 30,
@@ -105,9 +103,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 ),
               ),
             ),
-
             const SizedBox(height: 20),
-
             const Text(
               'Room Category',
               style: TextStyle(
@@ -116,7 +112,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               ),
             ),
             const SizedBox(height: 8),
-
             DropdownButtonFormField<String>(
               value: selectedCategory,
               decoration: InputDecoration(
@@ -131,7 +126,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 ),
               ),
               items: categories.map((category) {
-                return DropdownMenuItem(
+                return DropdownMenuItem<String>(
                   value: category,
                   child: Text(category),
                 );
@@ -144,9 +139,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 }
               },
             ),
-
             const SizedBox(height: 24),
-
             const Text(
               'Number of Seats',
               style: TextStyle(
@@ -155,7 +148,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               ),
             ),
             const SizedBox(height: 12),
-
             Row(
               children: [12, 15, 30].map((seatCount) {
                 final selected = selectedSeats == seatCount;
@@ -188,9 +180,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 );
               }).toList(),
             ),
-
             const SizedBox(height: 20),
-
             Container(
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -212,7 +202,10 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                   color: mainGreen,
                 ),
                 value: isPrivate,
-                activeThumbColor: mainGreen,
+
+                // Flutter 3.24.5 compatible property
+                activeColor: mainGreen,
+
                 onChanged: (value) {
                   setState(() {
                     isPrivate = value;
@@ -220,9 +213,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 },
               ),
             ),
-
             const SizedBox(height: 30),
-
             SizedBox(
               width: double.infinity,
               height: 52,
