@@ -10,7 +10,7 @@ class VipModel {
   const VipModel({
     required this.id,
     required this.name,
-    this.level = 1,
+    this.level = 1, 
     this.requiredCoins = 0,
     this.frameUrl = '',
     this.badgeUrl = '',
