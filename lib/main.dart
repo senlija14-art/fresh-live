@@ -7,8 +7,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Supabase.initialize(
-    url: 'YOUR_SUPABASE_PROJECT_URL',
-    anonKey: 'YOUR_SUPABASE_PUBLISHABLE_KEY',
+    url: 'https://udiovoxipdrdfwddtarc.supabase.co/rest/v1/
+    anonKey: 'sb_publishable_-lhoEI92g6TiwXLQH2yhtA_hlgcPJa5
   );
 
   runApp(const FreshLiveApp());
