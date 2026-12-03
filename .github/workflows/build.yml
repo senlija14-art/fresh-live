@@ -33,6 +33,10 @@ jobs:
       - name: Create Android Project
         run: flutter create --platforms=android --org com.freshlive app
 
+      - name: Fix Android Minimum SDK
+        run: |
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 22/' app/android/app/build.gradle.kts
+
       - name: Copy App Files
         run: |
           cp pubspec.yaml app/pubspec.yaml
