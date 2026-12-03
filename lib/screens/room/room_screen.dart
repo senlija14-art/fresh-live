@@ -6,7 +6,12 @@ const Color mainGreen = Color(0xFF063323);
 const Color brightGreen = Color(0xFF20D99A);
 
 class RoomScreen extends StatefulWidget {
-  const RoomScreen({super.key});
+  final String roomName;
+
+  const RoomScreen({
+    super.key,
+    this.roomName = 'Fresh Live',
+  });
 
   @override
   State<RoomScreen> createState() => _RoomScreenState();
@@ -68,21 +73,23 @@ class _RoomScreenState extends State<RoomScreen> {
                               ),
                             ),
                             const SizedBox(width: 10),
-                            const Expanded(
+                            Expanded(
                               child: Column(
                                 crossAxisAlignment:
                                     CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Fresh Live',
-                                    style: TextStyle(
+                                    widget.roomName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 18,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                                  SizedBox(height: 4),
-                                  Text(
+                                  const SizedBox(height: 4),
+                                  const Text(
                                     'Live Voice Room',
                                     style: TextStyle(
                                       color: Colors.white70,
@@ -285,9 +292,7 @@ class _RoomScreenState extends State<RoomScreen> {
                               ),
                             ],
                           ),
-
                           const SizedBox(height: 22),
-
                           const Row(
                             children: [
                               CircleAvatar(
@@ -308,9 +313,7 @@ class _RoomScreenState extends State<RoomScreen> {
                               ),
                             ],
                           ),
-
                           const SizedBox(height: 25),
-
                           Container(
                             width: double.infinity,
                             padding: const EdgeInsets.all(15),
@@ -326,9 +329,7 @@ class _RoomScreenState extends State<RoomScreen> {
                               ),
                             ),
                           ),
-
                           const SizedBox(height: 35),
-
                           const Text(
                             'Enjoy your time in Fresh Live!',
                             style: TextStyle(
