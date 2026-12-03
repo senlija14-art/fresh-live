@@ -5,14 +5,14 @@ const Color darkGreen = Color(0xFF001B12);
 const Color mainGreen = Color(0xFF063323);
 const Color brightGreen = Color(0xFF20D99A);
 
-class AdorRoomScreen extends StatefulWidget {
-  const AdorRoomScreen({super.key});
+class RoomScreen extends StatefulWidget {
+  const RoomScreen({super.key});
 
   @override
-  State<AdorRoomScreen> createState() => _AdorRoomScreenState();
+  State<RoomScreen> createState() => _RoomScreenState();
 }
 
-class _AdorRoomScreenState extends State<AdorRoomScreen> {
+class _RoomScreenState extends State<RoomScreen> {
   int selectedTab = 0;
   final List<bool> micSeats = List.filled(8, false);
 
@@ -44,71 +44,72 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              // TOP PROFILE HEADER
+              // TOP HEADER
               Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(12),
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.16),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Row(
-                        children: [
-                          const CircleAvatar(
-                            radius: 25,
-                            backgroundColor: brightGreen,
-                            child: Icon(
-                              Icons.person,
-                              color: Colors.white,
-                              size: 30,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          const Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'আদর',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.16),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Row(
+                          children: [
+                            const CircleAvatar(
+                              radius: 25,
+                              backgroundColor: brightGreen,
+                              child: Icon(
+                                Icons.person,
+                                color: Colors.white,
+                                size: 30,
                               ),
-                              SizedBox(height: 4),
-                              Text(
-                                'ID: 1214267',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(width: 18),
-                          IconButton(
-                            onPressed: () =>
-                                showMessage('Room Information'),
-                            icon: const Icon(
-                              Icons.card_giftcard_outlined,
-                              color: Colors.white,
-                              size: 27,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 10),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Fresh Live',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  SizedBox(height: 4),
+                                  Text(
+                                    'Live Voice Room',
+                                    style: TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () =>
+                                  showMessage('Room Information'),
+                              icon: const Icon(
+                                Icons.card_giftcard_outlined,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    const Spacer(),
                     IconButton(
                       onPressed: () => Navigator.pop(context),
                       icon: const Icon(
                         Icons.power_settings_new,
                         color: Colors.white,
-                        size: 39,
+                        size: 35,
                       ),
                     ),
                   ],
@@ -119,7 +120,7 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 25,
-                  vertical: 10,
+                  vertical: 8,
                 ),
                 child: Row(
                   children: [
@@ -128,7 +129,7 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
                       color: Colors.amber,
                       size: 30,
                     ),
-                    const SizedBox(width: 25),
+                    const SizedBox(width: 20),
                     const Text(
                       '0',
                       style: TextStyle(
@@ -155,7 +156,7 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
                 ),
               ),
 
-              // EIGHT MICROPHONE SEATS
+              // MICROPHONE SEATS
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: GridView.builder(
@@ -182,8 +183,8 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
                       child: Column(
                         children: [
                           Container(
-                            width: 78,
-                            height: 78,
+                            width: 70,
+                            height: 70,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: micSeats[index]
@@ -203,7 +204,7 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
                               color: micSeats[index]
                                   ? brightGreen
                                   : Colors.white54,
-                              size: 38,
+                              size: 35,
                             ),
                           ),
                           const SizedBox(height: 7),
@@ -244,13 +245,12 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
                   children: [
                     SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(
-                        25, 15, 85, 10,
+                        20, 15, 85, 10,
                       ),
                       child: Column(
                         crossAxisAlignment:
                             CrossAxisAlignment.start,
                         children: [
-                          // WELCOME MESSAGE
                           Row(
                             crossAxisAlignment:
                                 CrossAxisAlignment.start,
@@ -266,13 +266,15 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
                               Expanded(
                                 child: Container(
                                   padding: const EdgeInsets.all(12),
-                                  color: Colors.black26,
+                                  decoration: BoxDecoration(
+                                    color: Colors.black26,
+                                    borderRadius:
+                                        BorderRadius.circular(10),
+                                  ),
                                   child: const Text(
-                                    'Welcome to the room! The platform '
-                                    'strictly prohibits minors from '
-                                    'broadcasting or posting any content '
-                                    'that endangers the safety of minors. '
-                                    'Please respect each other and chat kindly!',
+                                    'Welcome to Fresh Live! '
+                                    'Please respect each other '
+                                    'and chat kindly!',
                                     style: TextStyle(
                                       color: Colors.white,
                                       fontSize: 16,
@@ -286,10 +288,9 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
 
                           const SizedBox(height: 22),
 
-                          // USER INFORMATION
-                          Row(
+                          const Row(
                             children: [
-                              const CircleAvatar(
+                              CircleAvatar(
                                 radius: 21,
                                 backgroundColor: brightGreen,
                                 child: Icon(
@@ -297,9 +298,9 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
                                   color: Colors.white,
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              const Text(
-                                'আদর ♂',
+                              SizedBox(width: 10),
+                              Text(
+                                'Fresh Live Host',
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 18,
@@ -310,7 +311,6 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
 
                           const SizedBox(height: 25),
 
-                          // JOIN MESSAGE
                           Container(
                             width: double.infinity,
                             padding: const EdgeInsets.all(15),
@@ -319,7 +319,7 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Text(
-                              'আদর joined the room',
+                              'A user joined the room',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 17,
@@ -330,9 +330,7 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
                           const SizedBox(height: 35),
 
                           const Text(
-                            'Super Winner is heating up! Start '
-                            'the game during the event and room '
-                            'owners can also share 10% of the prize pool!',
+                            'Enjoy your time in Fresh Live!',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 16,
@@ -346,17 +344,17 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
                     // RIGHT SIDE GIFTS
                     Positioned(
                       right: 5,
-                      top: 245,
+                      top: 100,
                       child: Column(
                         children: [
                           const Text(
                             '🎁',
-                            style: TextStyle(fontSize: 55),
+                            style: TextStyle(fontSize: 45),
                           ),
-                          const SizedBox(height: 25),
+                          const SizedBox(height: 20),
                           const Text(
                             '💎',
-                            style: TextStyle(fontSize: 45),
+                            style: TextStyle(fontSize: 40),
                           ),
                           ElevatedButton(
                             onPressed: () =>
@@ -377,8 +375,8 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
               // BOTTOM CONTROL BAR
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 12,
+                  horizontal: 8,
+                  vertical: 10,
                 ),
                 decoration: BoxDecoration(
                   color: Colors.black.withOpacity(0.25),
@@ -387,8 +385,7 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
                   ),
                 ),
                 child: Row(
-                  mainAxisAlignment:
-                      MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
                     bottomButton(
                       Icons.sentiment_satisfied_alt,
@@ -462,8 +459,8 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: label == 'Hi' ? 85 : 52,
-        height: 52,
+        width: label == 'Hi' ? 75 : 45,
+        height: 48,
         decoration: BoxDecoration(
           color: highlight
               ? brightGreen.withOpacity(0.25)
@@ -474,21 +471,19 @@ class _AdorRoomScreenState extends State<AdorRoomScreen> {
           borderRadius: label == 'Hi'
               ? BorderRadius.circular(30)
               : null,
-          border: Border.all(
-            color: Colors.white24,
-          ),
+          border: Border.all(color: Colors.white24),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: Colors.white, size: 27),
+            Icon(icon, color: Colors.white, size: 24),
             if (label.isNotEmpty) ...[
-              const SizedBox(width: 4),
+              const SizedBox(width: 3),
               Text(
                 label,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 14,
+                  fontSize: 12,
                 ),
               ),
             ],
