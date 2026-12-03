@@ -7,10 +7,12 @@ const Color brightGreen = Color(0xFF20D99A);
 
 class RoomScreen extends StatefulWidget {
   final String roomName;
+  final int seatCount;
 
   const RoomScreen({
     super.key,
     this.roomName = 'Fresh Live',
+    this.seatCount = 8,
   });
 
   @override
@@ -19,7 +21,15 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> {
   int selectedTab = 0;
-  final List<bool> micSeats = List.filled(8, false);
+  late List<bool> micSeats;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final int count = widget.seatCount.clamp(1, 30).toInt();
+    micSeats = List<bool>.filled(count, false);
+  }
 
   void showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -163,13 +173,13 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // MICROPHONE SEATS
+              // DYNAMIC MICROPHONE SEATS
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  itemCount: 8,
+                  itemCount: micSeats.length,
                   gridDelegate:
                       const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 4,
@@ -183,6 +193,7 @@ class _RoomScreenState extends State<RoomScreen> {
                         setState(() {
                           micSeats[index] = !micSeats[index];
                         });
+
                         showMessage(
                           'Seat ${index + 1} selected',
                         );
