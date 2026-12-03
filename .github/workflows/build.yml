@@ -24,12 +24,14 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.5'
+          flutter-version: '3.29.3'
           channel: stable
 
+      - name: Check Flutter Version
+        run: flutter --version
+
       - name: Create Android Project
-        run: |
-          flutter create --platforms=android --org com.freshlive app
+        run: flutter create --platforms=android --org com.freshlive app
 
       - name: Copy App Files
         run: |
