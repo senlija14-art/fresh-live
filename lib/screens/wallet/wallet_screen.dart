@@ -17,7 +17,7 @@ class WalletScreen extends StatelessWidget {
         foregroundColor: Colors.white,
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(16), 
         child: Column(
           children: [
             Container(
