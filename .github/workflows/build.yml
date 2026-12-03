@@ -35,7 +35,36 @@ jobs:
 
       - name: Fix Kotlin Version
         run: |
-          sed -i -E 's/(id "org\.jetbrains\.kotlin\.android" version ")[^"]+/\12.2.0/' app/android/settings.gradle
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          files = [
+              Path("app/android/settings.gradle.kts"),
+              Path("app/android/settings.gradle"),
+          ]
+
+          settings = next((p for p in files if p.exists()), None)
+
+          if settings is None:
+              raise SystemExit("Android settings Gradle file not found")
+
+          content = settings.read_text()
+
+          pattern = r'(id\s*\(?\s*["\']org\.jetbrains\.kotlin\.android["\']\s*\)?\s+version\s+["\'])[^"\']+(["\'])'
+
+          updated, count = re.subn(
+              pattern,
+              r'\g<1>2.2.0\g<2>',
+              content
+          )
+
+          if count == 0:
+              raise SystemExit("Kotlin plugin version not found")
+
+          settings.write_text(updated)
+          print("Kotlin version updated to 2.2.0")
+          PY
 
       - name: Fix Android Minimum SDK
         run: |
