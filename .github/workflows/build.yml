@@ -24,36 +24,50 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Flutter
+      - name: Setup Flutter 3.29.3
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.1'
+          flutter-version: '3.29.3'
           channel: stable
           cache: true
 
-      - name: Check Flutter and Dart
-        run: |
-          flutter --version
-          dart --version
+      - name: Check Flutter
+        run: flutter --version
 
       - name: Create Android Project
         run: flutter create --platforms=android --org com.freshlive app
-
-      - name: Configure Minimum SDK
-        run: |
-          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 22/' app/android/app/build.gradle.kts
 
       - name: Copy App Files
         run: |
           cp pubspec.yaml app/pubspec.yaml
           cp -r lib/. app/lib/
+
           if [ -d assets ]; then
+            mkdir -p app/assets
             cp -r assets/. app/assets/
           fi
+
+      - name: Set Android Minimum SDK
+        run: |
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 22/' app/android/app/build.gradle.kts
 
       - name: Install Dependencies
         working-directory: app
         run: flutter pub get
+
+      - name: Fix Zego Repository
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          cache = Path.home() / ".pub-cache/hosted/pub.dev"
+
+          for gradle in cache.glob("zego_zim-*/android/build.gradle"):
+              content = gradle.read_text()
+              content = content.replace("jcenter()", "mavenCentral()")
+              gradle.write_text(content)
+              print("Checked:", gradle)
+          PY
 
       - name: Build Release APK
         working-directory: app
