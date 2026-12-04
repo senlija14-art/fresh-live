@@ -55,18 +55,49 @@ jobs:
         working-directory: app
         run: flutter pub get
 
-      - name: Fix Zego Repository
+      - name: Fix Zego Gradle Files
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           cache = Path.home() / ".pub-cache/hosted/pub.dev"
+          files = list(cache.glob("zego_zim-*/android/build.gradle"))
 
-          for gradle in cache.glob("zego_zim-*/android/build.gradle"):
-              content = gradle.read_text()
+          if not files:
+              raise SystemExit("Zego ZIM Gradle file not found")
+
+          for file in files:
+              content = file.read_text()
+
               content = content.replace("jcenter()", "mavenCentral()")
-              gradle.write_text(content)
-              print("Checked:", gradle)
+
+              android = re.search(
+                  r"(?m)^\s*apply plugin:\s*['\"]com\.android\.library['\"]\s*$",
+                  content
+              )
+              kotlin = re.search(
+                  r"(?m)^\s*apply plugin:\s*['\"]kotlin-android['\"]\s*$",
+                  content
+              )
+
+              if android and kotlin and android.start() > kotlin.start():
+                  android_line = content[android.start():android.end()]
+                  kotlin_line = content[kotlin.start():kotlin.end()]
+
+                  content = content[:android.start()] + kotlin_line + content[android.end():]
+                  content = content.replace(
+                      kotlin_line,
+                      android_line,
+                      1
+                  )
+
+              file.write_text(content)
+              print("Patched:", file)
+
+              if "jcenter()" in content:
+                  raise SystemExit("jcenter still exists")
+
           PY
 
       - name: Build Release APK
