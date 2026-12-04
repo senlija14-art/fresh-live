@@ -24,7 +24,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Flutter 3.29.3
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.29.3'
@@ -51,53 +51,66 @@ jobs:
         run: |
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 22/' app/android/app/build.gradle.kts
 
-      - name: Install Dependencies
-        working-directory: app
-        run: flutter pub get
-
-      - name: Fix Zego Gradle Files
+      - name: Fix Kotlin Version
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
 
+          base = Path("app/android")
+          files = [
+              base / "settings.gradle.kts",
+              base / "settings.gradle"
+          ]
+
+          found = False
+
+          for file in files:
+              if not file.exists():
+                  continue
+
+              text = file.read_text()
+
+              pattern = (
+                  r'(id\s*\(?\s*["\']org\.jetbrains\.kotlin\.android["\']'
+                  r'\s*\)?\s*version\s*["\'])[^"\']+(["\'])'
+              )
+
+              updated, count = re.subn(
+                  pattern,
+                  r'\g<1>2.2.0\g<2>',
+                  text
+              )
+
+              if count:
+                  file.write_text(updated)
+                  print("Kotlin 2.2.0 set in:", file)
+                  found = True
+
+          if not found:
+              raise SystemExit("Kotlin plugin declaration not found")
+          PY
+
+      - name: Install Dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Fix Zego Repository
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
           cache = Path.home() / ".pub-cache/hosted/pub.dev"
           files = list(cache.glob("zego_zim-*/android/build.gradle"))
 
-          if not files:
-              raise SystemExit("Zego ZIM Gradle file not found")
-
           for file in files:
               content = file.read_text()
-
               content = content.replace("jcenter()", "mavenCentral()")
-
-              android = re.search(
-                  r"(?m)^\s*apply plugin:\s*['\"]com\.android\.library['\"]\s*$",
-                  content
-              )
-              kotlin = re.search(
-                  r"(?m)^\s*apply plugin:\s*['\"]kotlin-android['\"]\s*$",
-                  content
-              )
-
-              if android and kotlin and android.start() > kotlin.start():
-                  android_line = content[android.start():android.end()]
-                  kotlin_line = content[kotlin.start():kotlin.end()]
-
-                  content = content[:android.start()] + kotlin_line + content[android.end():]
-                  content = content.replace(
-                      kotlin_line,
-                      android_line,
-                      1
-                  )
-
               file.write_text(content)
               print("Patched:", file)
 
-              if "jcenter()" in content:
-                  raise SystemExit("jcenter still exists")
-
+          if not files:
+              print("No Zego ZIM Gradle file found")
           PY
 
       - name: Build Release APK
