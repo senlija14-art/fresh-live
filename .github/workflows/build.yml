@@ -7,6 +7,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,7 +18,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,49 +27,19 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.29.3'
+          flutter-version: '3.50.1'
           channel: stable
+          cache: true
 
-      - name: Check Flutter Version
-        run: flutter --version
+      - name: Check Flutter and Dart
+        run: |
+          flutter --version
+          dart --version
 
       - name: Create Android Project
         run: flutter create --platforms=android --org com.freshlive app
 
-      - name: Fix Kotlin Version
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          files = [
-              Path("app/android/settings.gradle.kts"),
-              Path("app/android/settings.gradle"),
-          ]
-
-          settings = next((p for p in files if p.exists()), None)
-
-          if settings is None:
-              raise SystemExit("Android settings Gradle file not found")
-
-          content = settings.read_text()
-
-          pattern = r'(id\s*\(?\s*["\']org\.jetbrains\.kotlin\.android["\']\s*\)?\s+version\s+["\'])[^"\']+(["\'])'
-
-          updated, count = re.subn(
-              pattern,
-              r'\g<1>2.2.0\g<2>',
-              content
-          )
-
-          if count == 0:
-              raise SystemExit("Kotlin plugin version not found")
-
-          settings.write_text(updated)
-          print("Kotlin version updated to 2.2.0")
-          PY
-
-      - name: Fix Android Minimum SDK
+      - name: Configure Minimum SDK
         run: |
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 22/' app/android/app/build.gradle.kts
 
@@ -75,19 +48,25 @@ jobs:
           cp pubspec.yaml app/pubspec.yaml
           cp -r lib/. app/lib/
           if [ -d assets ]; then
-            cp -r assets app/assets
+            cp -r assets/. app/assets/
           fi
 
       - name: Install Dependencies
         working-directory: app
         run: flutter pub get
 
-      - name: Build APK
+      - name: Build Release APK
         working-directory: app
         run: flutter build apk --release
+
+      - name: Verify APK
+        run: |
+          test -s app/build/app/outputs/flutter-apk/app-release.apk
+          unzip -t app/build/app/outputs/flutter-apk/app-release.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Fresh-Live-APK
           path: app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
