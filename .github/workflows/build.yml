@@ -37,6 +37,31 @@ jobs:
       - name: Create Android Project
         run: flutter create --platforms=android --org com.freshlive app
 
+      - name: Add Microphone Permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          manifest = Path("app/android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+
+          permissions = [
+              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+              '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+          ]
+
+          for permission in permissions:
+              if permission not in content:
+                  content = content.replace(
+                      '<application',
+                      permission + '\n    <application',
+                      1
+                  )
+
+          manifest.write_text(content)
+          print("Microphone permissions added.")
+          PY
+
       - name: Add Google Login Deep Link
         run: |
           python3 - <<'PY'
