@@ -13,12 +13,14 @@ class ZegoService {
   static const String appSign =
       String.fromEnvironment('ZEGO_APP_SIGN');
 
-  // চালু থাকা অডিও স্ট্রিম
   final ValueNotifier<Set<String>> activeStreamIds =
       ValueNotifier<Set<String>>({});
 
-  // যারা এই মুহূর্তে কথা বলছেন
   final ValueNotifier<Set<String>> speakingStreamIds =
+      ValueNotifier<Set<String>>({});
+
+  // কথা বলা ব্যবহারকারীদের Supabase User ID
+  final ValueNotifier<Set<String>> speakingUserIds =
       ValueNotifier<Set<String>>({});
 
   bool _engineCreated = false;
@@ -28,23 +30,39 @@ class ZegoService {
 
   String? _roomID;
   String? _localStreamID;
+  String? _localUserID;
 
   final Set<String> _remoteStreams = {};
   final Set<String> _remoteSpeaking = {};
+  final Map<String, String> _streamUsers = {};
 
   bool get isJoined => _joined;
   bool get isPublishing => _publishing;
 
   void _updateSpeaking() {
-    final result = <String>{};
+    final streams = <String>{};
 
     if (_localSpeaking && _localStreamID != null) {
-      result.add(_localStreamID!);
+      streams.add(_localStreamID!);
     }
 
-    result.addAll(_remoteSpeaking);
+    streams.addAll(_remoteSpeaking);
+    speakingStreamIds.value = streams;
 
-    speakingStreamIds.value = result;
+    final users = <String>{};
+
+    if (_localSpeaking && _localUserID != null) {
+      users.add(_localUserID!);
+    }
+
+    for (final streamID in _remoteSpeaking) {
+      final userID = _streamUsers[streamID];
+      if (userID != null) {
+        users.add(userID);
+      }
+    }
+
+    speakingUserIds.value = users;
   }
 
   void _updateActiveStreams() {
@@ -72,14 +90,12 @@ class ZegoService {
 
     await ZegoExpressEngine.instance.enableCamera(false);
 
-    // নিজের কণ্ঠের শব্দের মাত্রা
     ZegoExpressEngine.onCapturedSoundLevelUpdate =
         (double level) {
       _localSpeaking = _publishing && level >= 8.0;
       _updateSpeaking();
     };
 
-    // অন্য ব্যবহারকারীদের কণ্ঠের শব্দের মাত্রা
     ZegoExpressEngine.onRemoteSoundLevelUpdate =
         (Map<String, double> levels) {
       _remoteSpeaking
@@ -93,8 +109,6 @@ class ZegoService {
       _updateSpeaking();
     };
 
-    // শব্দের মাত্রা পর্যবেক্ষণ শুরু
-    // SDK-এর default interval ব্যবহার হবে
     await ZegoExpressEngine.instance.startSoundLevelMonitor();
 
     _engineCreated = true;
@@ -121,16 +135,17 @@ class ZegoService {
     await initialize();
 
     _roomID = roomID;
+    _localUserID = userID;
     _localStreamID = 'fl_${roomID}_$userID';
 
     _remoteStreams.clear();
     _remoteSpeaking.clear();
+    _streamUsers.clear();
     _localSpeaking = false;
 
     _updateActiveStreams();
     _updateSpeaking();
 
-    // অন্য ব্যবহারকারীর স্ট্রিম যোগ বা সরানো
     ZegoExpressEngine.onRoomStreamUpdate =
         (room, updateType, streamList, extendedData) {
       if (room != _roomID) return;
@@ -138,6 +153,9 @@ class ZegoService {
       if (updateType == ZegoUpdateType.Add) {
         for (final stream in streamList) {
           if (stream.streamID == _localStreamID) continue;
+
+          _streamUsers[stream.streamID] =
+              stream.user.userID;
 
           if (_remoteStreams.add(stream.streamID)) {
             unawaited(
@@ -151,6 +169,7 @@ class ZegoService {
         for (final stream in streamList) {
           _remoteStreams.remove(stream.streamID);
           _remoteSpeaking.remove(stream.streamID);
+          _streamUsers.remove(stream.streamID);
 
           unawaited(
             ZegoExpressEngine.instance.stopPlayingStream(
@@ -176,6 +195,7 @@ class ZegoService {
     if (result.errorCode != 0) {
       _roomID = null;
       _localStreamID = null;
+      _localUserID = null;
 
       throw Exception(
         'Room login failed: ${result.errorCode}',
@@ -257,6 +277,7 @@ class ZegoService {
 
     _remoteStreams.clear();
     _remoteSpeaking.clear();
+    _streamUsers.clear();
     _localSpeaking = false;
 
     ZegoExpressEngine.onRoomStreamUpdate = null;
@@ -270,5 +291,6 @@ class ZegoService {
     _publishing = false;
     _roomID = null;
     _localStreamID = null;
+    _localUserID = null;
   }
 }
