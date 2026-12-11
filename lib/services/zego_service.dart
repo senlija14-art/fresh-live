@@ -13,11 +13,11 @@ class ZegoService {
   static const String appSign =
       String.fromEnvironment('ZEGO_APP_SIGN');
 
-  // কোন কোন ব্যবহারকারীর অডিও স্ট্রিম চালু আছে
+  // চালু থাকা অডিও স্ট্রিম
   final ValueNotifier<Set<String>> activeStreamIds =
       ValueNotifier<Set<String>>({});
 
-  // এই মুহূর্তে কারা কথা বলছেন
+  // যারা এই মুহূর্তে কথা বলছেন
   final ValueNotifier<Set<String>> speakingStreamIds =
       ValueNotifier<Set<String>>({});
 
@@ -93,10 +93,9 @@ class ZegoService {
       _updateSpeaking();
     };
 
-    // প্রতি ১০০ মিলিসেকেন্ডে শব্দ পরীক্ষা
-    await ZegoExpressEngine.instance.startSoundLevelMonitor(
-      millisecond: 100,
-    );
+    // শব্দের মাত্রা পর্যবেক্ষণ শুরু
+    // SDK-এর default interval ব্যবহার হবে
+    await ZegoExpressEngine.instance.startSoundLevelMonitor();
 
     _engineCreated = true;
   }
@@ -127,9 +126,11 @@ class ZegoService {
     _remoteStreams.clear();
     _remoteSpeaking.clear();
     _localSpeaking = false;
+
     _updateActiveStreams();
     _updateSpeaking();
 
+    // অন্য ব্যবহারকারীর স্ট্রিম যোগ বা সরানো
     ZegoExpressEngine.onRoomStreamUpdate =
         (room, updateType, streamList, extendedData) {
       if (room != _roomID) return;
@@ -175,7 +176,10 @@ class ZegoService {
     if (result.errorCode != 0) {
       _roomID = null;
       _localStreamID = null;
-      throw Exception('Room login failed: ${result.errorCode}');
+
+      throw Exception(
+        'Room login failed: ${result.errorCode}',
+      );
     }
 
     _joined = true;
