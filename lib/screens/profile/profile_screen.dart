@@ -12,7 +12,9 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   static const Color darkGreen = Color(0xFF003D25);
   static const Color mainGreen = Color(0xFF008B45);
+  static const Color brightGreen = Color(0xFF20D99A);
   static const Color gold = Color(0xFFFFD45C);
+  static const Color background = Color(0xFFF3FAF5);
 
   String name = 'Fresh Live User';
   String bio = 'Welcome to Fresh Live';
@@ -53,154 +55,656 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   void _showMessage(String title) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$title পরের ধাপে যুক্ত হবে')),
+      SnackBar(
+        content: Text('$title পরের ধাপে যুক্ত হবে'),
+        backgroundColor: darkGreen,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4FBF6),
+      backgroundColor: background,
       appBar: AppBar(
-        title: const Text('My Profile'),
+        title: const Text(
+          'My Profile',
+          style: TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         backgroundColor: darkGreen,
         foregroundColor: Colors.white,
+        elevation: 0,
         actions: [
           IconButton(
             onPressed: () => _showMessage('Settings'),
-            icon: const Icon(Icons.settings),
+            icon: const Icon(Icons.settings, size: 25),
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [mainGreen, darkGreen],
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFEAF8EF),
+              Color(0xFFF8FCF9),
+              Colors.white,
+            ],
+          ),
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
+          child: Column(
+            children: [
+              // PROFILE HEADER
+              _profileHeader(),
+
+              const SizedBox(height: 13),
+
+              // PROFILE STATISTICS
+              _statisticsCard(),
+
+              const SizedBox(height: 14),
+
+              // VIP BANNER
+              _vipBanner(),
+
+              const SizedBox(height: 14),
+
+              // WALLET
+              _walletCard(),
+
+              const SizedBox(height: 14),
+
+              // SHORTCUTS
+              _shortcutCard(),
+
+              const SizedBox(height: 14),
+
+              // MY ROOM
+              _myRoomCard(),
+
+              const SizedBox(height: 14),
+
+              // PROFILE MENU
+              _menuCard([
+                _menuRow(
+                  Icons.shield,
+                  'Level',
+                  const Color(0xFFFFC83D),
+                  () => _showMessage('Level'),
                 ),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: gold),
+                _menuRow(
+                  Icons.shopping_cart,
+                  'Store',
+                  Colors.deepPurpleAccent,
+                  () => _showMessage('Store'),
+                ),
+                _menuRow(
+                  Icons.groups,
+                  'Join Agency',
+                  brightGreen,
+                  () => _showMessage('Join Agency'),
+                ),
+                _menuRow(
+                  Icons.emoji_events,
+                  'Medal',
+                  gold,
+                  () => _showMessage('Medal'),
+                ),
+                _menuRow(
+                  Icons.workspace_premium,
+                  'Title',
+                  Colors.lightBlue,
+                  () => _showMessage('Title'),
+                ),
+                _menuRow(
+                  Icons.mail,
+                  'Invitation',
+                  Colors.pinkAccent,
+                  () => _showMessage('Invitation'),
+                ),
+              ]),
+
+              const SizedBox(height: 14),
+
+              // CONTACT AND SETTINGS
+              _menuCard([
+                _menuRow(
+                  Icons.headset_mic,
+                  'Contact',
+                  Colors.lightBlue,
+                  () => _showMessage('Contact'),
+                ),
+                _menuRow(
+                  Icons.settings,
+                  'Settings',
+                  brightGreen,
+                  () => _showMessage('Settings'),
+                ),
+              ]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // PROFILE HEADER
+  Widget _profileHeader() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF007B43),
+            Color(0xFF003D25),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: gold, width: 1.3),
+        boxShadow: [
+          BoxShadow(
+            color: mainGreen.withOpacity(0.16),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: gold, width: 2),
+            ),
+            child: CircleAvatar(
+              radius: 39,
+              backgroundColor: gold,
+              child: const Icon(
+                Icons.person,
+                size: 48,
+                color: darkGreen,
               ),
-              child: Column(
-                children: [
-                  const CircleAvatar(
-                    radius: 48,
-                    backgroundColor: gold,
-                    child: Icon(
-                      Icons.person,
-                      size: 55,
-                      color: darkGreen,
-                    ),
+            ),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    name,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 21,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Text(
+                      'ID: 10000001',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    GestureDetector(
+                      onTap: () => _showMessage('Copy ID'),
+                      child: const Icon(
+                        Icons.copy,
+                        color: Colors.white70,
+                        size: 15,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.location_on,
+                      color: Colors.white70,
+                      size: 15,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        country,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                GestureDetector(
+                  onTap: _editProfile,
+                  child: const Text(
+                    'Edit Profile  ›',
+                    style: TextStyle(
+                      color: gold,
+                      fontSize: 12,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  const SizedBox(height: 5),
-                  const Text(
-                    'ID: 10000001',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // FIVE STATISTICS
+  Widget _statisticsCard() {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        vertical: 13,
+        horizontal: 3,
+      ),
+      decoration: BoxDecoration(
+        color: const Color(0xFF064B2F),
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(
+          color: brightGreen,
+          width: 1.2,
+        ),
+      ),
+      child: Row(
+        children: [
+          _statItem(Icons.star, gold, 'Following', '0'),
+          _statItem(Icons.favorite, Colors.pinkAccent, 'Followers', '0'),
+          _statItem(Icons.visibility, Colors.purpleAccent, 'Visitor', '0'),
+          _statItem(Icons.diamond, Colors.lightBlue, 'Earning', '0'),
+          _statItem(Icons.card_giftcard, Colors.pinkAccent, 'Send gifts', '0'),
+        ],
+      ),
+    );
+  }
+
+  Widget _statItem(
+    IconData icon,
+    Color color,
+    String title,
+    String value,
+  ) {
+    return Expanded(
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 23),
+          const SizedBox(height: 7),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 10,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // VIP BANNER
+  Widget _vipBanner() {
+    return GestureDetector(
+      onTap: () => _showMessage('VIP Center'),
+      child: Container(
+        height: 76,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFF000000),
+              Color(0xFF302000),
+              Color(0xFF000000),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: gold, width: 1.5),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            const Positioned(
+              left: 15,
+              child: Icon(
+                Icons.workspace_premium,
+                color: gold,
+                size: 38,
+              ),
+            ),
+            const Text(
+              'VIP',
+              style: TextStyle(
+                color: gold,
+                fontSize: 38,
+                fontWeight: FontWeight.w900,
+                fontStyle: FontStyle.italic,
+                letterSpacing: 4,
+              ),
+            ),
+            const Positioned(
+              right: 13,
+              child: Icon(
+                Icons.diamond,
+                color: Colors.lightBlueAccent,
+                size: 48,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // WALLET
+  Widget _walletCard() {
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: const Color(0xFFD5EBDD),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: darkGreen.withOpacity(0.07),
+            blurRadius: 7,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          GestureDetector(
+            onTap: () => _showMessage('My Wallet'),
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.account_balance_wallet,
+                  color: mainGreen,
+                  size: 25,
+                ),
+                SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    'My wallet',
                     style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
+                      color: darkGreen,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    '$country • $gender',
-                    style: const TextStyle(color: Colors.white70),
+                ),
+                Icon(Icons.chevron_right, color: Colors.black54),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _walletBox(
+                'Coin',
+                '0',
+                Icons.monetization_on,
+                const Color(0xFF20D99A),
+              ),
+              const SizedBox(width: 9),
+              _walletBox(
+                'Earning',
+                '0',
+                Icons.account_balance_wallet,
+                const Color(0xFFC77DFF),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _walletBox(
+    String title,
+    String amount,
+    IconData icon,
+    Color color,
+  ) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => _showMessage(title),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 9,
+            vertical: 13,
+          ),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                color.withOpacity(0.28),
+                color.withOpacity(0.12),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: color.withOpacity(0.55)),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: mainGreen, size: 28),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: darkGreen,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      amount,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: darkGreen,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.add_circle,
+                color: mainGreen,
+                size: 21,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // FOUR SHORTCUTS
+  Widget _shortcutCard() {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        vertical: 15,
+        horizontal: 5,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: const Color(0xFFE0F0E6),
+        ),
+      ),
+      child: Row(
+        children: [
+          _shortcut(
+            Icons.card_giftcard,
+            'Reward',
+            const Color(0xFF9C50E8),
+          ),
+          _shortcut(
+            Icons.groups,
+            'My Family',
+            brightGreen,
+          ),
+          _shortcut(
+            Icons.shopping_bag,
+            'Item Bag',
+            Colors.blue,
+          ),
+          _shortcut(
+            Icons.favorite,
+            'CP',
+            Colors.pinkAccent,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _shortcut(
+    IconData icon,
+    String title,
+    Color color,
+  ) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => _showMessage(title),
+        child: Column(
+          children: [
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.16),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: color.withOpacity(0.4),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withOpacity(0.12),
+                    blurRadius: 8,
                   ),
-                  const SizedBox(height: 5),
+                ],
+              ),
+              child: Icon(
+                icon,
+                color: color,
+                size: 29,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: darkGreen,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // MY ROOM
+  Widget _myRoomCard() {
+    return GestureDetector(
+      onTap: () => _showMessage('My Room'),
+      child: Container(
+        height: 85,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFF008B45),
+              Color(0xFF003D25),
+              Color(0xFF20D99A),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: brightGreen,
+            width: 1.5,
+          ),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.home,
+              color: Colors.white,
+              size: 32,
+            ),
+            const SizedBox(width: 13),
+            const Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    bio,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white),
+                    'My Room',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                  const SizedBox(height: 14),
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.star, color: gold, size: 18),
-                      SizedBox(width: 5),
-                      Text(
-                        'Level 1',
-                        style: TextStyle(color: gold),
-                      ),
-                      SizedBox(width: 18),
-                      Icon(
-                        Icons.workspace_premium,
-                        color: gold,
-                        size: 18,
-                      ),
-                      SizedBox(width: 5),
-                      Text(
-                        'VIP Normal',
-                        style: TextStyle(color: gold),
-                      ),
-                    ],
+                  SizedBox(height: 5),
+                  Text(
+                    'Welcome to your room',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                    ),
                   ),
                 ],
               ),
             ),
-
-            const SizedBox(height: 18),
-
-            Row(
-              children: [
-                _infoCard('Coins', '0', Icons.monetization_on),
-                const SizedBox(width: 10),
-                _infoCard('Following', '0', Icons.favorite),
-                const SizedBox(width: 10),
-                _infoCard('Followers', '0', Icons.people),
-              ],
-            ),
-
-            const SizedBox(height: 20),
-
-            _menuItem(
-              Icons.edit,
-              'Edit Profile',
-              _editProfile,
-            ),
-            _menuItem(
-              Icons.account_balance_wallet,
-              'My Wallet',
-              () => _showMessage('My Wallet'),
-            ),
-            _menuItem(
-              Icons.workspace_premium,
-              'VIP Center',
-              () => _showMessage('VIP Center'),
-            ),
-            _menuItem(
-              Icons.card_giftcard,
-              'My Gifts',
-              () => _showMessage('My Gifts'),
-            ),
-            _menuItem(
-              Icons.people,
-              'My Friends',
-              () => _showMessage('My Friends'),
-            ),
-            _menuItem(
-              Icons.settings,
-              'Settings',
-              () => _showMessage('Settings'),
-            ),
-            _menuItem(
-              Icons.help_outline,
-              'Help & Support',
-              () => _showMessage('Help & Support'),
+            const Icon(
+              Icons.arrow_forward,
+              color: gold,
+              size: 32,
             ),
           ],
         ),
@@ -208,66 +712,71 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _infoCard(String title, String value, IconData icon) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(
-            color: const Color(0xFFD5EBDD),
+  // MENU CARDS
+  Widget _menuCard(List<Widget> children) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 5,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: const Color(0xFFE1EDE5),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: darkGreen.withOpacity(0.05),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
           ),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: mainGreen, size: 23),
-            const SizedBox(height: 7),
-            Text(
-              value,
-              style: const TextStyle(
-                color: darkGreen,
-                fontWeight: FontWeight.bold,
-                fontSize: 17,
-              ),
-            ),
-            Text(
-              title,
-              style: const TextStyle(
-                color: Colors.black54,
-                fontSize: 10,
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
+      child: Column(children: children),
     );
   }
 
-  Widget _menuItem(
+  Widget _menuRow(
     IconData icon,
     String title,
+    Color color,
     VoidCallback onTap,
   ) {
-    return Card(
-      color: Colors.white,
-      elevation: 1,
-      margin: const EdgeInsets.only(bottom: 9),
-      child: ListTile(
-        leading: Icon(icon, color: mainGreen),
-        title: Text(
-          title,
-          style: const TextStyle(
-            color: darkGreen,
-            fontWeight: FontWeight.w600,
-          ),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        height: 52,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 37,
+              child: Icon(
+                icon,
+                color: color,
+                size: 23,
+              ),
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  color: Color(0xFF18251E),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right,
+              color: Colors.black87,
+              size: 23,
+            ),
+          ],
         ),
-        trailing: const Icon(
-          Icons.arrow_forward_ios,
-          size: 15,
-          color: Colors.black45,
-        ),
-        onTap: onTap,
       ),
     );
   }
