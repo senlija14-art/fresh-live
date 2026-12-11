@@ -37,7 +37,7 @@ jobs:
       - name: Create Android Project
         run: flutter create --platforms=android --org com.freshlive app
 
-      - name: Add Microphone Permissions
+      - name: Add Android Permissions and Google Deep Link
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -46,6 +46,7 @@ jobs:
           content = manifest.read_text()
 
           permissions = [
+              '    <uses-permission android:name="android.permission.INTERNET" />',
               '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
               '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
           ]
@@ -58,19 +59,26 @@ jobs:
                       1
                   )
 
-          manifest.write_text(content)
-          print("Microphone permissions added.")
-          PY
+          activity_start = content.find('<activity')
+          activity_end = content.find('</activity>', activity_start)
 
-      - name: Add Google Login Deep Link
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
+          if activity_start == -1 or activity_end == -1:
+              raise SystemExit("MainActivity not found in AndroidManifest.xml")
 
-          manifest = Path("app/android/app/src/main/AndroidManifest.xml")
-          content = manifest.read_text()
+          activity = content[activity_start:activity_end]
 
-          if 'android:scheme="freshlive"' not in content:
+          if 'android:launchMode=' not in activity:
+              content = content[:activity_start] + content[activity_start:].replace(
+                  '<activity',
+                  '<activity android:launchMode="singleTop"',
+                  1
+              )
+              activity_start = content.find('<activity')
+              activity_end = content.find('</activity>', activity_start)
+
+          activity = content[activity_start:activity_end]
+
+          if 'android:scheme="freshlive"' not in activity:
               deep_link = '''
                   <intent-filter>
                       <action android:name="android.intent.action.VIEW" />
@@ -82,18 +90,15 @@ jobs:
                   </intent-filter>
               '''
 
-              if "</activity>" not in content:
-                  raise SystemExit("MainActivity not found in AndroidManifest.xml")
-
-              content = content.replace(
-                  "</activity>",
-                  deep_link + "\n        </activity>",
-                  1
+              content = (
+                  content[:activity_end]
+                  + deep_link
+                  + '\n        '
+                  + content[activity_end:]
               )
-              manifest.write_text(content)
 
-          print("Fresh Live deep link configured.")
-
+          manifest.write_text(content)
+          print("Android permissions and Fresh Live Google deep link configured.")
           PY
 
       - name: Copy App Files
@@ -128,7 +133,7 @@ jobs:
               if not file.exists():
                   continue
 
-              text = file.read_text()
+              content = file.read_text()
 
               pattern = (
                   r'(id\s*\(?\s*["\']org\.jetbrains\.kotlin\.android["\']'
@@ -138,7 +143,7 @@ jobs:
               updated, count = re.subn(
                   pattern,
                   r'\g<1>2.2.0\g<2>',
-                  text
+                  content
               )
 
               if count:
