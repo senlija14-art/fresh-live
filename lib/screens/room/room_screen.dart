@@ -1,5 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../services/zego_service.dart';
 
 const Color darkGreen = Color(0xFF001B12);
 const Color mainGreen = Color(0xFF063323);
@@ -23,20 +29,173 @@ class _RoomScreenState extends State<RoomScreen> {
   int selectedTab = 0;
   late List<bool> micSeats;
 
+  bool _connecting = true;
+  bool _roomConnected = false;
+  bool _leaving = false;
+
+  int? _mySeat;
+
+  String get _roomID {
+    final encoded = base64Url
+        .encode(utf8.encode(widget.roomName))
+        .replaceAll('=', '');
+
+    return 'room_$encoded';
+  }
+
   @override
   void initState() {
     super.initState();
+
     final int count = widget.seatCount.clamp(1, 30).toInt();
     micSeats = List<bool>.filled(count, false);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _connectToRoom();
+    });
+  }
+
+  Future<void> _connectToRoom() async {
+    try {
+      final currentUser =
+          Supabase.instance.client.auth.currentUser;
+
+      final userID = currentUser?.id ??
+          'guest_${DateTime.now().microsecondsSinceEpoch}';
+
+      final userName = currentUser?.email
+              ?.split('@')
+              .first ??
+          'FreshLiveUser';
+
+      await ZegoService.instance.joinRoom(
+        roomID: _roomID,
+        userID: userID,
+        userName: userName,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _connecting = false;
+        _roomConnected = true;
+      });
+
+      showMessage('রুমে সংযোগ সফল হয়েছে।');
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _connecting = false;
+        _roomConnected = false;
+      });
+
+      showMessage('রুমে সংযোগ হয়নি: $e');
+    }
+  }
+
+  Future<void> _toggleMicrophone(int index) async {
+    if (_connecting || !_roomConnected || _leaving) {
+      showMessage('রুমের সংযোগ প্রস্তুত হচ্ছে।');
+      return;
+    }
+
+    try {
+      if (ZegoService.instance.isPublishing) {
+        await ZegoService.instance.stopTalking();
+
+        if (!mounted) return;
+
+        setState(() {
+          micSeats = List<bool>.filled(micSeats.length, false);
+          _mySeat = null;
+        });
+
+        showMessage('মাইক্রোফোন বন্ধ হয়েছে।');
+        return;
+      }
+
+      final permission = await Permission.microphone.request();
+
+      if (!permission.isGranted) {
+        if (permission.isPermanentlyDenied) {
+          showMessage(
+            'মাইক্রোফোন চালু করতে ফোনের Settings থেকে অনুমতি দিন।',
+          );
+          await openAppSettings();
+        } else {
+          showMessage('মাইক্রোফোন ব্যবহারের অনুমতি দিন।');
+        }
+        return;
+      }
+
+      await ZegoService.instance.startTalking();
+
+      if (!mounted) return;
+
+      setState(() {
+        micSeats = List<bool>.filled(micSeats.length, false);
+        micSeats[index] = true;
+        _mySeat = index;
+      });
+
+      showMessage('আপনার মাইক্রোফোন চালু হয়েছে।');
+    } catch (e) {
+      if (!mounted) return;
+      showMessage('মাইক্রোফোন চালু হয়নি: $e');
+    }
+  }
+
+  Future<void> _toggleSound() async {
+    if (!_roomConnected || _connecting) {
+      showMessage('আগে রুমে সংযোগ করুন।');
+      return;
+    }
+
+    try {
+      if (ZegoService.instance.isPublishing) {
+        await _toggleMicrophone(_mySeat ?? 0);
+      } else {
+        await _toggleMicrophone(_mySeat ?? 0);
+      }
+    } catch (e) {
+      showMessage('সমস্যা হয়েছে: $e');
+    }
+  }
+
+  Future<void> _exitRoom() async {
+    if (_leaving) return;
+
+    setState(() {
+      _leaving = true;
+    });
+
+    try {
+      await ZegoService.instance.leaveRoom();
+    } catch (e) {
+      debugPrint('Zego leave error: $e');
+    }
+
+    if (!mounted) return;
+
+    Navigator.pop(context);
   }
 
   void showMessage(String message) {
+    if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: mainGreen,
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    unawaited(ZegoService.instance.leaveRoom());
+    super.dispose();
   }
 
   @override
@@ -62,7 +221,6 @@ class _RoomScreenState extends State<RoomScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              // SMALL TOP HEADER
               Padding(
                 padding: const EdgeInsets.fromLTRB(9, 7, 7, 4),
                 child: Row(
@@ -105,9 +263,13 @@ class _RoomScreenState extends State<RoomScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 2),
-                                  const Text(
-                                    'Live Voice Room',
-                                    style: TextStyle(
+                                  Text(
+                                    _connecting
+                                        ? 'Connecting...'
+                                        : _roomConnected
+                                            ? 'Live Voice Room'
+                                            : 'Connection failed',
+                                    style: const TextStyle(
                                       color: Colors.white70,
                                       fontSize: 10,
                                     ),
@@ -139,7 +301,7 @@ class _RoomScreenState extends State<RoomScreen> {
                         minHeight: 38,
                       ),
                       padding: EdgeInsets.zero,
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: _exitRoom,
                       icon: const Icon(
                         Icons.power_settings_new,
                         color: Colors.white,
@@ -150,7 +312,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // SMALL TROPHY AND COINS
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 22,
@@ -193,7 +354,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // SMALL MICROPHONE SEATS
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: SizedBox(
@@ -210,15 +370,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     ),
                     itemBuilder: (context, index) {
                       return GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            micSeats[index] = !micSeats[index];
-                          });
-
-                          showMessage(
-                            'Seat ${index + 1} selected',
-                          );
-                        },
+                        onTap: () => _toggleMicrophone(index),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -263,7 +415,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // SMALL CHAT TABS
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
@@ -280,7 +431,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // CHAT AREA
               Expanded(
                 child: Stack(
                   children: [
@@ -379,7 +529,6 @@ class _RoomScreenState extends State<RoomScreen> {
                       ),
                     ),
 
-                    // RIGHT SIDE GIFTS
                     Positioned(
                       right: 3,
                       top: 75,
@@ -421,7 +570,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // SMALL BOTTOM CONTROL BAR
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 5,
@@ -458,9 +606,11 @@ class _RoomScreenState extends State<RoomScreen> {
                       highlight: true,
                     ),
                     bottomButton(
-                      Icons.volume_up,
+                      ZegoService.instance.isPublishing
+                          ? Icons.mic
+                          : Icons.volume_up,
                       '',
-                      () => showMessage('Sound'),
+                      _toggleSound,
                     ),
                     bottomButton(
                       Icons.apps,
