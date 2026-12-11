@@ -46,12 +46,17 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       return;
     }
 
+    final String roomID =
+        'room_${DateTime.now().microsecondsSinceEpoch}';
+
     final Map<String, dynamic> roomData = {
       'name': roomName,
+      'roomID': roomID,
       'category': selectedCategory,
       'seats': selectedSeats,
       'isPrivate': isPrivate,
       'host': 'You',
+      'isHost': true,
     };
 
     Navigator.pop(context, roomData);
@@ -202,10 +207,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                   color: mainGreen,
                 ),
                 value: isPrivate,
-
-                // Flutter 3.24.5 compatible property
                 activeColor: mainGreen,
-
                 onChanged: (value) {
                   setState(() {
                     isPrivate = value;
