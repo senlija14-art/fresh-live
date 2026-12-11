@@ -26,6 +26,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String birthDate = 'Not selected';
   String photoUrl = '';
   String userID = 'Loading...';
+  int level = 1;
 
   bool loading = true;
 
@@ -52,25 +53,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       userID = _makeUserID(user.id);
 
-      final profile = await supabase
+      var profile = await supabase
           .from('profiles')
           .select('display_name, photo_url, level')
           .eq('user_id', user.id)
           .maybeSingle();
 
+      if (profile == null) {
+        final metadata = user.userMetadata ?? {};
+        final displayName = (metadata['full_name'] ??
+                metadata['name'] ??
+                user.email?.split('@').first ??
+                'Fresh Live User')
+            .toString();
+        final avatar = metadata['avatar_url'] ?? metadata['picture'];
+
+        profile = await supabase
+            .from('profiles')
+            .upsert({
+              'user_id': user.id,
+              'display_name': displayName,
+              'photo_url': avatar?.toString(),
+              'level': 1,
+            }, onConflict: 'user_id')
+            .select('display_name, photo_url, level')
+            .single();
+      }
+
       if (!mounted) return;
 
-      if (profile != null) {
-        setState(() {
-          name = (profile['display_name'] ?? name).toString();
-          photoUrl = (profile['photo_url'] ?? '').toString();
-          loading = false;
-        });
-      } else {
-        setState(() {
-          loading = false;
-        });
-      }
+      setState(() {
+        name = (profile?['display_name'] ?? name).toString();
+        photoUrl = (profile?['photo_url'] ?? '').toString();
+        level = int.tryParse((profile?['level'] ?? 1).toString()) ?? 1;
+        loading = false;
+      });
     } catch (e) {
       debugPrint('Profile loading error: $e');
       if (mounted) setState(() => loading = false);
@@ -176,9 +193,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _menuCard([
                 _menuRow(
                   Icons.shield,
-                  'Level',
+                  'Level $level',
                   const Color(0xFFFFC83D),
-                  () => _showMessage('Level'),
+                  () => _showMessage('Level $level'),
                 ),
                 _menuRow(
                   Icons.shopping_cart,
@@ -332,6 +349,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           color: Colors.white70,
                           fontSize: 12,
                         ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    const Icon(Icons.shield, color: gold, size: 15),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Level $level',
+                      style: const TextStyle(
+                        color: gold,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ],
