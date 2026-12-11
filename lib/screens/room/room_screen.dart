@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -34,6 +35,9 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _leaving = false;
 
   int? _mySeat;
+  String _displayUserId = 'Loading...';
+  String _displayUserName = 'Fresh Live User';
+  int _displayLevel = 1;
 
   String get _roomID {
     final encoded = base64Url
@@ -51,8 +55,58 @@ class _RoomScreenState extends State<RoomScreen> {
     micSeats = List<bool>.filled(count, false);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadCurrentProfile();
       _connectToRoom();
     });
+  }
+
+  String _makeDisplayId(String id) {
+    final clean = id.replaceAll('-', '').toUpperCase();
+    return clean.length >= 8 ? clean.substring(0, 8) : clean;
+  }
+
+  Future<void> _loadCurrentProfile() async {
+    try {
+      final supabase = Supabase.instance.client;
+      final user = supabase.auth.currentUser;
+      if (user == null) return;
+
+      var profile = await supabase
+          .from('profiles')
+          .select('display_name, level')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+      if (profile == null) {
+        final metadata = user.userMetadata ?? {};
+        final displayName = (metadata['full_name'] ??
+                metadata['name'] ??
+                user.email?.split('@').first ??
+                'Fresh Live User')
+            .toString();
+
+        profile = await supabase
+            .from('profiles')
+            .upsert({
+              'user_id': user.id,
+              'display_name': displayName,
+              'level': 1,
+            }, onConflict: 'user_id')
+            .select('display_name, level')
+            .single();
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _displayUserId = _makeDisplayId(user.id);
+        _displayUserName =
+            (profile?['display_name'] ?? 'Fresh Live User').toString();
+        _displayLevel =
+            int.tryParse((profile?['level'] ?? 1).toString()) ?? 1;
+      });
+    } catch (e) {
+      debugPrint('Room profile loading error: $e');
+    }
   }
 
   Future<void> _connectToRoom() async {
@@ -153,11 +207,7 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     try {
-      if (ZegoService.instance.isPublishing) {
-        await _toggleMicrophone(_mySeat ?? 0);
-      } else {
-        await _toggleMicrophone(_mySeat ?? 0);
-      }
+      await _toggleMicrophone(_mySeat ?? 0);
     } catch (e) {
       showMessage('সমস্যা হয়েছে: $e');
     }
@@ -306,6 +356,48 @@ class _RoomScreenState extends State<RoomScreen> {
                         Icons.power_settings_new,
                         color: Colors.white,
                         size: 27,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              Container(
+                margin: const EdgeInsets.fromLTRB(14, 3, 14, 7),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: brightGreen.withOpacity(0.55)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.person, color: brightGreen, size: 19),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        '$_displayUserName  •  ID: $_displayUserId',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.shield, color: Colors.amber, size: 16),
+                    const SizedBox(width: 3),
+                    Text(
+                      'Lv $_displayLevel',
+                      style: const TextStyle(
+                        color: Colors.amber,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ],
