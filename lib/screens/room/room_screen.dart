@@ -26,7 +26,6 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void initState() {
     super.initState();
-
     final int count = widget.seatCount.clamp(1, 30).toInt();
     micSeats = List<bool>.filled(count, false);
   }
@@ -42,6 +41,10 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final int rows = (micSeats.length / 4).ceil();
+    final double seatGridHeight =
+        (rows * 72.0).clamp(72.0, 250.0).toDouble();
+
     return Scaffold(
       backgroundColor: darkGreen,
       body: Container(
@@ -59,30 +62,33 @@ class _RoomScreenState extends State<RoomScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              // TOP HEADER
+              // SMALL TOP HEADER
               Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(9, 7, 7, 4),
                 child: Row(
                   children: [
                     Expanded(
                       child: Container(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white.withOpacity(0.16),
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                         child: Row(
                           children: [
                             const CircleAvatar(
-                              radius: 25,
+                              radius: 20,
                               backgroundColor: brightGreen,
                               child: Icon(
                                 Icons.person,
                                 color: Colors.white,
-                                size: 30,
+                                size: 24,
                               ),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment:
@@ -94,27 +100,33 @@ class _RoomScreenState extends State<RoomScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 18,
+                                      fontSize: 15,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
+                                  const SizedBox(height: 2),
                                   const Text(
                                     'Live Voice Room',
                                     style: TextStyle(
                                       color: Colors.white70,
-                                      fontSize: 12,
+                                      fontSize: 10,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                             IconButton(
+                              constraints: const BoxConstraints(
+                                minWidth: 34,
+                                minHeight: 34,
+                              ),
+                              padding: EdgeInsets.zero,
                               onPressed: () =>
                                   showMessage('Room Information'),
                               icon: const Icon(
                                 Icons.card_giftcard_outlined,
                                 color: Colors.white,
+                                size: 20,
                               ),
                             ),
                           ],
@@ -122,136 +134,147 @@ class _RoomScreenState extends State<RoomScreen> {
                       ),
                     ),
                     IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: 38,
+                        minHeight: 38,
+                      ),
+                      padding: EdgeInsets.zero,
                       onPressed: () => Navigator.pop(context),
                       icon: const Icon(
                         Icons.power_settings_new,
                         color: Colors.white,
-                        size: 35,
+                        size: 27,
                       ),
                     ),
                   ],
                 ),
               ),
 
-              // TROPHY AND COINS
+              // SMALL TROPHY AND COINS
               Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 25,
-                  vertical: 8,
+                  horizontal: 22,
+                  vertical: 5,
                 ),
                 child: Row(
                   children: [
                     const Icon(
                       Icons.emoji_events,
                       color: Colors.amber,
-                      size: 30,
+                      size: 23,
                     ),
-                    const SizedBox(width: 20),
+                    const SizedBox(width: 12),
                     const Text(
                       '0',
                       style: TextStyle(
                         color: Colors.amber,
-                        fontSize: 22,
+                        fontSize: 18,
                       ),
                     ),
                     const Spacer(),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
+                        horizontal: 15,
+                        vertical: 8,
                       ),
                       decoration: BoxDecoration(
                         color: Colors.white24,
-                        borderRadius: BorderRadius.circular(25),
+                        borderRadius: BorderRadius.circular(20),
                       ),
                       child: const Text(
                         '0',
-                        style: TextStyle(color: Colors.white),
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
 
-              // DYNAMIC MICROPHONE SEATS
+              // SMALL MICROPHONE SEATS
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: micSeats.length,
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
-                    mainAxisExtent: 105,
-                    crossAxisSpacing: 5,
-                    mainAxisSpacing: 5,
-                  ),
-                  itemBuilder: (context, index) {
-                    return GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          micSeats[index] = !micSeats[index];
-                        });
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: SizedBox(
+                  height: seatGridHeight,
+                  child: GridView.builder(
+                    padding: EdgeInsets.zero,
+                    itemCount: micSeats.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                      mainAxisExtent: 72,
+                      crossAxisSpacing: 3,
+                      mainAxisSpacing: 0,
+                    ),
+                    itemBuilder: (context, index) {
+                      return GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            micSeats[index] = !micSeats[index];
+                          });
 
-                        showMessage(
-                          'Seat ${index + 1} selected',
-                        );
-                      },
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 70,
-                            height: 70,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: micSeats[index]
-                                  ? brightGreen.withOpacity(0.3)
-                                  : Colors.white24,
-                              border: Border.all(
+                          showMessage(
+                            'Seat ${index + 1} selected',
+                          );
+                        },
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 52,
+                              height: 52,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: micSeats[index]
+                                    ? brightGreen.withOpacity(0.3)
+                                    : Colors.white24,
+                                border: Border.all(
+                                  color: micSeats[index]
+                                      ? brightGreen
+                                      : Colors.white38,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Icon(
+                                micSeats[index]
+                                    ? Icons.mic
+                                    : Icons.mic_none,
                                 color: micSeats[index]
                                     ? brightGreen
-                                    : Colors.white38,
-                                width: 2,
+                                    : Colors.white70,
+                                size: 25,
                               ),
                             ),
-                            child: Icon(
-                              micSeats[index]
-                                  ? Icons.mic
-                                  : Icons.mic_none,
-                              color: micSeats[index]
-                                  ? brightGreen
-                                  : Colors.white54,
-                              size: 35,
+                            const SizedBox(height: 3),
+                            Text(
+                              '${index + 1}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 7),
-                          Text(
-                            '${index + 1}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
 
-              // CHAT TABS
+              // SMALL CHAT TABS
               Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 25,
-                  vertical: 5,
+                  horizontal: 20,
+                  vertical: 3,
                 ),
                 child: Row(
                   children: [
                     tabButton('All', 0),
-                    const SizedBox(width: 25),
+                    const SizedBox(width: 20),
                     tabButton('Message', 1),
-                    const SizedBox(width: 25),
+                    const SizedBox(width: 20),
                     tabButton('Gift', 2),
                   ],
                 ),
@@ -263,7 +286,7 @@ class _RoomScreenState extends State<RoomScreen> {
                   children: [
                     SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(
-                        20, 15, 85, 10,
+                        14, 10, 65, 8,
                       ),
                       child: Column(
                         crossAxisAlignment:
@@ -274,20 +297,22 @@ class _RoomScreenState extends State<RoomScreen> {
                                 CrossAxisAlignment.start,
                             children: [
                               const CircleAvatar(
+                                radius: 19,
                                 backgroundColor: brightGreen,
                                 child: Icon(
                                   Icons.volume_up,
                                   color: Colors.white,
+                                  size: 20,
                                 ),
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 8),
                               Expanded(
                                 child: Container(
-                                  padding: const EdgeInsets.all(12),
+                                  padding: const EdgeInsets.all(9),
                                   decoration: BoxDecoration(
                                     color: Colors.black26,
                                     borderRadius:
-                                        BorderRadius.circular(10),
+                                        BorderRadius.circular(9),
                                   ),
                                   child: const Text(
                                     'Welcome to Fresh Live! '
@@ -295,58 +320,59 @@ class _RoomScreenState extends State<RoomScreen> {
                                     'and chat kindly!',
                                     style: TextStyle(
                                       color: Colors.white,
-                                      fontSize: 16,
-                                      height: 1.4,
+                                      fontSize: 13,
+                                      height: 1.35,
                                     ),
                                   ),
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 22),
+                          const SizedBox(height: 14),
                           const Row(
                             children: [
                               CircleAvatar(
-                                radius: 21,
+                                radius: 17,
                                 backgroundColor: brightGreen,
                                 child: Icon(
                                   Icons.person,
                                   color: Colors.white,
+                                  size: 19,
                                 ),
                               ),
-                              SizedBox(width: 10),
+                              SizedBox(width: 8),
                               Text(
                                 'Fresh Live Host',
                                 style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 18,
+                                  fontSize: 15,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 25),
+                          const SizedBox(height: 15),
                           Container(
                             width: double.infinity,
-                            padding: const EdgeInsets.all(15),
+                            padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
                               color: Colors.black26,
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Text(
                               'A user joined the room',
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 17,
+                                fontSize: 13,
                               ),
                             ),
                           ),
-                          const SizedBox(height: 35),
+                          const SizedBox(height: 20),
                           const Text(
                             'Enjoy your time in Fresh Live!',
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 16,
-                              height: 1.4,
+                              fontSize: 13,
+                              height: 1.3,
                             ),
                           ),
                         ],
@@ -355,27 +381,38 @@ class _RoomScreenState extends State<RoomScreen> {
 
                     // RIGHT SIDE GIFTS
                     Positioned(
-                      right: 5,
-                      top: 100,
+                      right: 3,
+                      top: 75,
                       child: Column(
                         children: [
                           const Text(
                             '🎁',
-                            style: TextStyle(fontSize: 45),
+                            style: TextStyle(fontSize: 34),
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 12),
                           const Text(
                             '💎',
-                            style: TextStyle(fontSize: 40),
+                            style: TextStyle(fontSize: 30),
                           ),
+                          const SizedBox(height: 5),
                           ElevatedButton(
                             onPressed: () =>
                                 showMessage('Treasure Chest'),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.deepOrange,
                               foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
                             ),
-                            child: const Text('Open'),
+                            child: const Text(
+                              'Open',
+                              style: TextStyle(fontSize: 11),
+                            ),
                           ),
                         ],
                       ),
@@ -384,11 +421,11 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // BOTTOM CONTROL BAR
+              // SMALL BOTTOM CONTROL BAR
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
+                  horizontal: 5,
+                  vertical: 7,
                 ),
                 decoration: BoxDecoration(
                   color: Colors.black.withOpacity(0.25),
@@ -453,7 +490,7 @@ class _RoomScreenState extends State<RoomScreen> {
           color: selectedTab == index
               ? Colors.white
               : Colors.white60,
-          fontSize: 18,
+          fontSize: 15,
           fontWeight: selectedTab == index
               ? FontWeight.bold
               : FontWeight.normal,
@@ -471,8 +508,8 @@ class _RoomScreenState extends State<RoomScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: label == 'Hi' ? 75 : 45,
-        height: 48,
+        width: label == 'Hi' ? 62 : 39,
+        height: 39,
         decoration: BoxDecoration(
           color: highlight
               ? brightGreen.withOpacity(0.25)
@@ -481,21 +518,21 @@ class _RoomScreenState extends State<RoomScreen> {
               ? BoxShape.rectangle
               : BoxShape.circle,
           borderRadius: label == 'Hi'
-              ? BorderRadius.circular(30)
+              ? BorderRadius.circular(25)
               : null,
           border: Border.all(color: Colors.white24),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: Colors.white, size: 24),
+            Icon(icon, color: Colors.white, size: 20),
             if (label.isNotEmpty) ...[
-              const SizedBox(width: 3),
+              const SizedBox(width: 2),
               Text(
                 label,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 12,
+                  fontSize: 10,
                 ),
               ),
             ],
