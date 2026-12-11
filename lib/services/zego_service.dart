@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:zego_express_engine_for_uikit/zego_express_engine.dart';
+import 'package:zego_express_engine/zego_express_engine.dart';
 
 class ZegoService {
   ZegoService._();
@@ -18,7 +18,6 @@ class ZegoService {
   bool _publishing = false;
 
   String? _roomID;
-  String? _localUserID;
   String? _localStreamID;
 
   final Set<String> _remoteStreams = {};
@@ -30,21 +29,20 @@ class ZegoService {
     if (_engineCreated) return;
 
     if (appSign.isEmpty) {
-      throw Exception(
-        'ZEGO_APP_SIGN পাওয়া যায়নি। GitHub Secret পরীক্ষা করুন।',
-      );
+      throw Exception('ZEGO_APP_SIGN পাওয়া যায়নি।');
     }
 
     await ZegoExpressEngine.createEngineWithProfile(
       ZegoEngineProfile(
         appID,
-        ZegoScenario.Default,
+        ZegoScenario.StandardVoiceCall,
         appSign: appSign,
       ),
     );
 
+    await ZegoExpressEngine.instance.enableCamera(false);
+
     _engineCreated = true;
-    debugPrint('ZEGOCLOUD Engine initialized.');
   }
 
   Future<void> joinRoom({
@@ -59,18 +57,16 @@ class ZegoService {
       await leaveRoom();
     }
 
-    await initialize();
-
     if (roomID.trim().isEmpty ||
         userID.trim().isEmpty ||
         userName.trim().isEmpty) {
       throw Exception('Room ID অথবা User ID খালি রাখা যাবে না।');
     }
 
-    _roomID = roomID;
-    _localUserID = userID;
-    _localStreamID = 'fl_${roomID}_${userID}';
+    await initialize();
 
+    _roomID = roomID;
+    _localStreamID = 'fl_${roomID}_$userID';
     _remoteStreams.clear();
 
     ZegoExpressEngine.onRoomStreamUpdate =
@@ -105,8 +101,7 @@ class ZegoService {
     final config = ZegoRoomConfig.defaultConfig()
       ..isUserStatusNotify = true;
 
-    final result =
-        await ZegoExpressEngine.instance.loginRoom(
+    final result = await ZegoExpressEngine.instance.loginRoom(
       roomID,
       ZegoUser(userID, userName),
       config: config,
@@ -114,12 +109,8 @@ class ZegoService {
 
     if (result.errorCode != 0) {
       _roomID = null;
-      _localUserID = null;
       _localStreamID = null;
-
-      throw Exception(
-        'ZEGOCLOUD Room Login Failed: ${result.errorCode}',
-      );
+      throw Exception('Room login failed: ${result.errorCode}');
     }
 
     _joined = true;
@@ -127,8 +118,6 @@ class ZegoService {
     if (publishImmediately) {
       await startTalking();
     }
-
-    debugPrint('Joined Zego room: $roomID');
   }
 
   Future<void> startTalking() async {
@@ -142,35 +131,24 @@ class ZegoService {
       _localStreamID!,
     );
 
+    await ZegoExpressEngine.instance.mutePublishStreamAudio(false);
+
     _publishing = true;
-
-    await ZegoExpressEngine.instance.mutePublishStreamAudio(
-      false,
-    );
-
-    debugPrint('Microphone publishing started.');
   }
 
   Future<void> stopTalking() async {
     if (!_publishing) return;
 
-    await ZegoExpressEngine.instance.mutePublishStreamAudio(
-      true,
-    );
-
+    await ZegoExpressEngine.instance.mutePublishStreamAudio(true);
     await ZegoExpressEngine.instance.stopPublishingStream();
 
     _publishing = false;
-
-    debugPrint('Microphone publishing stopped.');
   }
 
   Future<void> setMicrophoneMuted(bool muted) async {
     if (!_publishing) return;
 
-    await ZegoExpressEngine.instance.mutePublishStreamAudio(
-      muted,
-    );
+    await ZegoExpressEngine.instance.mutePublishStreamAudio(muted);
   }
 
   Future<void> leaveRoom() async {
@@ -183,9 +161,7 @@ class ZegoService {
     }
 
     for (final streamID in _remoteStreams.toList()) {
-      await ZegoExpressEngine.instance.stopPlayingStream(
-        streamID,
-      );
+      await ZegoExpressEngine.instance.stopPlayingStream(streamID);
     }
 
     _remoteStreams.clear();
@@ -197,9 +173,6 @@ class ZegoService {
     _joined = false;
     _publishing = false;
     _roomID = null;
-    _localUserID = null;
     _localStreamID = null;
-
-    debugPrint('Left Zego room: $room');
   }
 }
