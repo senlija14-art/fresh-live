@@ -24,8 +24,7 @@ class EditProfileScreen extends StatefulWidget {
   });
 
   @override
-  State<EditProfileScreen> createState() =>
-      _EditProfileScreenState();
+  State<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
@@ -98,8 +97,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
+  // প্রতিবার নতুন আলাদা ফাইলের নামে ছবি আপলোড হবে।
   Future<String> _uploadPhoto() async {
-    final user = Supabase.instance.client.auth.currentUser;
+    final supabase = Supabase.instance.client;
+    final user = supabase.auth.currentUser;
 
     if (user == null) {
       throw Exception('প্রথমে লগইন করুন।');
@@ -115,8 +116,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ? extension
             : 'jpg';
 
-    final filePath =
-        '${user.id}/avatar.$safeExtension';
+    final fileName =
+        'avatar_${DateTime.now().microsecondsSinceEpoch}.$safeExtension';
+
+    final filePath = '${user.id}/$fileName';
 
     final contentType = safeExtension == 'png'
         ? 'image/png'
@@ -124,18 +127,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ? 'image/webp'
             : 'image/jpeg';
 
-    await Supabase.instance.client.storage
-        .from('avatars')
-        .uploadBinary(
-          filePath,
-          selectedPhoto!,
-          fileOptions: FileOptions(
-            upsert: true,
-            contentType: contentType,
-          ),
-        );
+    await supabase.storage.from('avatars').uploadBinary(
+      filePath,
+      selectedPhoto!,
+      fileOptions: FileOptions(
+        contentType: contentType,
+      ),
+    );
 
-    return Supabase.instance.client.storage
+    return supabase.storage
         .from('avatars')
         .getPublicUrl(filePath);
   }
@@ -166,12 +166,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     if (_saving) return;
 
-    setState(() {
-      _saving = true;
-    });
+    setState(() => _saving = true);
 
     try {
-      final user = Supabase.instance.client.auth.currentUser;
+      final supabase = Supabase.instance.client;
+      final user = supabase.auth.currentUser;
 
       if (user == null) {
         throw Exception('প্রথমে লগইন করুন।');
@@ -179,13 +178,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       final uploadedPhoto = await _uploadPhoto();
 
-      await Supabase.instance.client
-          .from('profiles')
-          .upsert({
-        'user_id': user.id,
-        'display_name': name,
-        'photo_url': uploadedPhoto.isEmpty ? null : uploadedPhoto,
-      });
+      await supabase.from('profiles').upsert(
+        {
+          'user_id': user.id,
+          'display_name': name,
+          'photo_url':
+              uploadedPhoto.isEmpty ? null : uploadedPhoto,
+        },
+        onConflict: 'user_id',
+      );
 
       if (!mounted) return;
 
@@ -201,9 +202,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       _showMessage('প্রোফাইল সেভ হয়নি: $e');
     } finally {
       if (mounted) {
-        setState(() {
-          _saving = false;
-        });
+        setState(() => _saving = false);
       }
     }
   }
@@ -271,7 +270,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         child: Column(
           children: [
             _profilePhoto(),
-
             const SizedBox(height: 24),
 
             _field(
@@ -307,9 +305,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               }).toList(),
               onChanged: (value) {
                 if (value != null) {
-                  setState(() {
-                    selectedCountry = value;
-                  });
+                  setState(() => selectedCountry = value);
                 }
               },
             ),
@@ -340,9 +336,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ],
               onChanged: (value) {
                 if (value != null) {
-                  setState(() {
-                    selectedGender = value;
-                  });
+                  setState(() => selectedGender = value);
                 }
               },
             ),
