@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/zego_service.dart';
+import '../../services/room_data_service.dart';
 
 const Color darkGreen = Color(0xFF001B12);
 const Color mainGreen = Color(0xFF063323);
@@ -28,6 +29,7 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> {
   int selectedTab = 0;
+
   late List<bool> micSeats;
 
   bool _connecting = true;
@@ -35,9 +37,15 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _leaving = false;
 
   int? _mySeat;
+
   String _displayUserId = 'Loading...';
   String _displayUserName = 'Fresh Live User';
   int _displayLevel = 1;
+
+  StreamSubscription<List<Map<String, dynamic>>>?
+      _seatSubscription;
+
+  Map<int, Map<String, dynamic>> _seatProfiles = {};
 
   String get _roomID {
     final encoded = base64Url
@@ -51,81 +59,71 @@ class _RoomScreenState extends State<RoomScreen> {
   void initState() {
     super.initState();
 
-    final int count = widget.seatCount.clamp(1, 30).toInt();
+    final int count =
+        widget.seatCount.clamp(1, 30).toInt();
+
     micSeats = List<bool>.filled(count, false);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadCurrentProfile();
       _connectToRoom();
+      _loadRoomSeats();
+      _watchRoomSeats();
     });
   }
 
   String _makeDisplayId(String id) {
-    final clean = id.replaceAll('-', '').toUpperCase();
-    return clean.length >= 8 ? clean.substring(0, 8) : clean;
+    final clean =
+        id.replaceAll('-', '').toUpperCase();
+
+    return clean.length >= 8
+        ? clean.substring(0, 8)
+        : clean;
   }
 
   Future<void> _loadCurrentProfile() async {
     try {
-      final supabase = Supabase.instance.client;
-      final user = supabase.auth.currentUser;
-      if (user == null) return;
+      final profile =
+          await RoomDataService.instance.ensureProfile();
 
-      var profile = await supabase
-          .from('profiles')
-          .select('display_name, level')
-          .eq('user_id', user.id)
-          .maybeSingle();
+      final user =
+          Supabase.instance.client.auth.currentUser;
 
-      if (profile == null) {
-        final metadata = user.userMetadata ?? {};
-        final displayName = (metadata['full_name'] ??
-                metadata['name'] ??
-                user.email?.split('@').first ??
-                'Fresh Live User')
-            .toString();
+      if (user == null || !mounted) return;
 
-        profile = await supabase
-            .from('profiles')
-            .upsert({
-              'user_id': user.id,
-              'display_name': displayName,
-              'level': 1,
-            }, onConflict: 'user_id')
-            .select('display_name, level')
-            .single();
-      }
-
-      if (!mounted) return;
       setState(() {
         _displayUserId = _makeDisplayId(user.id);
+
         _displayUserName =
-            (profile?['display_name'] ?? 'Fresh Live User').toString();
-        _displayLevel =
-            int.tryParse((profile?['level'] ?? 1).toString()) ?? 1;
+            (profile['display_name'] ??
+                    'Fresh Live User')
+                .toString();
+
+        _displayLevel = int.tryParse(
+              (profile['level'] ?? 1).toString(),
+            ) ??
+            1;
       });
     } catch (e) {
-      debugPrint('Room profile loading error: $e');
+      debugPrint('Profile loading error: $e');
     }
   }
 
   Future<void> _connectToRoom() async {
     try {
+      await _loadCurrentProfile();
+
       final currentUser =
           Supabase.instance.client.auth.currentUser;
 
-      final userID = currentUser?.id ??
-          'guest_${DateTime.now().microsecondsSinceEpoch}';
-
-      final userName = currentUser?.email
-              ?.split('@')
-              .first ??
-          'FreshLiveUser';
+      if (currentUser == null) {
+        throw Exception('প্রথমে Google দিয়ে লগইন করুন।');
+      }
 
       await ZegoService.instance.joinRoom(
         roomID: _roomID,
-        userID: userID,
-        userName: userName,
+        userID: currentUser.id,
+        userName: _displayUserName,
       );
 
       if (!mounted) return;
@@ -148,55 +146,197 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
+  // রুমের সব সিটের তথ্য আনা
+  Future<void> _loadRoomSeats() async {
+    try {
+      final rows =
+          await RoomDataService.instance.getRoomSeats(_roomID);
+
+      await _updateSeatProfiles(rows);
+    } catch (e) {
+      debugPrint('Room seats loading error: $e');
+    }
+  }
+
+  // অন্য ফোনে সিট পরিবর্তন হলে সঙ্গে সঙ্গে আপডেট
+  void _watchRoomSeats() {
+    _seatSubscription?.cancel();
+
+    _seatSubscription = RoomDataService.instance
+        .watchRoomSeats(_roomID)
+        .listen(
+      (rows) {
+        unawaited(_updateSeatProfiles(rows));
+      },
+      onError: (error) {
+        debugPrint('Seat realtime error: $error');
+      },
+    );
+  }
+
+  // সিটের User ID দিয়ে নাম, ছবি ও Level বের করা
+  Future<void> _updateSeatProfiles(
+    List<Map<String, dynamic>> rows,
+  ) async {
+    try {
+      final userIds = rows
+          .map((row) => row['user_id'].toString())
+          .toSet()
+          .toList();
+
+      final profiles =
+          await RoomDataService.instance.getProfiles(userIds);
+
+      final updated =
+          <int, Map<String, dynamic>>{};
+
+      for (final row in rows) {
+        final seatNumber =
+            int.tryParse(row['seat_number'].toString());
+
+        final userId = row['user_id'].toString();
+
+        if (seatNumber == null) continue;
+
+        final profile = profiles[userId] ?? {};
+
+        updated[seatNumber] = {
+          ...profile,
+          'user_id': userId,
+        };
+      }
+
+      if (!mounted) return;
+
+      final myId =
+          RoomDataService.instance.currentUserId;
+
+      setState(() {
+        _seatProfiles = updated;
+
+        final myEntries = updated.entries.where(
+          (entry) => entry.value['user_id'] == myId,
+        );
+
+        _mySeat = myEntries.isEmpty
+            ? null
+            : myEntries.first.key - 1;
+
+        micSeats = List<bool>.generate(
+          micSeats.length,
+          (index) =>
+              updated[index + 1]?['user_id'] == myId,
+        );
+      });
+    } catch (e) {
+      debugPrint('Seat profile update error: $e');
+    }
+  }
+
+  // সিটে বসা ও মাইক্রোফোন চালু/বন্ধ
   Future<void> _toggleMicrophone(int index) async {
     if (_connecting || !_roomConnected || _leaving) {
       showMessage('রুমের সংযোগ প্রস্তুত হচ্ছে।');
       return;
     }
 
+    final userId =
+        RoomDataService.instance.currentUserId;
+
+    if (userId == null) {
+      showMessage('প্রথমে Google দিয়ে লগইন করুন।');
+      return;
+    }
+
+    final seatNumber = index + 1;
+    final occupant = _seatProfiles[seatNumber];
+
+    final occupantId =
+        occupant?['user_id']?.toString();
+
+    if (occupantId != null && occupantId != userId) {
+      showMessage('এই সিটে অন্য একজন বসে আছেন।');
+      return;
+    }
+
     try {
-      if (ZegoService.instance.isPublishing) {
-        await ZegoService.instance.stopTalking();
-
-        if (!mounted) return;
-
-        setState(() {
-          micSeats = List<bool>.filled(micSeats.length, false);
-          _mySeat = null;
-        });
-
-        showMessage('মাইক্রোফোন বন্ধ হয়েছে।');
-        return;
-      }
-
-      final permission = await Permission.microphone.request();
+      final permission =
+          await Permission.microphone.request();
 
       if (!permission.isGranted) {
         if (permission.isPermanentlyDenied) {
           showMessage(
             'মাইক্রোফোন চালু করতে ফোনের Settings থেকে অনুমতি দিন।',
           );
+
           await openAppSettings();
         } else {
           showMessage('মাইক্রোফোন ব্যবহারের অনুমতি দিন।');
         }
+
         return;
       }
 
-      await ZegoService.instance.startTalking();
+      // নিজের বর্তমান সিটে আবার চাপ দিলে সিট ছেড়ে যাবে
+      if (_mySeat == index &&
+          ZegoService.instance.isPublishing) {
+        await ZegoService.instance.stopTalking();
+
+        await RoomDataService.instance.leaveSeat(_roomID);
+
+        if (!mounted) return;
+
+        setState(() {
+          _mySeat = null;
+          micSeats =
+              List<bool>.filled(micSeats.length, false);
+        });
+
+        await _loadRoomSeats();
+
+        showMessage('আপনি সিট ছেড়ে দিয়েছেন।');
+        return;
+      }
+
+      // অন্য সিটে গেলে আগের সিট ছেড়ে দেবে
+      if (_mySeat != null && _mySeat != index) {
+        await ZegoService.instance.stopTalking();
+
+        await RoomDataService.instance.leaveSeat(_roomID);
+      }
+
+      // Supabase-এ সিট সংরক্ষণ
+      await RoomDataService.instance.takeSeat(
+        roomId: _roomID,
+        seatNumber: seatNumber,
+      );
+
+      // ZEGOCLOUD-এ কথা বলা চালু
+      try {
+        await ZegoService.instance.startTalking();
+      } catch (e) {
+        await RoomDataService.instance.leaveSeat(_roomID);
+        rethrow;
+      }
 
       if (!mounted) return;
 
       setState(() {
-        micSeats = List<bool>.filled(micSeats.length, false);
-        micSeats[index] = true;
         _mySeat = index;
+
+        micSeats =
+            List<bool>.filled(micSeats.length, false);
+
+        micSeats[index] = true;
       });
 
-      showMessage('আপনার মাইক্রোফোন চালু হয়েছে।');
+      await _loadRoomSeats();
+
+      showMessage('আপনি সিটে বসেছেন। মাইক্রোফোন চালু হয়েছে।');
     } catch (e) {
       if (!mounted) return;
-      showMessage('মাইক্রোফোন চালু হয়নি: $e');
+
+      showMessage('সিট/মাইক্রোফোন চালু হয়নি: $e');
     }
   }
 
@@ -206,10 +346,10 @@ class _RoomScreenState extends State<RoomScreen> {
       return;
     }
 
-    try {
-      await _toggleMicrophone(_mySeat ?? 0);
-    } catch (e) {
-      showMessage('সমস্যা হয়েছে: $e');
+    if (_mySeat != null) {
+      await _toggleMicrophone(_mySeat!);
+    } else {
+      showMessage('আগে একটি খালি সিটে বসুন।');
     }
   }
 
@@ -219,6 +359,16 @@ class _RoomScreenState extends State<RoomScreen> {
     setState(() {
       _leaving = true;
     });
+
+    try {
+      await ZegoService.instance.stopTalking();
+    } catch (_) {}
+
+    try {
+      await RoomDataService.instance.leaveSeat(_roomID);
+    } catch (e) {
+      debugPrint('Leave seat error: $e');
+    }
 
     try {
       await ZegoService.instance.leaveRoom();
@@ -244,15 +394,25 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   void dispose() {
-    unawaited(ZegoService.instance.leaveRoom());
+    _seatSubscription?.cancel();
+
+    unawaited(
+      RoomDataService.instance.leaveSeat(_roomID),
+    );
+
+    unawaited(
+      ZegoService.instance.leaveRoom(),
+    );
+
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final int rows = (micSeats.length / 4).ceil();
+
     final double seatGridHeight =
-        (rows * 72.0).clamp(72.0, 250.0).toDouble();
+        (rows * 88.0).clamp(88.0, 300.0).toDouble();
 
     return Scaffold(
       backgroundColor: darkGreen,
@@ -271,6 +431,7 @@ class _RoomScreenState extends State<RoomScreen> {
         child: SafeArea(
           child: Column(
             children: [
+              // Room Header
               Padding(
                 padding: const EdgeInsets.fromLTRB(9, 7, 7, 4),
                 child: Row(
@@ -362,6 +523,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
+              // Current User Information
               Container(
                 margin: const EdgeInsets.fromLTRB(14, 3, 14, 7),
                 padding: const EdgeInsets.symmetric(
@@ -371,11 +533,17 @@ class _RoomScreenState extends State<RoomScreen> {
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.10),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: brightGreen.withOpacity(0.55)),
+                  border: Border.all(
+                    color: brightGreen.withOpacity(0.55),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.person, color: brightGreen, size: 19),
+                    const Icon(
+                      Icons.person,
+                      color: brightGreen,
+                      size: 19,
+                    ),
                     const SizedBox(width: 7),
                     Expanded(
                       child: Text(
@@ -390,7 +558,11 @@ class _RoomScreenState extends State<RoomScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Icon(Icons.shield, color: Colors.amber, size: 16),
+                    const Icon(
+                      Icons.shield,
+                      color: Colors.amber,
+                      size: 16,
+                    ),
                     const SizedBox(width: 3),
                     Text(
                       'Lv $_displayLevel',
@@ -404,6 +576,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
+              // Room Score
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 22,
@@ -446,6 +619,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
+              // Live Seat Grid
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: SizedBox(
@@ -456,50 +630,122 @@ class _RoomScreenState extends State<RoomScreen> {
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 4,
-                      mainAxisExtent: 72,
+                      mainAxisExtent: 88,
                       crossAxisSpacing: 3,
                       mainAxisSpacing: 0,
                     ),
                     itemBuilder: (context, index) {
+                      final seatNumber = index + 1;
+
+                      final profile =
+                          _seatProfiles[seatNumber];
+
+                      final occupantId =
+                          profile?['user_id']?.toString();
+
+                      final isMine = occupantId != null &&
+                          occupantId ==
+                              RoomDataService.instance.currentUserId;
+
+                      final name =
+                          (profile?['display_name'] ?? '')
+                              .toString();
+
+                      final shortId = occupantId == null
+                          ? ''
+                          : _makeDisplayId(occupantId);
+
                       return GestureDetector(
                         onTap: () => _toggleMicrophone(index),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 52,
-                              height: 52,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: micSeats[index]
-                                    ? brightGreen.withOpacity(0.3)
-                                    : Colors.white24,
-                                border: Border.all(
-                                  color: micSeats[index]
-                                      ? brightGreen
-                                      : Colors.white38,
-                                  width: 1.5,
+                        child: ValueListenableBuilder<Set<String>>(
+                          valueListenable:
+                              ZegoService.instance.speakingUserIds,
+                          builder: (context, speakingIds, child) {
+                            final isSpeaking =
+                                occupantId != null &&
+                                    speakingIds.contains(occupantId);
+
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AnimatedContainer(
+                                  duration: const Duration(
+                                    milliseconds: 180,
+                                  ),
+                                  width: 52,
+                                  height: 52,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: isSpeaking
+                                        ? brightGreen.withOpacity(0.38)
+                                        : profile != null
+                                            ? Colors.white24
+                                            : Colors.white10,
+                                    border: Border.all(
+                                      color: isSpeaking
+                                          ? brightGreen
+                                          : profile != null
+                                              ? Colors.white70
+                                              : Colors.white30,
+                                      width: isSpeaking ? 3 : 1.5,
+                                    ),
+                                    boxShadow: isSpeaking
+                                        ? [
+                                            BoxShadow(
+                                              color: brightGreen
+                                                  .withOpacity(0.85),
+                                              blurRadius: 16,
+                                              spreadRadius: 3,
+                                            ),
+                                          ]
+                                        : [],
+                                  ),
+                                  child: profile == null
+                                      ? const Icon(
+                                          Icons.add,
+                                          color: Colors.white70,
+                                          size: 25,
+                                        )
+                                      : Icon(
+                                          isSpeaking
+                                              ? Icons.mic
+                                              : Icons.person,
+                                          color: isSpeaking
+                                              ? brightGreen
+                                              : Colors.white,
+                                          size: 25,
+                                        ),
                                 ),
-                              ),
-                              child: Icon(
-                                micSeats[index]
-                                    ? Icons.mic
-                                    : Icons.mic_none,
-                                color: micSeats[index]
-                                    ? brightGreen
-                                    : Colors.white70,
-                                size: 25,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              '${index + 1}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
+                                const SizedBox(height: 2),
+                                Text(
+                                  profile == null
+                                      ? 'Seat $seatNumber'
+                                      : (name.isEmpty ? 'User' : name),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: isSpeaking
+                                        ? brightGreen
+                                        : Colors.white,
+                                    fontSize: 9,
+                                    fontWeight:
+                                        isMine || isSpeaking
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                  ),
+                                ),
+                                if (profile != null)
+                                  Text(
+                                    'ID: $shortId',
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                      color: Colors.white60,
+                                      fontSize: 8,
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
                         ),
                       );
                     },
@@ -507,6 +753,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
+              // Tabs
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
@@ -523,12 +770,16 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
+              // Room Messages
               Expanded(
                 child: Stack(
                   children: [
                     SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(
-                        14, 10, 65, 8,
+                        14,
+                        10,
+                        65,
+                        8,
                       ),
                       child: Column(
                         crossAxisAlignment:
@@ -662,6 +913,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
+              // Bottom Controls
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 5,
@@ -674,7 +926,8 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  mainAxisAlignment:
+                      MainAxisAlignment.spaceAround,
                   children: [
                     bottomButton(
                       Icons.sentiment_satisfied_alt,
@@ -767,7 +1020,11 @@ class _RoomScreenState extends State<RoomScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: Colors.white, size: 20),
+            Icon(
+              icon,
+              color: Colors.white,
+              size: 20,
+            ),
             if (label.isNotEmpty) ...[
               const SizedBox(width: 2),
               Text(
