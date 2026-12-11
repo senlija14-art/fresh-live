@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -9,21 +10,50 @@ class ZegoService {
   static final ZegoService instance = ZegoService._();
 
   static const int appID = 2141705394;
-
   static const String appSign =
       String.fromEnvironment('ZEGO_APP_SIGN');
+
+  // কোন কোন ব্যবহারকারীর অডিও স্ট্রিম চালু আছে
+  final ValueNotifier<Set<String>> activeStreamIds =
+      ValueNotifier<Set<String>>({});
+
+  // এই মুহূর্তে কারা কথা বলছেন
+  final ValueNotifier<Set<String>> speakingStreamIds =
+      ValueNotifier<Set<String>>({});
 
   bool _engineCreated = false;
   bool _joined = false;
   bool _publishing = false;
+  bool _localSpeaking = false;
 
   String? _roomID;
   String? _localStreamID;
 
   final Set<String> _remoteStreams = {};
+  final Set<String> _remoteSpeaking = {};
 
   bool get isJoined => _joined;
   bool get isPublishing => _publishing;
+
+  void _updateSpeaking() {
+    final result = <String>{};
+
+    if (_localSpeaking && _localStreamID != null) {
+      result.add(_localStreamID!);
+    }
+
+    result.addAll(_remoteSpeaking);
+
+    speakingStreamIds.value = result;
+  }
+
+  void _updateActiveStreams() {
+    activeStreamIds.value = {
+      ..._remoteStreams,
+      if (_publishing && _localStreamID != null)
+        _localStreamID!,
+    };
+  }
 
   Future<void> initialize() async {
     if (_engineCreated) return;
@@ -41,6 +71,32 @@ class ZegoService {
     );
 
     await ZegoExpressEngine.instance.enableCamera(false);
+
+    // নিজের কণ্ঠের শব্দের মাত্রা
+    ZegoExpressEngine.onCapturedSoundLevelUpdate =
+        (double level) {
+      _localSpeaking = _publishing && level >= 8.0;
+      _updateSpeaking();
+    };
+
+    // অন্য ব্যবহারকারীদের কণ্ঠের শব্দের মাত্রা
+    ZegoExpressEngine.onRemoteSoundLevelUpdate =
+        (Map<String, double> levels) {
+      _remoteSpeaking
+        ..clear()
+        ..addAll(
+          levels.entries
+              .where((entry) => entry.value >= 8.0)
+              .map((entry) => entry.key),
+        );
+
+      _updateSpeaking();
+    };
+
+    // প্রতি ১০০ মিলিসেকেন্ডে শব্দ পরীক্ষা
+    await ZegoExpressEngine.instance.startSoundLevelMonitor(
+      millisecond: 100,
+    );
 
     _engineCreated = true;
   }
@@ -60,14 +116,19 @@ class ZegoService {
     if (roomID.trim().isEmpty ||
         userID.trim().isEmpty ||
         userName.trim().isEmpty) {
-      throw Exception('Room ID অথবা User ID খালি রাখা যাবে না।');
+      throw Exception('Room ID অথবা User ID খালি।');
     }
 
     await initialize();
 
     _roomID = roomID;
     _localStreamID = 'fl_${roomID}_$userID';
+
     _remoteStreams.clear();
+    _remoteSpeaking.clear();
+    _localSpeaking = false;
+    _updateActiveStreams();
+    _updateSpeaking();
 
     ZegoExpressEngine.onRoomStreamUpdate =
         (room, updateType, streamList, extendedData) {
@@ -87,15 +148,19 @@ class ZegoService {
         }
       } else {
         for (final stream in streamList) {
-          if (_remoteStreams.remove(stream.streamID)) {
-            unawaited(
-              ZegoExpressEngine.instance.stopPlayingStream(
-                stream.streamID,
-              ),
-            );
-          }
+          _remoteStreams.remove(stream.streamID);
+          _remoteSpeaking.remove(stream.streamID);
+
+          unawaited(
+            ZegoExpressEngine.instance.stopPlayingStream(
+              stream.streamID,
+            ),
+          );
         }
       }
+
+      _updateActiveStreams();
+      _updateSpeaking();
     };
 
     final config = ZegoRoomConfig.defaultConfig()
@@ -131,24 +196,44 @@ class ZegoService {
       _localStreamID!,
     );
 
-    await ZegoExpressEngine.instance.mutePublishStreamAudio(false);
+    await ZegoExpressEngine.instance.mutePublishStreamAudio(
+      false,
+    );
 
     _publishing = true;
+    _localSpeaking = false;
+
+    _updateActiveStreams();
+    _updateSpeaking();
   }
 
   Future<void> stopTalking() async {
     if (!_publishing) return;
 
-    await ZegoExpressEngine.instance.mutePublishStreamAudio(true);
+    await ZegoExpressEngine.instance.mutePublishStreamAudio(
+      true,
+    );
+
     await ZegoExpressEngine.instance.stopPublishingStream();
 
     _publishing = false;
+    _localSpeaking = false;
+
+    _updateActiveStreams();
+    _updateSpeaking();
   }
 
   Future<void> setMicrophoneMuted(bool muted) async {
     if (!_publishing) return;
 
-    await ZegoExpressEngine.instance.mutePublishStreamAudio(muted);
+    await ZegoExpressEngine.instance.mutePublishStreamAudio(
+      muted,
+    );
+
+    if (muted) {
+      _localSpeaking = false;
+      _updateSpeaking();
+    }
   }
 
   Future<void> leaveRoom() async {
@@ -161,12 +246,19 @@ class ZegoService {
     }
 
     for (final streamID in _remoteStreams.toList()) {
-      await ZegoExpressEngine.instance.stopPlayingStream(streamID);
+      await ZegoExpressEngine.instance.stopPlayingStream(
+        streamID,
+      );
     }
 
     _remoteStreams.clear();
+    _remoteSpeaking.clear();
+    _localSpeaking = false;
 
     ZegoExpressEngine.onRoomStreamUpdate = null;
+
+    _updateActiveStreams();
+    _updateSpeaking();
 
     await ZegoExpressEngine.instance.logoutRoom(room);
 
