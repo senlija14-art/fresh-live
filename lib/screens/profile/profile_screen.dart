@@ -1,5 +1,8 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'edit_profile_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -21,6 +24,68 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String country = 'Bangladesh';
   String gender = 'Male';
   String birthDate = 'Not selected';
+  String photoUrl = '';
+  String userID = 'Loading...';
+
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  String _makeUserID(String id) {
+    final clean = id.replaceAll('-', '').toUpperCase();
+    return clean.length >= 8 ? clean.substring(0, 8) : clean;
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final supabase = Supabase.instance.client;
+      final user = supabase.auth.currentUser;
+
+      if (user == null) {
+        if (mounted) setState(() => loading = false);
+        return;
+      }
+
+      userID = _makeUserID(user.id);
+
+      final profile = await supabase
+          .from('profiles')
+          .select('display_name, photo_url, level')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+      if (!mounted) return;
+
+      if (profile != null) {
+        setState(() {
+          name = (profile['display_name'] ?? name).toString();
+          photoUrl = (profile['photo_url'] ?? '').toString();
+          loading = false;
+        });
+      } else {
+        setState(() {
+          loading = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('Profile loading error: $e');
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _copyID() async {
+    await Clipboard.setData(ClipboardData(text: userID));
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('User ID copied')),
+    );
+  }
 
   Future<void> _editProfile() async {
     final result = await Navigator.push<Map<String, String>>(
@@ -32,6 +97,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           country: country,
           gender: gender,
           birthDate: birthDate,
+          photoUrl: photoUrl,
         ),
       ),
     );
@@ -43,6 +109,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         country = result['country'] ?? country;
         gender = result['gender'] ?? gender;
         birthDate = result['birthDate'] ?? birthDate;
+        photoUrl = result['photoUrl'] ?? photoUrl;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -77,12 +144,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         backgroundColor: darkGreen,
         foregroundColor: Colors.white,
         elevation: 0,
-        actions: [
-          IconButton(
-            onPressed: () => _showMessage('Settings'),
-            icon: const Icon(Icons.settings, size: 25),
-          ),
-        ],
       ),
       body: Container(
         decoration: const BoxDecoration(
@@ -100,37 +161,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
           child: Column(
             children: [
-              // PROFILE HEADER
               _profileHeader(),
-
               const SizedBox(height: 13),
-
-              // PROFILE STATISTICS
               _statisticsCard(),
-
               const SizedBox(height: 14),
-
-              // VIP BANNER
               _vipBanner(),
-
               const SizedBox(height: 14),
-
-              // WALLET
               _walletCard(),
-
               const SizedBox(height: 14),
-
-              // SHORTCUTS
               _shortcutCard(),
-
               const SizedBox(height: 14),
-
-              // MY ROOM
               _myRoomCard(),
-
               const SizedBox(height: 14),
-
-              // PROFILE MENU
               _menuCard([
                 _menuRow(
                   Icons.shield,
@@ -169,10 +211,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   () => _showMessage('Invitation'),
                 ),
               ]),
-
               const SizedBox(height: 14),
-
-              // CONTACT AND SETTINGS
               _menuCard([
                 _menuRow(
                   Icons.headset_mic,
@@ -194,7 +233,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // PROFILE HEADER
   Widget _profileHeader() {
     return Container(
       width: double.infinity,
@@ -229,11 +267,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: CircleAvatar(
               radius: 39,
               backgroundColor: gold,
-              child: const Icon(
-                Icons.person,
-                size: 48,
-                color: darkGreen,
-              ),
+              backgroundImage: photoUrl.isNotEmpty
+                  ? NetworkImage(photoUrl)
+                  : null,
+              child: photoUrl.isEmpty
+                  ? const Icon(
+                      Icons.person,
+                      size: 48,
+                      color: darkGreen,
+                    )
+                  : null,
             ),
           ),
           const SizedBox(width: 13),
@@ -254,16 +297,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const Text(
-                      'ID: 10000001',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
+                    Expanded(
+                      child: Text(
+                        'ID: $userID',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 6),
                     GestureDetector(
-                      onTap: () => _showMessage('Copy ID'),
+                      onTap: _copyID,
                       child: const Icon(
                         Icons.copy,
                         color: Colors.white70,
@@ -312,7 +356,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // FIVE STATISTICS
   Widget _statisticsCard() {
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -373,7 +416,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // VIP BANNER
   Widget _vipBanner() {
     return GestureDetector(
       onTap: () => _showMessage('VIP Center'),
@@ -426,7 +468,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // WALLET
   Widget _walletCard() {
     return Container(
       padding: const EdgeInsets.all(13),
@@ -558,7 +599,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // FOUR SHORTCUTS
   Widget _shortcutCard() {
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -648,7 +688,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // MY ROOM
   Widget _myRoomCard() {
     return GestureDetector(
       onTap: () => _showMessage('My Room'),
@@ -712,7 +751,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // MENU CARDS
   Widget _menuCard(List<Widget> children) {
     return Container(
       width: double.infinity,
