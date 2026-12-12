@@ -1,7 +1,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'edit_profile_screen.dart';
@@ -28,13 +27,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String gender = 'Male';
   String birthDate = 'Not selected';
   String photoUrl = '';
-  String coverPhotoUrl = '';
   String userID = 'Loading...';
 
-  bool uploadingCover = false;
   bool loading = true;
-
-  final ImagePicker _imagePicker = ImagePicker();
 
   int sendingLevel = 0;
   int receivingLevel = 0;
@@ -76,7 +71,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       var profile = await supabase
           .from('profiles')
           .select(
-            'display_name, photo_url, cover_photo_url, coin_balance, '
+            'display_name, photo_url, coin_balance, '
             'sending_level, receiving_level',
           )
           .eq('user_id', user.id)
@@ -107,7 +102,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'receiving_level': 0,
             }, onConflict: 'user_id')
             .select(
-              'display_name, photo_url, cover_photo_url, coin_balance, '
+              'display_name, photo_url, coin_balance, '
               'sending_level, receiving_level',
             )
             .single();
@@ -118,8 +113,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() {
         name = (profile?['display_name'] ?? name).toString();
         photoUrl = (profile?['photo_url'] ?? '').toString();
-        coverPhotoUrl =
-            (profile?['cover_photo_url'] ?? '').toString();
 
         sendingLevel = int.tryParse(
               (profile?['sending_level'] ?? 0).toString(),
@@ -142,167 +135,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       debugPrint('Profile loading error: $e');
       if (mounted) setState(() => loading = false);
     }
-  }
-
-  // নিজের কভার ফটো বেছে আপলোড
-  Future<void> _pickAndUploadCover() async {
-    final user = Supabase.instance.client.auth.currentUser;
-
-    if (user == null) {
-      _showMessage('প্রথমে লগইন করুন');
-      return;
-    }
-
-    try {
-      final picked = await _imagePicker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 85,
-        maxWidth: 1800,
-      );
-
-      if (picked == null) return;
-
-      if (mounted) {
-        setState(() => uploadingCover = true);
-      }
-
-      final bytes = await picked.readAsBytes();
-
-      final extension = picked.name.contains('.')
-          ? picked.name.split('.').last.toLowerCase()
-          : 'jpg';
-
-      final contentType = extension == 'png'
-          ? 'image/png'
-          : extension == 'webp'
-              ? 'image/webp'
-              : 'image/jpeg';
-
-      // প্রত্যেক ইউজারের আলাদা UUID ফোল্ডার
-      final path = '${user.id}/cover.jpg';
-
-      final storage =
-          Supabase.instance.client.storage.from('cover-photos');
-
-      await storage.uploadBinary(
-        path,
-        bytes,
-        fileOptions: FileOptions(
-          upsert: true,
-          contentType: contentType,
-        ),
-      );
-
-      final publicUrl = storage.getPublicUrl(path);
-
-      await Supabase.instance.client
-          .from('profiles')
-          .update({
-            'cover_photo_url': publicUrl,
-          })
-          .eq('user_id', user.id);
-
-      if (!mounted) return;
-
-      setState(() {
-        coverPhotoUrl = publicUrl;
-        uploadingCover = false;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('কভার ফটো সফলভাবে পরিবর্তন হয়েছে'),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() => uploadingCover = false);
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('কভার ফটো আপলোড হয়নি: $e'),
-        ),
-      );
-    }
-  }
-
-  // নিজের প্রোফাইলের কভার ফটো
-  Widget _coverPhoto() {
-    return GestureDetector(
-      onTap: uploadingCover ? null : _pickAndUploadCover,
-      child: Container(
-        height: 165,
-        width: double.infinity,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: const Color(0xFF064B2F),
-          borderRadius: BorderRadius.circular(18),
-          image: coverPhotoUrl.isNotEmpty
-              ? DecorationImage(
-                  image: NetworkImage(coverPhotoUrl),
-                  fit: BoxFit.cover,
-                )
-              : null,
-        ),
-        child: Stack(
-          children: [
-            if (coverPhotoUrl.isEmpty)
-              const Center(
-                child: Icon(
-                  Icons.image,
-                  color: Colors.white54,
-                  size: 48,
-                ),
-              ),
-            Positioned(
-              right: 10,
-              bottom: 10,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.65),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (uploadingCover)
-                      const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    else
-                      const Icon(
-                        Icons.camera_alt,
-                        color: Colors.white,
-                        size: 17,
-                      ),
-                    const SizedBox(width: 6),
-                    Text(
-                      uploadingCover
-                          ? 'Uploading...'
-                          : 'Change Cover',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Future<void> _openWallet() async {
@@ -415,8 +247,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
           child: Column(
             children: [
-              _coverPhoto(),
-              const SizedBox(height: 10),
               _profileHeader(),
               const SizedBox(height: 13),
               _statisticsCard(),
