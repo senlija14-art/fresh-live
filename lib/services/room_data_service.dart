@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -9,10 +10,17 @@ class RoomDataService {
 
   String? get currentUserId => _supabase.auth.currentUser?.id;
 
-  String get publicUserId {
-    final id = currentUserId;
-    if (id == null) return 'Guest';
-    return id.replaceAll('-', '').substring(0, 8).toUpperCase();
+  Future<String> getPublicUserId() async {
+    final userId = currentUserId;
+    if (userId == null) return 'Guest';
+
+    final row = await _supabase
+        .from('user_public_ids')
+        .select('public_id')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+    return row == null ? '—' : row['public_id'].toString();
   }
 
   Future<Map<String, dynamic>> ensureProfile() async {
@@ -182,11 +190,28 @@ class RoomDataService {
         .select('user_id, display_name, photo_url, level, coin_balance')
         .inFilter('user_id', userIds);
 
+    final publicIdRows = await _supabase
+        .from('user_public_ids')
+        .select('user_id, public_id')
+        .inFilter('user_id', userIds);
+
+    final publicIds = <String, String>{};
+
+    for (final row in publicIdRows) {
+      publicIds[row['user_id'].toString()] =
+          row['public_id'].toString();
+    }
+
     final result = <String, Map<String, dynamic>>{};
+
     for (final row in rows) {
       final profile = Map<String, dynamic>.from(row);
-      result[profile['user_id'].toString()] = profile;
+      final id = profile['user_id'].toString();
+
+      profile['public_id'] = publicIds[id] ?? '—';
+      result[id] = profile;
     }
+
     return result;
   }
 
@@ -207,7 +232,7 @@ class RoomDataService {
     required String displayName,
   }) async {
     final userId = currentUserId;
-    if (userId == null) throw Exception('প্রথমে লগইন করুন।');
+    if (userId == null) throw Exception('প্রথমে Google দিয়ে লগইন করুন।');
 
     final cleanMessage = message.trim();
     if (cleanMessage.isEmpty) return;
