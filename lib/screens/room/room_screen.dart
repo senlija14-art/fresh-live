@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -33,7 +32,6 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> {
   int selectedTab = 0;
-
   late List<bool> micSeats;
 
   bool _connecting = true;
@@ -153,6 +151,13 @@ class _RoomScreenState extends State<RoomScreen> {
         throw Exception('প্রথমে Google দিয়ে লগইন করুন।');
       }
 
+      final blocked =
+          await RoomDataService.instance.isBlockedFromRoom(_roomID);
+
+      if (blocked) {
+        throw Exception('আপনাকে এই রুমে ব্লক করা হয়েছে।');
+      }
+
       await ZegoService.instance.joinRoom(
         roomID: _roomID,
         userID: user.id,
@@ -183,6 +188,7 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       final rows =
           await RoomDataService.instance.getRoomSeats(_roomID);
+
       await _updateSeatProfiles(rows);
     } catch (e) {
       debugPrint('Seat loading error: $e');
@@ -232,6 +238,7 @@ class _RoomScreenState extends State<RoomScreen> {
       for (final row in rows) {
         final number =
             int.tryParse(row['seat_number'].toString());
+
         final userId = row['user_id'].toString();
 
         if (number == null) continue;
@@ -367,7 +374,6 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  // নিজের প্রোফাইল
   void _openMyProfile() {
     final user =
         Supabase.instance.client.auth.currentUser;
@@ -388,11 +394,14 @@ class _RoomScreenState extends State<RoomScreen> {
     });
   }
 
-  // নিজের অথবা অন্য সদস্যের প্রোফাইল
+  // নিজের অথবা অন্য সদস্যের প্রোফাইল এবং ম্যানেজমেন্ট অপশন
   Future<void> _showUserProfile(
     Map<String, dynamic> profile,
   ) async {
     final userId = (profile['user_id'] ?? '').toString();
+
+    if (userId.isEmpty) return;
+
     var publicId = (profile['public_id'] ?? '').toString();
 
     if (publicId.isEmpty || publicId == '—') {
@@ -412,6 +421,28 @@ class _RoomScreenState extends State<RoomScreen> {
       }
     }
 
+    final myId = RoomDataService.instance.currentUserId;
+    final isSelf = myId == userId;
+
+    var canManage = false;
+    var isMuted = false;
+
+    if (!isSelf && myId != null) {
+      try {
+        canManage =
+            await RoomDataService.instance.canManageRoom(_roomID);
+
+        if (canManage) {
+          final mutedUsers =
+              await RoomDataService.instance.getMutedUsers(_roomID);
+
+          isMuted = mutedUsers.contains(userId);
+        }
+      } catch (e) {
+        debugPrint('Room permission loading error: $e');
+      }
+    }
+
     if (!mounted) return;
 
     final name =
@@ -427,16 +458,10 @@ class _RoomScreenState extends State<RoomScreen> {
         int.tryParse((profile['coin_balance'] ?? 0).toString()) ?? 0;
 
     final sendingLevel =
-        int.tryParse(
-              (profile['sending_level'] ?? 0).toString(),
-            ) ??
-            0;
+        int.tryParse((profile['sending_level'] ?? 0).toString()) ?? 0;
 
     final receivingLevel =
-        int.tryParse(
-              (profile['receiving_level'] ?? 0).toString(),
-            ) ??
-            0;
+        int.tryParse((profile['receiving_level'] ?? 0).toString()) ?? 0;
 
     showModalBottomSheet(
       context: context,
@@ -449,7 +474,7 @@ class _RoomScreenState extends State<RoomScreen> {
       ),
       builder: (sheetContext) {
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(22, 20, 22, 28),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -462,9 +487,9 @@ class _RoomScreenState extends State<RoomScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
+
                 const SizedBox(height: 18),
 
-                // প্রোফাইল কভার ফটো
                 if (coverPhoto.isNotEmpty)
                   Container(
                     width: double.infinity,
@@ -477,22 +502,15 @@ class _RoomScreenState extends State<RoomScreen> {
                     ),
                     child: Image.network(
                       coverPhoto,
-                      width: double.infinity,
-                      height: 125,
                       fit: BoxFit.cover,
-                      errorBuilder: (
-                        context,
-                        error,
-                        stackTrace,
-                      ) {
-                        return const Center(
-                          child: Icon(
-                            Icons.image_not_supported,
-                            color: Colors.white54,
-                            size: 32,
-                          ),
-                        );
-                      },
+                      errorBuilder: (context, error, stackTrace) =>
+                          const Center(
+                        child: Icon(
+                          Icons.image_not_supported,
+                          color: Colors.white54,
+                          size: 32,
+                        ),
+                      ),
                     ),
                   ),
 
@@ -509,7 +527,9 @@ class _RoomScreenState extends State<RoomScreen> {
                         )
                       : null,
                 ),
+
                 const SizedBox(height: 12),
+
                 Text(
                   name,
                   style: const TextStyle(
@@ -518,7 +538,9 @@ class _RoomScreenState extends State<RoomScreen> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+
                 const SizedBox(height: 7),
+
                 Text(
                   'ID: $publicId',
                   style: const TextStyle(
@@ -526,9 +548,9 @@ class _RoomScreenState extends State<RoomScreen> {
                     fontSize: 14,
                   ),
                 ),
+
                 const SizedBox(height: 22),
 
-                // Sending Level এবং Receiving Level পাশাপাশি
                 Row(
                   children: [
                     Expanded(
@@ -557,7 +579,9 @@ class _RoomScreenState extends State<RoomScreen> {
                         ],
                       ),
                     ),
+
                     const SizedBox(width: 12),
+
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -595,7 +619,71 @@ class _RoomScreenState extends State<RoomScreen> {
                   coins.toString(),
                 ),
 
+                if (!isSelf) ...[
+                  const SizedBox(height: 10),
+
+                  if (canManage) ...[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _profileActionButton(
+                          icon: isMuted
+                              ? Icons.volume_up
+                              : Icons.volume_off,
+                          label: isMuted
+                              ? 'Unmute User'
+                              : 'Mute User',
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            _changeRoomMute(userId, !isMuted);
+                          },
+                        ),
+
+                        _profileActionButton(
+                          icon: Icons.block,
+                          label: 'Block in Room',
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            _blockRoomUser(userId, name);
+                          },
+                        ),
+
+                        _profileActionButton(
+                          icon: Icons.admin_panel_settings,
+                          label: 'Make Admin',
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            _makeRoomAdmin(userId, name);
+                          },
+                        ),
+
+                        _profileActionButton(
+                          icon: Icons.workspace_premium,
+                          label: 'Add to VIP',
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            _addRoomVip(userId, name);
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+
+                  const SizedBox(height: 8),
+
+                  _profileActionButton(
+                    icon: Icons.flag_outlined,
+                    label: 'Report User',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _reportRoomUser(userId, name);
+                    },
+                  ),
+                ],
+
                 const SizedBox(height: 12),
+
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
@@ -649,6 +737,261 @@ class _RoomScreenState extends State<RoomScreen> {
         ],
       ),
     );
+  }
+
+  Widget _profileActionButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: Icon(
+        icon,
+        size: 17,
+        color: brightGreen,
+      ),
+      label: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+        ),
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: brightGreen,
+        side: BorderSide(
+          color: brightGreen.withOpacity(0.55),
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: 9,
+        ),
+        visualDensity: VisualDensity.compact,
+      ),
+    );
+  }
+
+  Future<void> _changeRoomMute(
+    String userId,
+    bool muted,
+  ) async {
+    try {
+      await RoomDataService.instance.setRoomMute(
+        roomId: _roomID,
+        userId: userId,
+        muted: muted,
+      );
+
+      if (mounted) {
+        showMessage(
+          muted
+              ? 'এই রুমে সদস্যকে Mute করা হয়েছে।'
+              : 'এই রুমে সদস্যকে Unmute করা হয়েছে।',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        showMessage('Mute পরিবর্তন হয়নি: $e');
+      }
+    }
+  }
+
+  Future<void> _blockRoomUser(
+    String userId,
+    String name,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: mainGreen,
+          title: const Text(
+            'রুম থেকে Block করবেন?',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: Text(
+            '$name-কে শুধু এই রুমে ব্লক করা হবে। অন্য রুমে তার অ্যাকাউন্ট ব্লক হবে না।',
+            style: const TextStyle(color: Colors.white70),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, true),
+              child: const Text('Block'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await RoomDataService.instance.blockRoomMember(
+        roomId: _roomID,
+        userId: userId,
+      );
+
+      await _loadRoomSeats();
+
+      if (mounted) {
+        showMessage('$name-কে এই রুমে Block করা হয়েছে।');
+      }
+    } catch (e) {
+      if (mounted) {
+        showMessage('Block করা যায়নি: $e');
+      }
+    }
+  }
+
+  Future<void> _makeRoomAdmin(
+    String userId,
+    String name,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: mainGreen,
+          title: const Text(
+            'Make Admin',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: Text(
+            '$name-কে এই রুমের Admin করবেন?',
+            style: const TextStyle(color: Colors.white70),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, true),
+              child: const Text('Confirm'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await RoomDataService.instance.setRoomAdmin(
+        roomId: _roomID,
+        userId: userId,
+        makeAdmin: true,
+      );
+
+      if (mounted) {
+        showMessage('$name এখন এই রুমের Admin।');
+      }
+    } catch (e) {
+      if (mounted) {
+        showMessage('Admin করা যায়নি: $e');
+      }
+    }
+  }
+
+  Future<void> _addRoomVip(
+    String userId,
+    String name,
+  ) async {
+    try {
+      await RoomDataService.instance.addRoomVip(
+        roomId: _roomID,
+        userId: userId,
+      );
+
+      if (mounted) {
+        showMessage('$name-কে এই রুমের VIP করা হয়েছে।');
+      }
+    } catch (e) {
+      if (mounted) {
+        showMessage('VIP করা যায়নি: $e');
+      }
+    }
+  }
+
+  Future<void> _reportRoomUser(
+    String userId,
+    String name,
+  ) async {
+    final controller = TextEditingController();
+
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: mainGreen,
+          title: const Text(
+            'Report User',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLines: 3,
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(
+              hintText: 'রিপোর্টের কারণ লিখুন',
+              hintStyle: TextStyle(color: Colors.white54),
+              enabledBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: brightGreen),
+              ),
+              focusedBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: brightGreen),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final value = controller.text.trim();
+
+                if (value.isNotEmpty) {
+                  Navigator.pop(dialogContext, value);
+                }
+              },
+              child: const Text('Submit'),
+            ),
+          ],
+        );
+      },
+    );
+
+    controller.dispose();
+
+    if (reason == null || reason.trim().isEmpty) return;
+
+    try {
+      await RoomDataService.instance.reportRoomMember(
+        roomId: _roomID,
+        userId: userId,
+        reason: reason.trim(),
+      );
+
+      if (mounted) {
+        showMessage('$name-এর বিরুদ্ধে রিপোর্ট পাঠানো হয়েছে।');
+      }
+    } catch (e) {
+      if (mounted) {
+        showMessage('রিপোর্ট পাঠানো যায়নি: $e');
+      }
+    }
   }
 
   // Hi Button
@@ -732,6 +1075,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   void _sendChatMessage() {
     final message = _chatController.text.trim();
+
     if (message.isEmpty) return;
 
     _addLocalMessage(message, _displayUserName);
@@ -809,6 +1153,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     return InkWell(
                       onTap: () {
                         Navigator.pop(sheetContext);
+
                         showMessage(
                           '${game['name']} গেমটি এখনো যুক্ত করা হয়নি।',
                         );
@@ -848,7 +1193,7 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  // Gift Button - existing gift sending flow retained
+  // Gift Button
   Future<void> _openGiftDialog() async {
     final myId = RoomDataService.instance.currentUserId;
 
@@ -888,8 +1233,10 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
               ...recipients.map((entry) {
                 final profile = entry.value;
+
                 final name =
                     (profile['display_name'] ?? 'User').toString();
+
                 final photo =
                     (profile['photo_url'] ?? '').toString();
 
@@ -1024,26 +1371,32 @@ class _RoomScreenState extends State<RoomScreen> {
                         borderRadius: BorderRadius.circular(12),
                         onTap: () {
                           Navigator.pop(sheetContext);
+
                           final name = item['name'] as String;
 
                           switch (name) {
                             case 'Room Members':
                               _showMembers();
                               break;
+
                             case 'Refresh Seats':
                               _loadRoomSeats();
                               showMessage('সিট আপডেট করা হচ্ছে।');
                               break;
+
                             case 'Room Info':
                               _showRoomInformation();
                               break;
+
                             case 'Leave Room':
                               _exitRoom();
                               break;
+
                             case 'Clear Chat':
                               setState(() => _messages.clear());
                               showMessage('চ্যাট পরিষ্কার হয়েছে।');
                               break;
+
                             default:
                               showMessage(
                                 '$name অপশনটি পরবর্তী ধাপে চালু করা হবে।',
@@ -1200,6 +1553,7 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     if (!mounted) return;
+
     Navigator.pop(context);
   }
 
@@ -1229,6 +1583,7 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   Widget build(BuildContext context) {
     final rows = (micSeats.length / 4).ceil();
+
     final seatGridHeight =
         (rows * 104.0).clamp(104.0, 780.0).toDouble();
 
@@ -1249,7 +1604,7 @@ class _RoomScreenState extends State<RoomScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              // Header - নিজের প্রোফাইলে চাপ দিলে Profile খুলবে
+              // Header
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
                 child: Row(
