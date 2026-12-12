@@ -1,5 +1,5 @@
-
 import 'package:flutter/material.dart';
+
 import '../profile/profile_screen.dart';
 import '../message/message_screen.dart';
 import '../room/create_room_screen.dart';
@@ -23,6 +23,8 @@ class _HomeScreenState extends State<HomeScreen> {
   int selectedCountry = 0;
   int selectedBottom = 0;
 
+  String searchQuery = '';
+
   final List<String> topTabs = [
     'Following',
     'Party',
@@ -45,8 +47,11 @@ class _HomeScreenState extends State<HomeScreen> {
       'viewers': '128',
       'vip': 'SVIP1',
       'emoji': '👩🏻',
-      'color': Color(0xFF176B32),
+      'color': const Color(0xFF176B32),
       'seats': 12,
+      'isFollowing': true,
+      'isLive': true,
+      'isParty': true,
     },
     {
       'roomID': 'demo_room_2',
@@ -55,8 +60,11 @@ class _HomeScreenState extends State<HomeScreen> {
       'viewers': '96',
       'vip': 'SVIP2',
       'emoji': '🧑🏻',
-      'color': Color(0xFF263D55),
+      'color': const Color(0xFF263D55),
       'seats': 12,
+      'isFollowing': true,
+      'isLive': true,
+      'isParty': true,
     },
     {
       'roomID': 'demo_room_3',
@@ -65,8 +73,11 @@ class _HomeScreenState extends State<HomeScreen> {
       'viewers': '74',
       'vip': 'SVIP1',
       'emoji': '👩🏻‍🎤',
-      'color': Color(0xFF7939A5),
+      'color': const Color(0xFF7939A5),
       'seats': 12,
+      'isFollowing': false,
+      'isLive': true,
+      'isParty': true,
     },
     {
       'roomID': 'demo_room_4',
@@ -75,50 +86,241 @@ class _HomeScreenState extends State<HomeScreen> {
       'viewers': '62',
       'vip': 'SVIP3',
       'emoji': '🧑🏽',
-      'color': Color(0xFF9B5726),
+      'color': const Color(0xFF9B5726),
       'seats': 12,
+      'isFollowing': false,
+      'isLive': true,
+      'isParty': true,
     },
   ];
+
+  List<Map<String, dynamic>> get visibleRooms {
+    return rooms.where((room) {
+      final countryMatch = selectedCountry == 0 ||
+          room['country'] == countries[selectedCountry];
+
+      bool tabMatch = true;
+
+      if (selectedTop == 0) {
+        tabMatch = room['isFollowing'] == true;
+      } else if (selectedTop == 2) {
+        tabMatch = room['isLive'] == true;
+      } else {
+        tabMatch = room['isParty'] == true;
+      }
+
+      final query = searchQuery.trim().toLowerCase();
+
+      final searchMatch = query.isEmpty ||
+          room['name']
+              .toString()
+              .toLowerCase()
+              .contains(query) ||
+          room['roomID']
+              .toString()
+              .toLowerCase()
+              .contains(query);
+
+      return countryMatch && tabMatch && searchMatch;
+    }).toList();
+  }
 
   Future<void> _openCreateRoom() async {
     final result = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(
-        builder: (context) => const CreateRoomScreen(),
+        builder: (_) => const CreateRoomScreen(),
       ),
     );
 
     if (!mounted || result == null) return;
 
+    final roomName = (result['name'] ?? '').toString();
+    final roomID = (result['roomID'] ?? '').toString();
+    final seatCount =
+        int.tryParse((result['seats'] ?? 12).toString()) ?? 12;
+
+    if (roomName.trim().isEmpty || roomID.trim().isEmpty) {
+      _showMessage('রুমের তথ্য সঠিক নয়। আবার চেষ্টা করুন।');
+      return;
+    }
+
     setState(() {
       rooms.insert(0, {
-        'roomID': result['roomID'],
-        'name': result['name'] as String,
+        'roomID': roomID,
+        'name': roomName,
         'country': '🇧🇩 Bangladesh',
         'viewers': '1',
         'vip': 'HOST',
         'emoji': '🎤',
         'color': const Color(0xFF008B45),
-        'seats': result['seats'],
+        'seats': seatCount,
         'category': result['category'],
-        'isPrivate': result['isPrivate'],
+        'isPrivate': result['isPrivate'] ?? false,
         'isHost': true,
+        'isFollowing': true,
+        'isLive': true,
+        'isParty': true,
       });
+
+      selectedTop = 1;
+      selectedCountry = 0;
+      searchQuery = '';
     });
 
     _showMessage('তোমার রুম তৈরি হয়েছে!');
   }
 
   void _joinRoom(Map<String, dynamic> room) {
+    final roomID = room['roomID']?.toString() ?? '';
+    final roomName = room['name']?.toString() ?? 'Fresh Live';
+    final seatCount =
+        int.tryParse(room['seats'].toString()) ?? 12;
+
+    if (roomID.isEmpty) {
+      _showMessage('রুম আইডি পাওয়া যায়নি।');
+      return;
+    }
+
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => RoomScreen(
-          roomName: room['name'] as String,
-          roomID: room['roomID'] as String,
-          seatCount: room['seats'] as int,
+        builder: (_) => RoomScreen(
+          roomName: roomName,
+          roomID: roomID,
+          seatCount: seatCount,
         ),
       ),
+    );
+  }
+
+  Future<void> _openSearch() async {
+    final controller = TextEditingController(text: searchQuery);
+
+    await showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: darkGreen,
+          title: const Text(
+            'Search Rooms',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(
+              hintText: 'রুমের নাম লিখুন',
+              hintStyle: const TextStyle(color: Colors.white54),
+              prefixIcon: const Icon(
+                Icons.search,
+                color: gold,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderSide: const BorderSide(color: gold),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: const BorderSide(color: brightGreen),
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                setState(() {
+                  searchQuery = controller.text.trim();
+                });
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Search'),
+            ),
+          ],
+        );
+      },
+    );
+
+    controller.dispose();
+  }
+
+  void _showMoreOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: darkGreen,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'More Options',
+                  style: TextStyle(
+                    color: gold,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.search,
+                  color: gold,
+                ),
+                title: const Text(
+                  'Search Rooms',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openSearch();
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.refresh,
+                  color: gold,
+                ),
+                title: const Text(
+                  'Reset Filters',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  setState(() {
+                    selectedTop = 1;
+                    selectedCountry = 0;
+                    searchQuery = '';
+                  });
+                  Navigator.pop(sheetContext);
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.info_outline,
+                  color: gold,
+                ),
+                title: const Text(
+                  'About Fresh Live',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _showMessage('Welcome to Fresh Live!');
+                },
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -226,19 +428,27 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const Spacer(),
               IconButton(
-                onPressed: () => _showMessage('Search'),
-                icon: const Icon(Icons.search, color: Colors.white),
+                onPressed: _openSearch,
+                icon: const Icon(
+                  Icons.search,
+                  color: Colors.white,
+                ),
               ),
               IconButton(
-                onPressed: () => _showMessage('Notifications'),
+                onPressed: () {
+                  _showMessage('এখন কোনো নতুন নোটিফিকেশন নেই।');
+                },
                 icon: const Icon(
                   Icons.notifications_none,
                   color: Colors.white,
                 ),
               ),
               IconButton(
-                onPressed: () => _showMessage('More Options'),
-                icon: const Icon(Icons.more_vert, color: Colors.white),
+                onPressed: _showMoreOptions,
+                icon: const Icon(
+                  Icons.more_vert,
+                  color: Colors.white,
+                ),
               ),
             ],
           ),
@@ -311,12 +521,18 @@ class _HomeScreenState extends State<HomeScreen> {
           const Positioned(
             left: 12,
             bottom: 12,
-            child: Text('👑 💰 🎁', style: TextStyle(fontSize: 32)),
+            child: Text(
+              '👑 💰 🎁',
+              style: TextStyle(fontSize: 32),
+            ),
           ),
           const Positioned(
             right: 12,
             bottom: 12,
-            child: Text('🎮 💎 🎁', style: TextStyle(fontSize: 32)),
+            child: Text(
+              '🎮 💎 🎁',
+              style: TextStyle(fontSize: 32),
+            ),
           ),
           Center(
             child: Padding(
@@ -374,17 +590,17 @@ class _HomeScreenState extends State<HomeScreen> {
       {
         'title': 'CP',
         'icon': Icons.favorite,
-        'color': Color(0xFF8C4A19),
+        'color': const Color(0xFF8C4A19),
       },
       {
         'title': 'Family',
         'icon': Icons.people,
-        'color': Color(0xFF673B8C),
+        'color': const Color(0xFF673B8C),
       },
       {
         'title': 'Rank',
         'icon': Icons.workspace_premium,
-        'color': Color(0xFF245B9B),
+        'color': const Color(0xFF245B9B),
       },
     ];
 
@@ -398,7 +614,9 @@ class _HomeScreenState extends State<HomeScreen> {
           final item = items[index];
 
           return GestureDetector(
-            onTap: () => _showMessage(item['title'] as String),
+            onTap: () {
+              _showMessage('${item['title']} পেজ এখনো তৈরি হয়নি।');
+            },
             child: Container(
               width: (MediaQuery.of(context).size.width - 40) / 3,
               margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -462,7 +680,9 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 17),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: selected ? brightGreen : const Color(0xFF075B39),
+                color: selected
+                    ? brightGreen
+                    : const Color(0xFF075B39),
                 borderRadius: BorderRadius.circular(25),
                 border: Border.all(
                   color: selected ? gold : Colors.white24,
@@ -484,11 +704,51 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildRoomGrid() {
+    final filteredRooms = visibleRooms;
+
+    if (filteredRooms.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(35),
+        child: Column(
+          children: [
+            const Icon(
+              Icons.meeting_room_outlined,
+              color: gold,
+              size: 55,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'কোনো রুম পাওয়া যায়নি',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  selectedTop = 1;
+                  selectedCountry = 0;
+                  searchQuery = '';
+                });
+              },
+              child: const Text(
+                'Reset Filters',
+                style: TextStyle(color: gold),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 15),
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      itemCount: rooms.length,
+      itemCount: filteredRooms.length,
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         crossAxisSpacing: 9,
@@ -496,7 +756,7 @@ class _HomeScreenState extends State<HomeScreen> {
         childAspectRatio: 0.57,
       ),
       itemBuilder: (context, index) {
-        return _buildRoomCard(rooms[index]);
+        return _buildRoomCard(filteredRooms[index]);
       },
     );
   }
@@ -658,7 +918,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       child: const Text(
                         'Join',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
@@ -756,8 +1018,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showMessage(String message) {
+    if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
+      SnackBar(
+        content: Text(message),
+        backgroundColor: mainGreen,
+      ),
     );
   }
 }
