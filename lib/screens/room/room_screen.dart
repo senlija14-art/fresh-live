@@ -146,7 +146,6 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  // রুমের সব সিটের তথ্য আনা
   Future<void> _loadRoomSeats() async {
     try {
       final rows =
@@ -158,7 +157,6 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  // অন্য ফোনে সিট পরিবর্তন হলে সঙ্গে সঙ্গে আপডেট
   void _watchRoomSeats() {
     _seatSubscription?.cancel();
 
@@ -174,7 +172,6 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  // সিটের User ID দিয়ে নাম, ছবি ও Level বের করা
   Future<void> _updateSeatProfiles(
     List<Map<String, dynamic>> rows,
   ) async {
@@ -233,7 +230,6 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  // সিটে বসা ও মাইক্রোফোন চালু/বন্ধ
   Future<void> _toggleMicrophone(int index) async {
     if (_connecting || !_roomConnected || _leaving) {
       showMessage('রুমের সংযোগ প্রস্তুত হচ্ছে।');
@@ -277,7 +273,6 @@ class _RoomScreenState extends State<RoomScreen> {
         return;
       }
 
-      // নিজের বর্তমান সিটে আবার চাপ দিলে সিট ছেড়ে যাবে
       if (_mySeat == index &&
           ZegoService.instance.isPublishing) {
         await ZegoService.instance.stopTalking();
@@ -298,20 +293,17 @@ class _RoomScreenState extends State<RoomScreen> {
         return;
       }
 
-      // অন্য সিটে গেলে আগের সিট ছেড়ে দেবে
       if (_mySeat != null && _mySeat != index) {
         await ZegoService.instance.stopTalking();
 
         await RoomDataService.instance.leaveSeat(_roomID);
       }
 
-      // Supabase-এ সিট সংরক্ষণ
       await RoomDataService.instance.takeSeat(
         roomId: _roomID,
         seatNumber: seatNumber,
       );
 
-      // ZEGOCLOUD-এ কথা বলা চালু
       try {
         await ZegoService.instance.startTalking();
       } catch (e) {
@@ -431,7 +423,6 @@ class _RoomScreenState extends State<RoomScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              // Room Header
               Padding(
                 padding: const EdgeInsets.fromLTRB(9, 7, 7, 4),
                 child: Row(
@@ -523,7 +514,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // Current User Information
               Container(
                 margin: const EdgeInsets.fromLTRB(14, 3, 14, 7),
                 padding: const EdgeInsets.symmetric(
@@ -576,7 +566,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // Room Score
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 22,
@@ -619,7 +608,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // Live Seat Grid
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: SizedBox(
@@ -654,6 +642,9 @@ class _RoomScreenState extends State<RoomScreen> {
                       final shortId = occupantId == null
                           ? ''
                           : _makeDisplayId(occupantId);
+
+                      final photoUrl =
+                          (profile?['photo_url'] ?? '').toString();
 
                       return GestureDetector(
                         onTap: () => _toggleMicrophone(index),
@@ -706,15 +697,31 @@ class _RoomScreenState extends State<RoomScreen> {
                                           color: Colors.white70,
                                           size: 25,
                                         )
-                                      : Icon(
-                                          isSpeaking
-                                              ? Icons.mic
-                                              : Icons.person,
-                                          color: isSpeaking
-                                              ? brightGreen
-                                              : Colors.white,
-                                          size: 25,
-                                        ),
+                                      : (photoUrl.isNotEmpty
+                                          ? ClipOval(
+                                              child: Image.network(
+                                                photoUrl,
+                                                width: 52,
+                                                height: 52,
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (context, error, stackTrace) {
+                                                  return const Icon(
+                                                    Icons.person,
+                                                    color: Colors.white,
+                                                    size: 25,
+                                                  );
+                                                },
+                                              ),
+                                            )
+                                          : Icon(
+                                              isSpeaking
+                                                  ? Icons.mic
+                                                  : Icons.person,
+                                              color: isSpeaking
+                                                  ? brightGreen
+                                                  : Colors.white,
+                                              size: 25,
+                                            )),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
@@ -753,7 +760,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // Tabs
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
@@ -770,7 +776,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // Room Messages
               Expanded(
                 child: Stack(
                   children: [
@@ -913,7 +918,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // Bottom Controls
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 5,
