@@ -16,11 +16,13 @@ const Color brightGreen = Color(0xFF20D99A);
 
 class RoomScreen extends StatefulWidget {
   final String roomName;
+  final String roomID;
   final int seatCount;
 
   const RoomScreen({
     super.key,
     this.roomName = 'Fresh Live',
+    this.roomID = '',
     this.seatCount = 8,
   });
 
@@ -47,6 +49,10 @@ class _RoomScreenState extends State<RoomScreen> {
   Map<int, Map<String, dynamic>> _seatProfiles = {};
 
   String get _roomID {
+    if (widget.roomID.trim().isNotEmpty) {
+      return widget.roomID.trim();
+    }
+
     final encoded = base64Url
         .encode(utf8.encode(widget.roomName))
         .replaceAll('=', '');
@@ -291,7 +297,6 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  // রুমে বসে থাকা অন্য ইউজারকে গিফট পাঠানোর জন্য নির্বাচন
   Future<void> _openGiftDialog() async {
     final myId = RoomDataService.instance.currentUserId;
 
