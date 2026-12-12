@@ -23,7 +23,7 @@ class RoomScreen extends StatefulWidget {
     super.key,
     this.roomName = 'Fresh Live',
     this.roomID = '',
-    this.seatCount = 8,
+    this.seatCount = 12,
   });
 
   @override
@@ -32,6 +32,7 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> {
   int selectedTab = 0;
+
   late List<bool> micSeats;
 
   bool _connecting = true;
@@ -45,7 +46,17 @@ class _RoomScreenState extends State<RoomScreen> {
   int _displayLevel = 1;
   int _displayCoins = 100000;
 
-  StreamSubscription<List<Map<String, dynamic>>>? _seatSubscription;
+  final TextEditingController _chatController =
+      TextEditingController();
+
+  final ScrollController _chatScrollController =
+      ScrollController();
+
+  final List<Map<String, String>> _messages = [];
+
+  StreamSubscription<List<Map<String, dynamic>>>?
+      _seatSubscription;
+
   Map<int, Map<String, dynamic>> _seatProfiles = {};
 
   String get _roomID {
@@ -56,6 +67,7 @@ class _RoomScreenState extends State<RoomScreen> {
     final encoded = base64Url
         .encode(utf8.encode(widget.roomName))
         .replaceAll('=', '');
+
     return 'room_$encoded';
   }
 
@@ -64,6 +76,7 @@ class _RoomScreenState extends State<RoomScreen> {
     super.initState();
 
     final count = widget.seatCount.clamp(1, 30).toInt();
+
     micSeats = List<bool>.filled(count, false);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -76,28 +89,40 @@ class _RoomScreenState extends State<RoomScreen> {
 
   String _makeDisplayId(String id) {
     final clean = id.replaceAll('-', '').toUpperCase();
-    return clean.length >= 8 ? clean.substring(0, 8) : clean;
+
+    return clean.length >= 8
+        ? clean.substring(0, 8)
+        : clean;
   }
 
   Future<void> _loadCurrentProfile() async {
     try {
-      final profile = await RoomDataService.instance.ensureProfile();
-      final user = Supabase.instance.client.auth.currentUser;
+      final profile =
+          await RoomDataService.instance.ensureProfile();
+
+      final user =
+          Supabase.instance.client.auth.currentUser;
 
       if (user == null || !mounted) return;
 
       setState(() {
         _displayUserId = _makeDisplayId(user.id);
+
         _displayUserName =
-            (profile['display_name'] ?? 'Fresh Live User').toString();
+            (profile['display_name'] ?? 'Fresh Live User')
+                .toString();
+
         _displayLevel =
             int.tryParse((profile['level'] ?? 1).toString()) ?? 1;
+
         _displayCoins =
-            int.tryParse((profile['coin_balance'] ?? 100000).toString()) ??
+            int.tryParse(
+                  (profile['coin_balance'] ?? 100000).toString(),
+                ) ??
                 100000;
       });
     } catch (e) {
-      debugPrint('Profile loading error: $e');
+      debugPrint('Profile error: $e');
     }
   }
 
@@ -105,14 +130,16 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       await _loadCurrentProfile();
 
-      final currentUser = Supabase.instance.client.auth.currentUser;
-      if (currentUser == null) {
+      final user =
+          Supabase.instance.client.auth.currentUser;
+
+      if (user == null) {
         throw Exception('প্রথমে Google দিয়ে লগইন করুন।');
       }
 
       await ZegoService.instance.joinRoom(
         roomID: _roomID,
-        userID: currentUser.id,
+        userID: user.id,
         userName: _displayUserName,
       );
 
@@ -138,19 +165,20 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> _loadRoomSeats() async {
     try {
-      final rows = await RoomDataService.instance.getRoomSeats(_roomID);
+      final rows =
+          await RoomDataService.instance.getRoomSeats(_roomID);
+
       await _updateSeatProfiles(rows);
     } catch (e) {
-      debugPrint('Room seats loading error: $e');
+      debugPrint('Seat loading error: $e');
     }
   }
 
   void _watchRoomSeats() {
     _seatSubscription?.cancel();
 
-    _seatSubscription = RoomDataService.instance
-        .watchRoomSeats(_roomID)
-        .listen(
+    _seatSubscription =
+        RoomDataService.instance.watchRoomSeats(_roomID).listen(
       (rows) {
         unawaited(_updateSeatProfiles(rows));
       },
@@ -175,15 +203,15 @@ class _RoomScreenState extends State<RoomScreen> {
       final updated = <int, Map<String, dynamic>>{};
 
       for (final row in rows) {
-        final seatNumber =
+        final number =
             int.tryParse(row['seat_number'].toString());
+
         final userId = row['user_id'].toString();
 
-        if (seatNumber == null) continue;
+        if (number == null) continue;
 
-        final profile = profiles[userId] ?? {};
-        updated[seatNumber] = {
-          ...profile,
+        updated[number] = {
+          ...(profiles[userId] ?? {}),
           'user_id': userId,
         };
       }
@@ -199,15 +227,17 @@ class _RoomScreenState extends State<RoomScreen> {
           (entry) => entry.value['user_id'] == myId,
         );
 
-        _mySeat = myEntries.isEmpty ? null : myEntries.first.key - 1;
+        _mySeat =
+            myEntries.isEmpty ? null : myEntries.first.key - 1;
 
         micSeats = List<bool>.generate(
           micSeats.length,
-          (index) => updated[index + 1]?['user_id'] == myId,
+          (index) =>
+              updated[index + 1]?['user_id'] == myId,
         );
       });
     } catch (e) {
-      debugPrint('Seat profile update error: $e');
+      debugPrint('Seat update error: $e');
     }
   }
 
@@ -218,13 +248,15 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     final userId = RoomDataService.instance.currentUserId;
+
     if (userId == null) {
-      showMessage('প্রথমে Google দিয়ে লগইন করুন।');
+      showMessage('প্রথমে লগইন করুন।');
       return;
     }
 
     final seatNumber = index + 1;
     final occupant = _seatProfiles[seatNumber];
+
     final occupantId = occupant?['user_id']?.toString();
 
     if (occupantId != null && occupantId != userId) {
@@ -233,16 +265,15 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     try {
-      final permission = await Permission.microphone.request();
+      final permission =
+          await Permission.microphone.request();
 
       if (!permission.isGranted) {
         if (permission.isPermanentlyDenied) {
-          showMessage(
-            'মাইক্রোফোন চালু করতে ফোনের Settings থেকে অনুমতি দিন।',
-          );
+          showMessage('Settings থেকে Microphone অনুমতি দিন।');
           await openAppSettings();
         } else {
-          showMessage('মাইক্রোফোন ব্যবহারের অনুমতি দিন।');
+          showMessage('মাইক্রোফোনের অনুমতি দিন।');
         }
         return;
       }
@@ -250,6 +281,7 @@ class _RoomScreenState extends State<RoomScreen> {
       if (_mySeat == index &&
           ZegoService.instance.isPublishing) {
         await ZegoService.instance.stopTalking();
+
         await RoomDataService.instance.leaveSeat(_roomID);
 
         if (!mounted) return;
@@ -260,12 +292,14 @@ class _RoomScreenState extends State<RoomScreen> {
         });
 
         await _loadRoomSeats();
+
         showMessage('আপনি সিট ছেড়ে দিয়েছেন।');
         return;
       }
 
       if (_mySeat != null && _mySeat != index) {
         await ZegoService.instance.stopTalking();
+
         await RoomDataService.instance.leaveSeat(_roomID);
       }
 
@@ -290,13 +324,234 @@ class _RoomScreenState extends State<RoomScreen> {
       });
 
       await _loadRoomSeats();
-      showMessage('আপনি সিটে বসেছেন। মাইক্রোফোন চালু হয়েছে।');
+
+      showMessage('মাইক্রোফোন চালু হয়েছে।');
     } catch (e) {
       if (!mounted) return;
+
       showMessage('সিট/মাইক্রোফোন চালু হয়নি: $e');
     }
   }
 
+  Future<void> _toggleSound() async {
+    if (!_roomConnected || _connecting) {
+      showMessage('আগে রুমে সংযোগ করুন।');
+      return;
+    }
+
+    if (_mySeat != null) {
+      await _toggleMicrophone(_mySeat!);
+    } else {
+      showMessage('আগে একটি খালি সিটে বসুন।');
+    }
+  }
+
+  // Hi Button
+  void _sendHi() {
+    _addLocalMessage('👋 Hi!', _displayUserName);
+
+    showMessage('Hi পাঠানো হয়েছে!');
+  }
+
+  // Chat Button
+  Future<void> _openChat() async {
+    _chatController.clear();
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: mainGreen,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(22),
+        ),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 18,
+              bottom: MediaQuery.of(sheetContext)
+                      .viewInsets
+                      .bottom +
+                  16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Room Chat',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 15),
+                TextField(
+                  controller: _chatController,
+                  autofocus: true,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    hintText: 'আপনার মেসেজ লিখুন...',
+                    hintStyle:
+                        const TextStyle(color: Colors.white54),
+                    filled: true,
+                    fillColor: darkGreen,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                    suffixIcon: IconButton(
+                      onPressed: () {
+                        _sendChatMessage();
+                        Navigator.pop(sheetContext);
+                      },
+                      icon: const Icon(
+                        Icons.send,
+                        color: brightGreen,
+                      ),
+                    ),
+                  ),
+                  onSubmitted: (_) {
+                    _sendChatMessage();
+                    Navigator.pop(sheetContext);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _sendChatMessage() {
+    final message = _chatController.text.trim();
+
+    if (message.isEmpty) return;
+
+    _addLocalMessage(message, _displayUserName);
+
+    showMessage('মেসেজ যোগ করা হয়েছে।');
+  }
+
+  void _addLocalMessage(String message, String sender) {
+    if (!mounted) return;
+
+    setState(() {
+      _messages.add({
+        'name': sender,
+        'message': message,
+      });
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_chatScrollController.hasClients) {
+        _chatScrollController.animateTo(
+          _chatScrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  // Game Button
+  void _openGames() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: mainGreen,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(22),
+        ),
+      ),
+      builder: (sheetContext) {
+        final games = [
+          {'name': 'Ludo', 'icon': Icons.casino},
+          {'name': 'Quiz', 'icon': Icons.quiz},
+          {'name': 'Lucky Wheel', 'icon': Icons.cyclone},
+          {'name': 'Guess Number', 'icon': Icons.numbers},
+        ];
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Room Games',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: games.length,
+                  gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 2.2,
+                  ),
+                  itemBuilder: (context, index) {
+                    final game = games[index];
+
+                    return InkWell(
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+
+                        showMessage(
+                          '${game['name']} গেমটি এখনো যুক্ত করা হয়নি।',
+                        );
+                      },
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: darkGreen,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: brightGreen,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              game['icon'] as IconData,
+                              color: brightGreen,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              game['name'] as String,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // Gift Button
   Future<void> _openGiftDialog() async {
     final myId = RoomDataService.instance.currentUserId;
 
@@ -310,7 +565,7 @@ class _RoomScreenState extends State<RoomScreen> {
         .toList();
 
     if (recipients.isEmpty) {
-      showMessage('গিফট দেওয়ার জন্য রুমে অন্য ইউজার নেই।');
+      showMessage('গিফট দেওয়ার জন্য অন্য ইউজার নেই।');
       return;
     }
 
@@ -337,16 +592,19 @@ class _RoomScreenState extends State<RoomScreen> {
               ...recipients.map((entry) {
                 final profile = entry.value;
                 final userId = profile['user_id'].toString();
+
                 final name =
                     (profile['display_name'] ?? 'User').toString();
+
                 final photo =
                     (profile['photo_url'] ?? '').toString();
 
                 return ListTile(
                   leading: CircleAvatar(
                     backgroundColor: brightGreen,
-                    backgroundImage:
-                        photo.isNotEmpty ? NetworkImage(photo) : null,
+                    backgroundImage: photo.isNotEmpty
+                        ? NetworkImage(photo)
+                        : null,
                     child: photo.isEmpty
                         ? const Icon(
                             Icons.person,
@@ -392,17 +650,168 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Future<void> _toggleSound() async {
-    if (!_roomConnected || _connecting) {
-      showMessage('আগে রুমে সংযোগ করুন।');
-      return;
-    }
+  // More Button
+  void _openMoreOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: mainGreen,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'More Options',
+                  style: TextStyle(
+                    color: brightGreen,
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.people,
+                  color: brightGreen,
+                ),
+                title: const Text(
+                  'Room Members',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _showMembers();
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.refresh,
+                  color: brightGreen,
+                ),
+                title: const Text(
+                  'Refresh Seats',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _loadRoomSeats();
+                  showMessage('সিট আপডেট করা হচ্ছে।');
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.info_outline,
+                  color: brightGreen,
+                ),
+                title: const Text(
+                  'Room Information',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _showRoomInformation();
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.exit_to_app,
+                  color: Colors.redAccent,
+                ),
+                title: const Text(
+                  'Leave Room',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _exitRoom();
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
-    if (_mySeat != null) {
-      await _toggleMicrophone(_mySeat!);
-    } else {
-      showMessage('আগে একটি খালি সিটে বসুন।');
-    }
+  void _showMembers() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: mainGreen,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Room Members',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              ..._seatProfiles.entries.map((entry) {
+                final profile = entry.value;
+
+                return ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: brightGreen,
+                    child: Icon(
+                      Icons.person,
+                      color: Colors.white,
+                    ),
+                  ),
+                  title: Text(
+                    (profile['display_name'] ?? 'User').toString(),
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  subtitle: Text(
+                    'Seat ${entry.key}',
+                    style: const TextStyle(color: Colors.white60),
+                  ),
+                );
+              }),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showRoomInformation() {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: mainGreen,
+          title: const Text(
+            'Room Information',
+            style: TextStyle(color: brightGreen),
+          ),
+          content: Text(
+            'Room: ${widget.roomName}\n'
+            'Room ID: $_roomID\n'
+            'Microphone Seats: ${micSeats.length}\n'
+            'Status: ${_roomConnected ? 'Connected' : 'Disconnected'}',
+            style: const TextStyle(
+              color: Colors.white,
+              height: 1.7,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _exitRoom() async {
@@ -425,10 +834,11 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       await ZegoService.instance.leaveRoom();
     } catch (e) {
-      debugPrint('Zego leave error: $e');
+      debugPrint('Leave room error: $e');
     }
 
     if (!mounted) return;
+
     Navigator.pop(context);
   }
 
@@ -446,16 +856,22 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void dispose() {
     _seatSubscription?.cancel();
+
+    _chatController.dispose();
+    _chatScrollController.dispose();
+
     unawaited(RoomDataService.instance.leaveSeat(_roomID));
     unawaited(ZegoService.instance.leaveRoom());
+
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final rows = (micSeats.length / 4).ceil();
+
     final seatGridHeight =
-        (rows * 104.0).clamp(104.0, 360.0).toDouble();
+        (rows * 104.0).clamp(104.0, 780.0).toDouble();
 
     return Scaffold(
       backgroundColor: darkGreen,
@@ -474,32 +890,32 @@ class _RoomScreenState extends State<RoomScreen> {
         child: SafeArea(
           child: Column(
             children: [
+              // TOP HEADER - Only room name and exit.
               Padding(
-                padding: const EdgeInsets.fromLTRB(9, 7, 7, 4),
+                padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
                 child: Row(
                   children: [
                     Expanded(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 6,
+                          horizontal: 12,
+                          vertical: 12,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.16),
-                          borderRadius: BorderRadius.circular(14),
+                          color: Colors.white.withOpacity(0.13),
+                          borderRadius: BorderRadius.circular(16),
                         ),
                         child: Row(
                           children: [
                             const CircleAvatar(
-                              radius: 20,
+                              radius: 22,
                               backgroundColor: brightGreen,
                               child: Icon(
                                 Icons.person,
                                 color: Colors.white,
-                                size: 24,
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment:
@@ -511,11 +927,11 @@ class _RoomScreenState extends State<RoomScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 15,
+                                      fontSize: 16,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: 3),
                                   Text(
                                     _connecting
                                         ? 'Connecting...'
@@ -524,24 +940,10 @@ class _RoomScreenState extends State<RoomScreen> {
                                             : 'Connection failed',
                                     style: const TextStyle(
                                       color: Colors.white70,
-                                      fontSize: 10,
+                                      fontSize: 11,
                                     ),
                                   ),
                                 ],
-                              ),
-                            ),
-                            IconButton(
-                              constraints: const BoxConstraints(
-                                minWidth: 34,
-                                minHeight: 34,
-                              ),
-                              padding: EdgeInsets.zero,
-                              onPressed: () =>
-                                  showMessage('Room Information'),
-                              icon: const Icon(
-                                Icons.card_giftcard_outlined,
-                                color: Colors.white,
-                                size: 20,
                               ),
                             ),
                           ],
@@ -549,98 +951,29 @@ class _RoomScreenState extends State<RoomScreen> {
                       ),
                     ),
                     IconButton(
-                      constraints: const BoxConstraints(
-                        minWidth: 38,
-                        minHeight: 38,
-                      ),
-                      padding: EdgeInsets.zero,
-                      onPressed: _exitRoom,
+                      onPressed: _leaving ? null : _exitRoom,
                       icon: const Icon(
                         Icons.power_settings_new,
                         color: Colors.white,
-                        size: 27,
+                        size: 29,
                       ),
                     ),
                   ],
                 ),
               ),
-              Container(
-                margin: const EdgeInsets.fromLTRB(14, 3, 14, 7),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.10),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: brightGreen.withOpacity(0.55),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.person,
-                      color: brightGreen,
-                      size: 19,
-                    ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        '$_displayUserName  •  ID: $_displayUserId',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Icon(
-                      Icons.shield,
-                      color: Colors.amber,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 3),
-                    Text(
-                      'Lv $_displayLevel',
-                      style: const TextStyle(
-                        color: Colors.amber,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(width: 9),
-                    const Icon(
-                      Icons.monetization_on,
-                      color: Colors.amber,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 3),
-                    Text(
-                      _displayCoins.toString(),
-                      style: const TextStyle(
-                        color: Colors.amber,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+
+              // ROOM SCORE
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 22,
-                  vertical: 5,
+                  vertical: 7,
                 ),
                 child: Row(
                   children: [
                     const Icon(
                       Icons.emoji_events,
                       color: Colors.amber,
-                      size: 23,
+                      size: 24,
                     ),
                     const SizedBox(width: 12),
                     const Text(
@@ -671,6 +1004,8 @@ class _RoomScreenState extends State<RoomScreen> {
                   ],
                 ),
               ),
+
+              // MICROPHONE SEATS
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: SizedBox(
@@ -688,6 +1023,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     itemBuilder: (context, index) {
                       final seatNumber = index + 1;
                       final profile = _seatProfiles[seatNumber];
+
                       final occupantId =
                           profile?['user_id']?.toString();
 
@@ -718,10 +1054,11 @@ class _RoomScreenState extends State<RoomScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 AnimatedContainer(
-                                  duration:
-                                      const Duration(milliseconds: 180),
-                                  width: 52,
-                                  height: 52,
+                                  duration: const Duration(
+                                    milliseconds: 180,
+                                  ),
+                                  width: 64,
+                                  height: 64,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     color: isSpeaking
@@ -741,8 +1078,8 @@ class _RoomScreenState extends State<RoomScreen> {
                                         ? [
                                             BoxShadow(
                                               color: brightGreen
-                                                  .withOpacity(0.85),
-                                              blurRadius: 16,
+                                                  .withOpacity(0.8),
+                                              blurRadius: 15,
                                               spreadRadius: 3,
                                             ),
                                           ]
@@ -752,14 +1089,14 @@ class _RoomScreenState extends State<RoomScreen> {
                                       ? const Icon(
                                           Icons.add,
                                           color: Colors.white70,
-                                          size: 25,
+                                          size: 30,
                                         )
-                                      : (photoUrl.isNotEmpty
+                                      : photoUrl.isNotEmpty
                                           ? ClipOval(
                                               child: Image.network(
                                                 photoUrl,
-                                                width: 52,
-                                                height: 52,
+                                                width: 64,
+                                                height: 64,
                                                 fit: BoxFit.cover,
                                                 errorBuilder: (
                                                   context,
@@ -769,7 +1106,6 @@ class _RoomScreenState extends State<RoomScreen> {
                                                   return const Icon(
                                                     Icons.person,
                                                     color: Colors.white,
-                                                    size: 25,
                                                   );
                                                 },
                                               ),
@@ -778,13 +1114,11 @@ class _RoomScreenState extends State<RoomScreen> {
                                               isSpeaking
                                                   ? Icons.mic
                                                   : Icons.person,
-                                              color: isSpeaking
-                                                  ? brightGreen
-                                                  : Colors.white,
-                                              size: 25,
-                                            )),
+                                              color: Colors.white,
+                                              size: 28,
+                                            ),
                                 ),
-                                const SizedBox(height: 2),
+                                const SizedBox(height: 4),
                                 Text(
                                   profile == null
                                       ? 'Seat $seatNumber'
@@ -795,7 +1129,7 @@ class _RoomScreenState extends State<RoomScreen> {
                                     color: isSpeaking
                                         ? brightGreen
                                         : Colors.white,
-                                    fontSize: 9,
+                                    fontSize: 10,
                                     fontWeight: isMine || isSpeaking
                                         ? FontWeight.bold
                                         : FontWeight.normal,
@@ -818,15 +1152,13 @@ class _RoomScreenState extends State<RoomScreen> {
                                         color: Colors.amber,
                                         size: 10,
                                       ),
-                                      const SizedBox(width: 2),
                                       Text(
-                                        (profile['coin_balance'] ?? 100000)
+                                        (profile['coin_balance'] ??
+                                                100000)
                                             .toString(),
-                                        maxLines: 1,
                                         style: const TextStyle(
                                           color: Colors.amber,
                                           fontSize: 8,
-                                          fontWeight: FontWeight.bold,
                                         ),
                                       ),
                                     ],
@@ -841,145 +1173,105 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 ),
               ),
+
+              // ALL / MESSAGE / GIFT TABS
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
-                  vertical: 3,
+                  vertical: 5,
                 ),
                 child: Row(
                   children: [
                     tabButton('All', 0),
-                    const SizedBox(width: 20),
+                    const SizedBox(width: 24),
                     tabButton('Message', 1),
-                    const SizedBox(width: 20),
+                    const SizedBox(width: 24),
                     tabButton('Gift', 2),
                   ],
                 ),
               ),
+
+              // CHAT AREA
               Expanded(
                 child: Stack(
                   children: [
                     SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 65, 8),
+                      controller: _chatScrollController,
+                      padding: const EdgeInsets.fromLTRB(
+                        14,
+                        10,
+                        65,
+                        12,
+                      ),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment:
+                            CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const CircleAvatar(
-                                radius: 19,
-                                backgroundColor: brightGreen,
-                                child: Icon(
-                                  Icons.volume_up,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Container(
-                                  padding: const EdgeInsets.all(9),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black26,
-                                    borderRadius: BorderRadius.circular(9),
-                                  ),
-                                  child: const Text(
-                                    'Welcome to Fresh Live! '
-                                    'Please respect each other '
-                                    'and chat kindly!',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13,
-                                      height: 1.35,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          const Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 17,
-                                backgroundColor: brightGreen,
-                                child: Icon(
-                                  Icons.person,
-                                  color: Colors.white,
-                                  size: 19,
-                                ),
-                              ),
-                              SizedBox(width: 8),
-                              Text(
-                                'Fresh Live Host',
+                          if (selectedTab == 0 ||
+                              selectedTab == 1) ...[
+                            _buildWelcomeMessage(),
+                            const SizedBox(height: 15),
+                            _buildHostMessage(),
+                          ],
+
+                          if (selectedTab == 0 ||
+                              selectedTab == 2) ...[
+                            const SizedBox(height: 10),
+                            ..._messages.map((message) {
+                              return _buildChatMessage(message);
+                            }),
+                          ],
+
+                          if (selectedTab == 1 &&
+                              _messages.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.all(20),
+                              child: Text(
+                                'এখনো কোনো মেসেজ নেই।',
                                 style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 15,
+                                  color: Colors.white60,
                                 ),
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 15),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.black26,
-                              borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Text(
-                              'A user joined the room',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
+
+                          if (selectedTab == 2 &&
+                              _messages.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.all(20),
+                              child: Text(
+                                'এখনো কোনো গিফট নেই।',
+                                style: TextStyle(
+                                  color: Colors.white60,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 20),
-                          const Text(
-                            'Enjoy your time in Fresh Live!',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              height: 1.3,
-                            ),
-                          ),
                         ],
                       ),
                     ),
+
+                    // RIGHT SIDE SHORTCUTS
                     Positioned(
-                      right: 3,
-                      top: 75,
+                      right: 4,
+                      top: 70,
                       child: Column(
                         children: [
-                          const Text(
-                            '🎁',
-                            style: TextStyle(fontSize: 34),
+                          IconButton(
+                            onPressed: _openGiftDialog,
+                            icon: const Text(
+                              '🎁',
+                              style: TextStyle(fontSize: 33),
+                            ),
                           ),
                           const SizedBox(height: 12),
-                          const Text(
-                            '💎',
-                            style: TextStyle(fontSize: 30),
-                          ),
-                          const SizedBox(height: 5),
-                          ElevatedButton(
-                            onPressed: () =>
-                                showMessage('Treasure Chest'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.deepOrange,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              minimumSize: Size.zero,
-                              tapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: const Text(
-                              'Open',
-                              style: TextStyle(fontSize: 11),
+                          IconButton(
+                            onPressed: () {
+                              showMessage(
+                                'Treasure Chest এখনো যুক্ত করা হয়নি।',
+                              );
+                            },
+                            icon: const Text(
+                              '💎',
+                              style: TextStyle(fontSize: 31),
                             ),
                           ),
                         ],
@@ -988,34 +1280,39 @@ class _RoomScreenState extends State<RoomScreen> {
                   ],
                 ),
               ),
+
+              // SIX FUNCTIONAL BOTTOM BUTTONS
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 5,
-                  vertical: 7,
+                  vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.25),
-                  border: const Border(
-                    top: BorderSide(color: Colors.white10),
+                  color: const Color(0xFF002A1B),
+                  border: Border(
+                    top: BorderSide(
+                      color: brightGreen.withOpacity(0.25),
+                    ),
                   ),
                 ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  mainAxisAlignment:
+                      MainAxisAlignment.spaceAround,
                   children: [
                     bottomButton(
                       Icons.sentiment_satisfied_alt,
                       'Hi',
-                      () => showMessage('Hello!'),
+                      _sendHi,
                     ),
                     bottomButton(
                       Icons.chat,
                       '',
-                      () => showMessage('Chat'),
+                      _openChat,
                     ),
                     bottomButton(
                       Icons.sports_esports,
                       '',
-                      () => showMessage('Games'),
+                      _openGames,
                     ),
                     bottomButton(
                       Icons.card_giftcard,
@@ -1026,14 +1323,14 @@ class _RoomScreenState extends State<RoomScreen> {
                     bottomButton(
                       ZegoService.instance.isPublishing
                           ? Icons.mic
-                          : Icons.volume_up,
+                          : Icons.mic_none,
                       '',
                       _toggleSound,
                     ),
                     bottomButton(
                       Icons.apps,
                       '',
-                      () => showMessage('More Options'),
+                      _openMoreOptions,
                     ),
                   ],
                 ),
@@ -1045,21 +1342,126 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
+  Widget _buildWelcomeMessage() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const CircleAvatar(
+          radius: 19,
+          backgroundColor: brightGreen,
+          child: Icon(
+            Icons.volume_up,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Colors.black26,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Text(
+              'Welcome to Fresh Live! '
+              'Please respect each other and chat kindly!',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHostMessage() {
+    return const Row(
+      children: [
+        CircleAvatar(
+          radius: 18,
+          backgroundColor: brightGreen,
+          child: Icon(
+            Icons.person,
+            color: Colors.white,
+          ),
+        ),
+        SizedBox(width: 9),
+        Text(
+          'Fresh Live Host',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 15,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildChatMessage(Map<String, String> message) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 9),
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: Colors.black26,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            message['name'] ?? 'User',
+            style: const TextStyle(
+              color: brightGreen,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            message['message'] ?? '',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget tabButton(String title, int index) {
+    final selected = selectedTab == index;
+
     return GestureDetector(
       onTap: () {
         setState(() {
           selectedTab = index;
         });
       },
-      child: Text(
-        title,
-        style: TextStyle(
-          color: selectedTab == index ? Colors.white : Colors.white60,
-          fontSize: 15,
-          fontWeight: selectedTab == index
-              ? FontWeight.bold
-              : FontWeight.normal,
+      child: Container(
+        padding: const EdgeInsets.only(bottom: 5),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: selected
+                  ? brightGreen
+                  : Colors.transparent,
+              width: 2,
+            ),
+          ),
+        ),
+        child: Text(
+          title,
+          style: TextStyle(
+            color: selected ? Colors.white : Colors.white60,
+            fontSize: 15,
+            fontWeight:
+                selected ? FontWeight.bold : FontWeight.normal,
+          ),
         ),
       ),
     );
@@ -1074,16 +1476,23 @@ class _RoomScreenState extends State<RoomScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: label == 'Hi' ? 62 : 39,
-        height: 39,
+        width: label == 'Hi' ? 75 : 49,
+        height: 48,
         decoration: BoxDecoration(
           color: highlight
               ? brightGreen.withOpacity(0.25)
-              : Colors.white12,
-          shape: label == 'Hi' ? BoxShape.rectangle : BoxShape.circle,
-          borderRadius:
-              label == 'Hi' ? BorderRadius.circular(25) : null,
-          border: Border.all(color: Colors.white24),
+              : Colors.white.withOpacity(0.10),
+          shape: label == 'Hi'
+              ? BoxShape.rectangle
+              : BoxShape.circle,
+          borderRadius: label == 'Hi'
+              ? BorderRadius.circular(25)
+              : null,
+          border: Border.all(
+            color: highlight
+                ? brightGreen.withOpacity(0.7)
+                : Colors.white24,
+          ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -1091,15 +1500,15 @@ class _RoomScreenState extends State<RoomScreen> {
             Icon(
               icon,
               color: Colors.white,
-              size: 20,
+              size: 22,
             ),
             if (label.isNotEmpty) ...[
-              const SizedBox(width: 2),
+              const SizedBox(width: 3),
               Text(
                 label,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 10,
+                  fontSize: 11,
                 ),
               ),
             ],
