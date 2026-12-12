@@ -1,20 +1,25 @@
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screens/home/home_screen.dart';
 
+const String supabaseUrl =
+    'https://udiovoxipdrdfwddtarc.supabase.co';
+
+const String supabaseAnonKey =
+    'sb_publishable_-lhoEI92g6TiwXLQH2yhtA_hlgcPJa5';
+
 const String ownerEmail = 'taigarbd1990@gmail.com';
-const String backgroundBucket = 'login-background';
-const String backgroundSettingKey = 'login_background_url';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Supabase.initialize(
-    url: 'https://udiovoxipdrdfwddtarc.supabase.co',
-    anonKey: 'sb_publishable_-lhoEI92g6TiwXLQH2yhtA_hlgcPJa5',
+    url: supabaseUrl,
+    anonKey: supabaseAnonKey,
   );
 
   runApp(const FreshLiveApp());
@@ -23,24 +28,18 @@ Future<void> main() async {
 class FreshLiveApp extends StatelessWidget {
   const FreshLiveApp({super.key});
 
-  static const Color mainGreen = Color(0xFF008B45);
-
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Fresh Live',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFF4FBF6),
+        brightness: Brightness.dark,
+        primaryColor: const Color(0xFF20D99A),
+        scaffoldBackgroundColor: const Color(0xFF001B12),
         colorScheme: ColorScheme.fromSeed(
-          seedColor: mainGreen,
-          brightness: Brightness.light,
-        ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF003D25),
-          foregroundColor: Colors.white,
+          seedColor: const Color(0xFF20D99A),
+          brightness: Brightness.dark,
         ),
       ),
       home: const AuthGate(),
@@ -58,126 +57,98 @@ class AuthGate extends StatelessWidget {
       builder: (context, snapshot) {
         final user = Supabase.instance.client.auth.currentUser;
 
-        if (user != null) {
-          final isOwner =
-              (user.email ?? '').toLowerCase() == ownerEmail;
-
-          if (isOwner) {
-            return const OwnerHomeScreen();
-          }
-
-          return const HomeScreen();
+        if (user == null) {
+          return const GoogleLoginScreen();
         }
 
-        return const GoogleLoginScreen();
+        final isOwner =
+            (user.email ?? '').toLowerCase() == ownerEmail.toLowerCase();
+
+        if (isOwner) {
+          return const OwnerHomeScreen();
+        }
+
+        return const HomeScreen();
       },
     );
   }
 }
 
-// মালিকের জন্য আলাদা ছবি পরিবর্তনের বাটন
 class OwnerHomeScreen extends StatelessWidget {
   const OwnerHomeScreen({super.key});
 
-  Future<void> changeLoginBackground(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-
+  Future<void> _changeLoginBackground(BuildContext context) async {
     try {
       final picker = ImagePicker();
 
-      final XFile? picked = await picker.pickImage(
+      final XFile? pickedImage = await picker.pickImage(
         source: ImageSource.gallery,
-        imageQuality: 90,
+        imageQuality: 85,
       );
 
-      if (picked == null) return;
+      if (pickedImage == null) return;
 
-      final user = Supabase.instance.client.auth.currentUser;
+      final Uint8List bytes = await pickedImage.readAsBytes();
 
-      if (user == null ||
-          (user.email ?? '').toLowerCase() != ownerEmail) {
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text('শুধু অ্যাপ মালিক ছবি পরিবর্তন করতে পারবেন'),
-          ),
-        );
-        return;
-      }
+      final supabase = Supabase.instance.client;
 
-      final bytes = await picked.readAsBytes();
-      final extension = picked.name.contains('.')
-          ? picked.name.split('.').last.toLowerCase()
-          : 'jpg';
+      final fileName =
+          'login_${DateTime.now().millisecondsSinceEpoch}.jpg';
 
-      final contentType = extension == 'png'
-          ? 'image/png'
-          : extension == 'webp'
-              ? 'image/webp'
-              : 'image/jpeg';
-
-      final objectPath =
-          'login-background/${DateTime.now().millisecondsSinceEpoch}.$extension';
-
-      await Supabase.instance.client.storage
-          .from(backgroundBucket)
-          .uploadBinary(
-            objectPath,
+      await supabase.storage.from('login-background').uploadBinary(
+            fileName,
             bytes,
-            fileOptions: FileOptions(
-              contentType: contentType,
+            fileOptions: const FileOptions(
+              contentType: 'image/jpeg',
               upsert: false,
             ),
           );
 
-      final imageUrl = Supabase.instance.client.storage
-          .from(backgroundBucket)
-          .getPublicUrl(objectPath);
+      final imageUrl =
+          supabase.storage.from('login-background').getPublicUrl(fileName);
 
-      await Supabase.instance.client
-          .from('app_settings')
-          .upsert({
-        'key': backgroundSettingKey,
+      await supabase.from('app_settings').upsert({
+        'key': 'login_background_url',
         'value': imageUrl,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
+        'updated_at': DateTime.now().toIso8601String(),
       });
 
-      messenger.showSnackBar(
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'লগইন স্ক্রিনের ছবি সবার জন্য পরিবর্তন হয়েছে',
-          ),
+          content: Text('লগইন ব্যাকগ্রাউন্ড ছবি সফলভাবে পরিবর্তন হয়েছে।'),
         ),
       );
-    } catch (error) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text('ছবি পরিবর্তন করা যায়নি: $error'),
-        ),
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('ছবি পরিবর্তন করা যায়নি: $e')),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        const HomeScreen(),
-        Positioned(
-          right: 14,
-          bottom: 90,
-          child: FloatingActionButton.extended(
-            heroTag: 'ownerLoginBackgroundButton',
-            backgroundColor: const Color(0xFFFFD45C),
-            foregroundColor: const Color(0xFF003D25),
-            onPressed: () => changeLoginBackground(context),
-            icon: const Icon(Icons.wallpaper),
-            label: const Text(
-              'লগইন ছবি পরিবর্তন',
-              style: TextStyle(fontWeight: FontWeight.bold),
+    return Scaffold(
+      body: Stack(
+        children: [
+          const HomeScreen(),
+          Positioned(
+            right: 16,
+            bottom: 90,
+            child: FloatingActionButton.extended(
+              heroTag: 'change_login_background',
+              backgroundColor: const Color(0xFF20D99A),
+              foregroundColor: Colors.black,
+              onPressed: () => _changeLoginBackground(context),
+              icon: const Icon(Icons.image),
+              label: const Text('লগইন ছবি পরিবর্তন'),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -190,90 +161,82 @@ class GoogleLoginScreen extends StatefulWidget {
 }
 
 class _GoogleLoginScreenState extends State<GoogleLoginScreen> {
-  bool isLoading = false;
   String? backgroundUrl;
+  bool loading = true;
+  bool signingIn = false;
 
   @override
   void initState() {
     super.initState();
-    loadLoginBackground();
+    _loadBackground();
   }
 
-  Future<void> loadLoginBackground() async {
+  Future<void> _loadBackground() async {
     try {
       final result = await Supabase.instance.client
           .from('app_settings')
           .select('value')
-          .eq('key', backgroundSettingKey)
+          .eq('key', 'login_background_url')
           .maybeSingle();
 
-      if (!mounted) return;
-
-      setState(() {
-        backgroundUrl = result?['value'] as String?;
-      });
+      if (result != null) {
+        backgroundUrl = result['value'] as String?;
+      }
     } catch (_) {
-      // ছবি না থাকলে ডিফল্ট ব্যাকগ্রাউন্ড দেখাবে
+      backgroundUrl = null;
+    }
+
+    if (mounted) {
+      setState(() {
+        loading = false;
+      });
     }
   }
 
-  Future<void> signInWithGoogle() async {
-    setState(() => isLoading = true);
+  Future<void> _googleLogin() async {
+    if (signingIn) return;
+
+    setState(() {
+      signingIn = true;
+    });
 
     try {
       await Supabase.instance.client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: 'freshlive://login-callback/',
       );
-    } catch (error) {
+    } catch (e) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Google Login Error: $error'),
-        ),
+        SnackBar(content: Text('Google Login ব্যর্থ হয়েছে: $e')),
       );
-    } finally {
-      if (mounted) {
-        setState(() => isLoading = false);
-      }
+    }
+
+    if (mounted) {
+      setState(() {
+        signingIn = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF003D25),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          if (backgroundUrl != null &&
-              backgroundUrl!.isNotEmpty)
+          if (backgroundUrl != null && backgroundUrl!.isNotEmpty)
             Image.network(
               backgroundUrl!,
               fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) {
-                return Container(
-                  color: const Color(0xFF003D25),
-                );
-              },
+              errorBuilder: (_, __, ___) => _defaultBackground(),
             )
           else
-            Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xFF008B45),
-                    Color(0xFF003D25),
-                  ],
-                ),
-              ),
-            ),
+            _defaultBackground(),
 
           Container(
-            color: Colors.black.withOpacity(0.55),
+            color: Colors.black.withValues(alpha: 0.55),
           ),
 
           SafeArea(
@@ -283,57 +246,48 @@ class _GoogleLoginScreenState extends State<GoogleLoginScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Container(
-                      width: 105,
-                      height: 105,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.35),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: const Color(0xFFFFD45C),
-                          width: 2,
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.mic,
-                        size: 65,
-                        color: Color(0xFFFFD45C),
-                      ),
+                    const Icon(
+                      Icons.graphic_eq,
+                      size: 85,
+                      color: Color(0xFF20D99A),
                     ),
-
-                    const SizedBox(height: 20),
-
+                    const SizedBox(height: 18),
                     const Text(
-                      'Fresh Live',
+                      'FRESH LIVE',
                       style: TextStyle(
                         fontSize: 34,
                         fontWeight: FontWeight.bold,
+                        letterSpacing: 3,
                         color: Colors.white,
                       ),
                     ),
-
                     const SizedBox(height: 10),
-
                     const Text(
-                      'Connect, Talk & Make Friends',
-                      textAlign: TextAlign.center,
+                      'Live Voice Chat & Party',
                       style: TextStyle(
-                        color: Colors.white,
                         fontSize: 15,
+                        color: Colors.white70,
                       ),
                     ),
-
-                    const SizedBox(height: 40),
-
+                    const SizedBox(height: 45),
                     SizedBox(
                       width: double.infinity,
-                      height: 54,
+                      height: 55,
                       child: ElevatedButton.icon(
                         onPressed:
-                            isLoading ? null : signInWithGoogle,
-                        icon: const Icon(Icons.login),
+                            signingIn ? null : _googleLogin,
+                        icon: signingIn
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.black,
+                                ),
+                              )
+                            : const Icon(Icons.login),
                         label: Text(
-                          isLoading
+                          signingIn
                               ? 'Please wait...'
                               : 'Continue with Google',
                           style: const TextStyle(
@@ -342,21 +296,40 @@ class _GoogleLoginScreenState extends State<GoogleLoginScreen> {
                           ),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor:
-                              const Color(0xFF003D25),
+                          backgroundColor: const Color(0xFF20D99A),
+                          foregroundColor: Colors.black,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(15),
+                            borderRadius: BorderRadius.circular(16),
                           ),
                         ),
                       ),
                     ),
+                    if (loading) ...[
+                      const SizedBox(height: 20),
+                      const CircularProgressIndicator(),
+                    ],
                   ],
                 ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _defaultBackground() {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Color(0xFF001B12),
+            Color(0xFF063323),
+            Color(0xFF001B12),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
       ),
     );
   }
