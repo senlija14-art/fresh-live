@@ -172,6 +172,50 @@ class RoomDataService {
             .toList());
   }
 
+  // এই রুমে বর্তমান ব্যবহারকারী ব্লক কি না
+  Future<bool> isBlockedFromRoom(String roomId) async {
+    final result = await _supabase.rpc(
+      'is_room_member_blocked',
+      params: {'p_room_id': roomId},
+    );
+    return result == true;
+  }
+
+  // নির্দিষ্ট রুমে সদস্য ব্লক
+  Future<void> blockRoomMember({
+    required String roomId,
+    required String userId,
+  }) async {
+    await _supabase.rpc('block_room_member', params: {
+      'p_room_id': roomId,
+      'p_target_user': userId,
+    });
+  }
+
+  // নির্দিষ্ট রুমে VIP করা
+  Future<void> addRoomVip({
+    required String roomId,
+    required String userId,
+  }) async {
+    await _supabase.rpc('add_room_vip', params: {
+      'p_room_id': roomId,
+      'p_target_user': userId,
+    });
+  }
+
+  // সদস্যের বিরুদ্ধে রিপোর্ট
+  Future<void> reportRoomMember({
+    required String roomId,
+    required String userId,
+    required String reason,
+  }) async {
+    await _supabase.rpc('report_room_member', params: {
+      'p_room_id': roomId,
+      'p_target_user': userId,
+      'p_reason': reason,
+    });
+  }
+
   Future<List<Map<String, dynamic>>> getRoomSeats(String roomId) async {
     final rows = await _supabase
         .from('room_seats')
@@ -188,6 +232,10 @@ class RoomDataService {
   }) async {
     final id = currentUserId;
     if (id == null) throw Exception('লগইন করা নেই।');
+
+    if (await isBlockedFromRoom(roomId)) {
+      throw Exception('আপনাকে এই রুমে ব্লক করা হয়েছে।');
+    }
 
     await _supabase
         .from('room_seats')
