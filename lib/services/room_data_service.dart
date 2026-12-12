@@ -31,9 +31,7 @@ class RoomDataService {
         .eq('user_id', user.id)
         .maybeSingle();
 
-    if (existing != null) {
-      return existing;
-    }
+    if (existing != null) return existing;
 
     final metadata = user.userMetadata ?? {};
     final name = (metadata['full_name'] ??
@@ -44,7 +42,7 @@ class RoomDataService {
 
     final photo = metadata['avatar_url'] ?? metadata['picture'];
 
-    final created = await _supabase
+    return await _supabase
         .from('profiles')
         .insert({
           'user_id': user.id,
@@ -54,8 +52,6 @@ class RoomDataService {
         })
         .select()
         .single();
-
-    return created;
   }
 
   Future<List<Map<String, dynamic>>> getRoomSeats(
@@ -75,10 +71,7 @@ class RoomDataService {
     required int seatNumber,
   }) async {
     final userId = currentUserId;
-
-    if (userId == null) {
-      throw Exception('লগইন করা নেই।');
-    }
+    if (userId == null) throw Exception('লগইন করা নেই।');
 
     await _supabase
         .from('room_seats')
@@ -139,8 +132,51 @@ class RoomDataService {
     return result;
   }
 
-  // গিফট পাঠালে প্রেরকের কয়েন কাটবে
-  // এবং গ্রহণকারীর কয়েন যোগ হবে।
+  // রুমের মেসেজ রিয়েল-টাইমে দেখা
+  Stream<List<Map<String, dynamic>>> watchRoomMessages(
+    String roomId,
+  ) {
+    return _supabase
+        .from('room_messages')
+        .stream(primaryKey: ['id'])
+        .eq('room_id', roomId)
+        .order('created_at')
+        .map(
+          (rows) => rows
+              .map((row) => Map<String, dynamic>.from(row))
+              .toList(),
+        );
+  }
+
+  // রুমে নতুন মেসেজ পাঠানো
+  Future<void> sendRoomMessage({
+    required String roomId,
+    required String message,
+    required String displayName,
+  }) async {
+    final userId = currentUserId;
+
+    if (userId == null) {
+      throw Exception('প্রথমে লগইন করুন।');
+    }
+
+    final cleanMessage = message.trim();
+
+    if (cleanMessage.isEmpty) return;
+
+    if (cleanMessage.length > 500) {
+      throw Exception('মেসেজ ৫০০ অক্ষরের মধ্যে লিখুন।');
+    }
+
+    await _supabase.from('room_messages').insert({
+      'room_id': roomId,
+      'user_id': userId,
+      'display_name': displayName,
+      'message': cleanMessage,
+    });
+  }
+
+  // গিফট পাঠানো
   Future<Map<String, dynamic>> sendGift({
     required String receiverId,
     required String roomId,
