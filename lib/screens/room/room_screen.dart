@@ -13,6 +13,7 @@ import 'room_gift_dialog.dart';
 const Color darkGreen = Color(0xFF001B12);
 const Color mainGreen = Color(0xFF063323);
 const Color brightGreen = Color(0xFF20D99A);
+const Color receivingGreen = Color(0xFF008B45);
 
 class RoomScreen extends StatefulWidget {
   final String roomName;
@@ -43,8 +44,9 @@ class _RoomScreenState extends State<RoomScreen> {
 
   String _displayUserId = 'Loading...';
   String _displayUserName = 'Fresh Live User';
-  int _displayLevel = 1;
   int _displayCoins = 100000;
+  int _displaySendingLevel = 0;
+  int _displayReceivingLevel = 0;
 
   final TextEditingController _chatController =
       TextEditingController();
@@ -102,20 +104,34 @@ class _RoomScreenState extends State<RoomScreen> {
           .eq('user_id', user.id)
           .maybeSingle();
 
+      if (!mounted) return;
+
       setState(() {
         _displayUserId = publicIdRow == null
             ? '—'
             : publicIdRow['public_id'].toString();
+
         _displayUserName =
             (profile['display_name'] ?? 'Fresh Live User')
                 .toString();
-        _displayLevel =
-            int.tryParse((profile['level'] ?? 1).toString()) ?? 1;
+
         _displayCoins =
             int.tryParse(
                   (profile['coin_balance'] ?? 100000).toString(),
                 ) ??
                 100000;
+
+        _displaySendingLevel =
+            int.tryParse(
+                  (profile['sending_level'] ?? 0).toString(),
+                ) ??
+                0;
+
+        _displayReceivingLevel =
+            int.tryParse(
+                  (profile['receiving_level'] ?? 0).toString(),
+                ) ??
+                0;
       });
     } catch (e) {
       debugPrint('Profile error: $e');
@@ -359,14 +375,18 @@ class _RoomScreenState extends State<RoomScreen> {
 
     _showUserProfile({
       'user_id': user.id,
+      'public_id': _displayUserId,
       'display_name': _displayUserName,
-      'level': _displayLevel,
       'coin_balance': _displayCoins,
+      'sending_level': _displaySendingLevel,
+      'receiving_level': _displayReceivingLevel,
     });
   }
 
   // নিজের অথবা অন্য সদস্যের প্রোফাইল
-  Future<void> _showUserProfile(Map<String, dynamic> profile) async {
+  Future<void> _showUserProfile(
+    Map<String, dynamic> profile,
+  ) async {
     final userId = (profile['user_id'] ?? '').toString();
     var publicId = (profile['public_id'] ?? '').toString();
 
@@ -377,6 +397,7 @@ class _RoomScreenState extends State<RoomScreen> {
             .select('public_id')
             .eq('user_id', userId)
             .maybeSingle();
+
         publicId = publicIdRow == null
             ? '—'
             : publicIdRow['public_id'].toString();
@@ -385,21 +406,29 @@ class _RoomScreenState extends State<RoomScreen> {
         publicId = '—';
       }
     }
+
     if (!mounted) return;
+
     final name =
         (profile['display_name'] ?? 'Fresh Live User').toString();
+
     final photo =
         (profile['photo_url'] ?? '').toString();
 
-    final level =
-        int.tryParse((profile['level'] ?? 1).toString()) ?? 1;
     final coins =
         int.tryParse((profile['coin_balance'] ?? 0).toString()) ?? 0;
 
     final sendingLevel =
-        (profile['sending_level'] ?? 0).toString();
+        int.tryParse(
+              (profile['sending_level'] ?? 0).toString(),
+            ) ??
+            0;
+
     final receivingLevel =
-        (profile['receiving_level'] ?? 0).toString();
+        int.tryParse(
+              (profile['receiving_level'] ?? 0).toString(),
+            ) ??
+            0;
 
     showModalBottomSheet(
       context: context,
@@ -457,26 +486,74 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 ),
                 const SizedBox(height: 22),
-                _profileInfoRow(
-                  Icons.stars,
-                  'Level',
-                  level.toString(),
+
+                // Sending Level এবং Receiving Level পাশাপাশি
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Sending Level',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: brightGreen,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            'LV $sendingLevel',
+                            style: const TextStyle(
+                              color: brightGreen,
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Receiving Level',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: receivingGreen,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            'LV $receivingLevel',
+                            style: const TextStyle(
+                              color: receivingGreen,
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
+
+                const SizedBox(height: 20),
+
                 _profileInfoRow(
                   Icons.monetization_on,
                   'Coin Balance',
                   coins.toString(),
                 ),
-                _profileInfoRow(
-                  Icons.card_giftcard,
-                  'Sending Level',
-                  sendingLevel,
-                ),
-                _profileInfoRow(
-                  Icons.redeem,
-                  'Receiving Level',
-                  receivingLevel,
-                ),
+
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
@@ -1294,7 +1371,6 @@ class _RoomScreenState extends State<RoomScreen> {
                             return Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                // ছবিতে চাপ দিলে প্রোফাইল খুলবে
                                 GestureDetector(
                                   onTap: () {
                                     if (profile != null) {
