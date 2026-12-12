@@ -29,7 +29,6 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> {
   int selectedTab = 0;
-
   late List<bool> micSeats;
 
   bool _connecting = true;
@@ -41,17 +40,15 @@ class _RoomScreenState extends State<RoomScreen> {
   String _displayUserId = 'Loading...';
   String _displayUserName = 'Fresh Live User';
   int _displayLevel = 1;
+  int _displayCoins = 100000;
 
-  StreamSubscription<List<Map<String, dynamic>>>?
-      _seatSubscription;
-
+  StreamSubscription<List<Map<String, dynamic>>>? _seatSubscription;
   Map<int, Map<String, dynamic>> _seatProfiles = {};
 
   String get _roomID {
     final encoded = base64Url
         .encode(utf8.encode(widget.roomName))
         .replaceAll('=', '');
-
     return 'room_$encoded';
   }
 
@@ -59,9 +56,7 @@ class _RoomScreenState extends State<RoomScreen> {
   void initState() {
     super.initState();
 
-    final int count =
-        widget.seatCount.clamp(1, 30).toInt();
-
+    final int count = widget.seatCount.clamp(1, 30).toInt();
     micSeats = List<bool>.filled(count, false);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -73,36 +68,26 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   String _makeDisplayId(String id) {
-    final clean =
-        id.replaceAll('-', '').toUpperCase();
-
-    return clean.length >= 8
-        ? clean.substring(0, 8)
-        : clean;
+    final clean = id.replaceAll('-', '').toUpperCase();
+    return clean.length >= 8 ? clean.substring(0, 8) : clean;
   }
 
   Future<void> _loadCurrentProfile() async {
     try {
-      final profile =
-          await RoomDataService.instance.ensureProfile();
-
-      final user =
-          Supabase.instance.client.auth.currentUser;
+      final profile = await RoomDataService.instance.ensureProfile();
+      final user = Supabase.instance.client.auth.currentUser;
 
       if (user == null || !mounted) return;
 
       setState(() {
         _displayUserId = _makeDisplayId(user.id);
-
         _displayUserName =
-            (profile['display_name'] ??
-                    'Fresh Live User')
-                .toString();
-
-        _displayLevel = int.tryParse(
-              (profile['level'] ?? 1).toString(),
-            ) ??
-            1;
+            (profile['display_name'] ?? 'Fresh Live User').toString();
+        _displayLevel =
+            int.tryParse((profile['level'] ?? 1).toString()) ?? 1;
+        _displayCoins =
+            int.tryParse((profile['coin_balance'] ?? 100000).toString()) ??
+                100000;
       });
     } catch (e) {
       debugPrint('Profile loading error: $e');
@@ -113,9 +98,7 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       await _loadCurrentProfile();
 
-      final currentUser =
-          Supabase.instance.client.auth.currentUser;
-
+      final currentUser = Supabase.instance.client.auth.currentUser;
       if (currentUser == null) {
         throw Exception('প্রথমে Google দিয়ে লগইন করুন।');
       }
@@ -148,9 +131,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> _loadRoomSeats() async {
     try {
-      final rows =
-          await RoomDataService.instance.getRoomSeats(_roomID);
-
+      final rows = await RoomDataService.instance.getRoomSeats(_roomID);
       await _updateSeatProfiles(rows);
     } catch (e) {
       debugPrint('Room seats loading error: $e');
@@ -184,19 +165,16 @@ class _RoomScreenState extends State<RoomScreen> {
       final profiles =
           await RoomDataService.instance.getProfiles(userIds);
 
-      final updated =
-          <int, Map<String, dynamic>>{};
+      final updated = <int, Map<String, dynamic>>{};
 
       for (final row in rows) {
         final seatNumber =
             int.tryParse(row['seat_number'].toString());
-
         final userId = row['user_id'].toString();
 
         if (seatNumber == null) continue;
 
         final profile = profiles[userId] ?? {};
-
         updated[seatNumber] = {
           ...profile,
           'user_id': userId,
@@ -205,8 +183,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
       if (!mounted) return;
 
-      final myId =
-          RoomDataService.instance.currentUserId;
+      final myId = RoomDataService.instance.currentUserId;
 
       setState(() {
         _seatProfiles = updated;
@@ -215,14 +192,11 @@ class _RoomScreenState extends State<RoomScreen> {
           (entry) => entry.value['user_id'] == myId,
         );
 
-        _mySeat = myEntries.isEmpty
-            ? null
-            : myEntries.first.key - 1;
+        _mySeat = myEntries.isEmpty ? null : myEntries.first.key - 1;
 
         micSeats = List<bool>.generate(
           micSeats.length,
-          (index) =>
-              updated[index + 1]?['user_id'] == myId,
+          (index) => updated[index + 1]?['user_id'] == myId,
         );
       });
     } catch (e) {
@@ -236,9 +210,7 @@ class _RoomScreenState extends State<RoomScreen> {
       return;
     }
 
-    final userId =
-        RoomDataService.instance.currentUserId;
-
+    final userId = RoomDataService.instance.currentUserId;
     if (userId == null) {
       showMessage('প্রথমে Google দিয়ে লগইন করুন।');
       return;
@@ -246,9 +218,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
     final seatNumber = index + 1;
     final occupant = _seatProfiles[seatNumber];
-
-    final occupantId =
-        occupant?['user_id']?.toString();
+    final occupantId = occupant?['user_id']?.toString();
 
     if (occupantId != null && occupantId != userId) {
       showMessage('এই সিটে অন্য একজন বসে আছেন।');
@@ -256,46 +226,39 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     try {
-      final permission =
-          await Permission.microphone.request();
+      final permission = await Permission.microphone.request();
 
       if (!permission.isGranted) {
         if (permission.isPermanentlyDenied) {
           showMessage(
             'মাইক্রোফোন চালু করতে ফোনের Settings থেকে অনুমতি দিন।',
           );
-
           await openAppSettings();
         } else {
           showMessage('মাইক্রোফোন ব্যবহারের অনুমতি দিন।');
         }
-
         return;
       }
 
       if (_mySeat == index &&
           ZegoService.instance.isPublishing) {
         await ZegoService.instance.stopTalking();
-
         await RoomDataService.instance.leaveSeat(_roomID);
 
         if (!mounted) return;
 
         setState(() {
           _mySeat = null;
-          micSeats =
-              List<bool>.filled(micSeats.length, false);
+          micSeats = List<bool>.filled(micSeats.length, false);
         });
 
         await _loadRoomSeats();
-
         showMessage('আপনি সিট ছেড়ে দিয়েছেন।');
         return;
       }
 
       if (_mySeat != null && _mySeat != index) {
         await ZegoService.instance.stopTalking();
-
         await RoomDataService.instance.leaveSeat(_roomID);
       }
 
@@ -315,19 +278,14 @@ class _RoomScreenState extends State<RoomScreen> {
 
       setState(() {
         _mySeat = index;
-
-        micSeats =
-            List<bool>.filled(micSeats.length, false);
-
+        micSeats = List<bool>.filled(micSeats.length, false);
         micSeats[index] = true;
       });
 
       await _loadRoomSeats();
-
       showMessage('আপনি সিটে বসেছেন। মাইক্রোফোন চালু হয়েছে।');
     } catch (e) {
       if (!mounted) return;
-
       showMessage('সিট/মাইক্রোফোন চালু হয়নি: $e');
     }
   }
@@ -369,7 +327,6 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     if (!mounted) return;
-
     Navigator.pop(context);
   }
 
@@ -387,24 +344,16 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void dispose() {
     _seatSubscription?.cancel();
-
-    unawaited(
-      RoomDataService.instance.leaveSeat(_roomID),
-    );
-
-    unawaited(
-      ZegoService.instance.leaveRoom(),
-    );
-
+    unawaited(RoomDataService.instance.leaveSeat(_roomID));
+    unawaited(ZegoService.instance.leaveRoom());
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final int rows = (micSeats.length / 4).ceil();
-
     final double seatGridHeight =
-        (rows * 88.0).clamp(88.0, 300.0).toDouble();
+        (rows * 104.0).clamp(104.0, 360.0).toDouble();
 
     return Scaffold(
       backgroundColor: darkGreen,
@@ -562,6 +511,21 @@ class _RoomScreenState extends State<RoomScreen> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
+                    const SizedBox(width: 9),
+                    const Icon(
+                      Icons.monetization_on,
+                      color: Colors.amber,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      _displayCoins.toString(),
+                      style: const TextStyle(
+                        color: Colors.amber,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -618,16 +582,13 @@ class _RoomScreenState extends State<RoomScreen> {
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 4,
-                      mainAxisExtent: 88,
+                      mainAxisExtent: 104,
                       crossAxisSpacing: 3,
                       mainAxisSpacing: 0,
                     ),
                     itemBuilder: (context, index) {
                       final seatNumber = index + 1;
-
-                      final profile =
-                          _seatProfiles[seatNumber];
-
+                      final profile = _seatProfiles[seatNumber];
                       final occupantId =
                           profile?['user_id']?.toString();
 
@@ -636,8 +597,7 @@ class _RoomScreenState extends State<RoomScreen> {
                               RoomDataService.instance.currentUserId;
 
                       final name =
-                          (profile?['display_name'] ?? '')
-                              .toString();
+                          (profile?['display_name'] ?? '').toString();
 
                       final shortId = occupantId == null
                           ? ''
@@ -652,17 +612,15 @@ class _RoomScreenState extends State<RoomScreen> {
                           valueListenable:
                               ZegoService.instance.speakingUserIds,
                           builder: (context, speakingIds, child) {
-                            final isSpeaking =
-                                occupantId != null &&
-                                    speakingIds.contains(occupantId);
+                            final isSpeaking = occupantId != null &&
+                                speakingIds.contains(occupantId);
 
                             return Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 AnimatedContainer(
-                                  duration: const Duration(
-                                    milliseconds: 180,
-                                  ),
+                                  duration:
+                                      const Duration(milliseconds: 180),
                                   width: 52,
                                   height: 52,
                                   decoration: BoxDecoration(
@@ -704,7 +662,11 @@ class _RoomScreenState extends State<RoomScreen> {
                                                 width: 52,
                                                 height: 52,
                                                 fit: BoxFit.cover,
-                                                errorBuilder: (context, error, stackTrace) {
+                                                errorBuilder: (
+                                                  context,
+                                                  error,
+                                                  stackTrace,
+                                                ) {
                                                   return const Icon(
                                                     Icons.person,
                                                     color: Colors.white,
@@ -735,13 +697,12 @@ class _RoomScreenState extends State<RoomScreen> {
                                         ? brightGreen
                                         : Colors.white,
                                     fontSize: 9,
-                                    fontWeight:
-                                        isMine || isSpeaking
-                                            ? FontWeight.bold
-                                            : FontWeight.normal,
+                                    fontWeight: isMine || isSpeaking
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
                                   ),
                                 ),
-                                if (profile != null)
+                                if (profile != null) ...[
                                   Text(
                                     'ID: $shortId',
                                     maxLines: 1,
@@ -750,6 +711,28 @@ class _RoomScreenState extends State<RoomScreen> {
                                       fontSize: 8,
                                     ),
                                   ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.monetization_on,
+                                        color: Colors.amber,
+                                        size: 10,
+                                      ),
+                                      const SizedBox(width: 2),
+                                      Text(
+                                        (profile['coin_balance'] ?? 100000)
+                                            .toString(),
+                                        maxLines: 1,
+                                        style: const TextStyle(
+                                          color: Colors.amber,
+                                          fontSize: 8,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ],
                             );
                           },
@@ -780,19 +763,12 @@ class _RoomScreenState extends State<RoomScreen> {
                 child: Stack(
                   children: [
                     SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(
-                        14,
-                        10,
-                        65,
-                        8,
-                      ),
+                      padding: const EdgeInsets.fromLTRB(14, 10, 65, 8),
                       child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const CircleAvatar(
                                 radius: 19,
@@ -809,8 +785,7 @@ class _RoomScreenState extends State<RoomScreen> {
                                   padding: const EdgeInsets.all(9),
                                   decoration: BoxDecoration(
                                     color: Colors.black26,
-                                    borderRadius:
-                                        BorderRadius.circular(9),
+                                    borderRadius: BorderRadius.circular(9),
                                   ),
                                   child: const Text(
                                     'Welcome to Fresh Live! '
@@ -876,7 +851,6 @@ class _RoomScreenState extends State<RoomScreen> {
                         ],
                       ),
                     ),
-
                     Positioned(
                       right: 3,
                       top: 75,
@@ -930,8 +904,7 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 ),
                 child: Row(
-                  mainAxisAlignment:
-                      MainAxisAlignment.spaceAround,
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
                     bottomButton(
                       Icons.sentiment_satisfied_alt,
@@ -986,9 +959,7 @@ class _RoomScreenState extends State<RoomScreen> {
       child: Text(
         title,
         style: TextStyle(
-          color: selectedTab == index
-              ? Colors.white
-              : Colors.white60,
+          color: selectedTab == index ? Colors.white : Colors.white60,
           fontSize: 15,
           fontWeight: selectedTab == index
               ? FontWeight.bold
@@ -1013,12 +984,9 @@ class _RoomScreenState extends State<RoomScreen> {
           color: highlight
               ? brightGreen.withOpacity(0.25)
               : Colors.white12,
-          shape: label == 'Hi'
-              ? BoxShape.rectangle
-              : BoxShape.circle,
-          borderRadius: label == 'Hi'
-              ? BorderRadius.circular(25)
-              : null,
+          shape: label == 'Hi' ? BoxShape.rectangle : BoxShape.circle,
+          borderRadius:
+              label == 'Hi' ? BorderRadius.circular(25) : null,
           border: Border.all(color: Colors.white24),
         ),
         child: Row(
