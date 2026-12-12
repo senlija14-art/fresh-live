@@ -39,6 +39,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final List<Map<String, dynamic>> rooms = [
     {
+      'roomID': 'demo_room_1',
       'name': 'আড্ডার আসর ❤️',
       'country': '🇧🇩 Bangladesh',
       'viewers': '128',
@@ -48,6 +49,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'seats': 12,
     },
     {
+      'roomID': 'demo_room_2',
       'name': 'বন্ধুদের আড্ডা',
       'country': '🇧🇩 Bangladesh',
       'viewers': '96',
@@ -57,6 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'seats': 12,
     },
     {
+      'roomID': 'demo_room_3',
       'name': 'গানের আসর 🎵',
       'country': '🇧🇩 Bangladesh',
       'viewers': '74',
@@ -66,6 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'seats': 12,
     },
     {
+      'roomID': 'demo_room_4',
       'name': 'খোলামেলা আড্ডা',
       'country': '🇧🇩 Bangladesh',
       'viewers': '62',
@@ -88,6 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     setState(() {
       rooms.insert(0, {
+        'roomID': result['roomID'],
         'name': result['name'] as String,
         'country': '🇧🇩 Bangladesh',
         'viewers': '1',
@@ -97,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
         'seats': result['seats'],
         'category': result['category'],
         'isPrivate': result['isPrivate'],
+        'isHost': true,
       });
     });
 
@@ -109,6 +115,7 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(
         builder: (context) => RoomScreen(
           roomName: room['name'] as String,
+          roomID: room['roomID'] as String,
           seatCount: room['seats'] as int,
         ),
       ),
