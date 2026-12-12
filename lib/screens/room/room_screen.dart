@@ -1,7 +1,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'room_gift_dialog.dart';
 
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -9,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/zego_service.dart';
 import '../../services/room_data_service.dart';
+import 'room_gift_dialog.dart';
 
 const Color darkGreen = Color(0xFF001B12);
 const Color mainGreen = Color(0xFF063323);
@@ -57,7 +57,7 @@ class _RoomScreenState extends State<RoomScreen> {
   void initState() {
     super.initState();
 
-    final int count = widget.seatCount.clamp(1, 30).toInt();
+    final count = widget.seatCount.clamp(1, 30).toInt();
     micSeats = List<bool>.filled(count, false);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -291,6 +291,102 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
+  // রুমে বসে থাকা অন্য ইউজারকে গিফট পাঠানোর জন্য নির্বাচন
+  Future<void> _openGiftDialog() async {
+    final myId = RoomDataService.instance.currentUserId;
+
+    if (myId == null) {
+      showMessage('প্রথমে লগইন করুন।');
+      return;
+    }
+
+    final recipients = _seatProfiles.entries
+        .where((entry) => entry.value['user_id'] != myId)
+        .toList();
+
+    if (recipients.isEmpty) {
+      showMessage('গিফট দেওয়ার জন্য রুমে অন্য ইউজার নেই।');
+      return;
+    }
+
+    final selected =
+        await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      backgroundColor: mainGreen,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'যাকে গিফট পাঠাবেন নির্বাচন করুন',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              ...recipients.map((entry) {
+                final profile = entry.value;
+                final userId = profile['user_id'].toString();
+                final name =
+                    (profile['display_name'] ?? 'User').toString();
+                final photo =
+                    (profile['photo_url'] ?? '').toString();
+
+                return ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: brightGreen,
+                    backgroundImage:
+                        photo.isNotEmpty ? NetworkImage(photo) : null,
+                    child: photo.isEmpty
+                        ? const Icon(
+                            Icons.person,
+                            color: Colors.white,
+                          )
+                        : null,
+                  ),
+                  title: Text(
+                    name,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  subtitle: Text(
+                    'ID: ${_makeDisplayId(userId)}',
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                  trailing: const Icon(
+                    Icons.card_giftcard,
+                    color: Colors.amber,
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetContext, profile);
+                  },
+                );
+              }),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (selected == null || !mounted) return;
+
+    await showRoomGiftDialog(
+      context: context,
+      receiverId: selected['user_id'].toString(),
+      receiverName:
+          (selected['display_name'] ?? 'User').toString(),
+      roomId: _roomID,
+      onGiftSent: () async {
+        await _loadCurrentProfile();
+        await _loadRoomSeats();
+      },
+    );
+  }
+
   Future<void> _toggleSound() async {
     if (!_roomConnected || _connecting) {
       showMessage('আগে রুমে সংযোগ করুন।');
@@ -352,8 +448,8 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final int rows = (micSeats.length / 4).ceil();
-    final double seatGridHeight =
+    final rows = (micSeats.length / 4).ceil();
+    final seatGridHeight =
         (rows * 104.0).clamp(104.0, 360.0).toDouble();
 
     return Scaffold(
@@ -463,7 +559,6 @@ class _RoomScreenState extends State<RoomScreen> {
                   ],
                 ),
               ),
-
               Container(
                 margin: const EdgeInsets.fromLTRB(14, 3, 14, 7),
                 padding: const EdgeInsets.symmetric(
@@ -530,7 +625,6 @@ class _RoomScreenState extends State<RoomScreen> {
                   ],
                 ),
               ),
-
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 22,
@@ -572,7 +666,6 @@ class _RoomScreenState extends State<RoomScreen> {
                   ],
                 ),
               ),
-
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: SizedBox(
@@ -743,7 +836,6 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 ),
               ),
-
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
@@ -759,7 +851,6 @@ class _RoomScreenState extends State<RoomScreen> {
                   ],
                 ),
               ),
-
               Expanded(
                 child: Stack(
                   children: [
@@ -892,7 +983,6 @@ class _RoomScreenState extends State<RoomScreen> {
                   ],
                 ),
               ),
-
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 5,
@@ -925,7 +1015,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     bottomButton(
                       Icons.card_giftcard,
                       '',
-                      () => showMessage('Gifts'),
+                      _openGiftDialog,
                       highlight: true,
                     ),
                     bottomButton(
