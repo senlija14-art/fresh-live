@@ -126,7 +126,7 @@ class RoomDataService {
 
     final rows = await _supabase
         .from('profiles')
-        .select('user_id, display_name, photo_url, level')
+        .select('user_id, display_name, photo_url, level, coin_balance')
         .inFilter('user_id', userIds);
 
     final result = <String, Map<String, dynamic>>{};
