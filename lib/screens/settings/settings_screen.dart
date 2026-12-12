@@ -55,9 +55,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     try {
       await Supabase.instance.client.auth.signOut();
-
-      // main.dart-এর AuthGate নিজে থেকেই
-      // লগইন স্ক্রিন দেখাবে।
     } catch (e) {
       if (!mounted) return;
 
@@ -97,7 +94,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: 'Manage notifications',
             trailing: Switch(
               value: notificationsEnabled,
-              activeThumbColor: mainGreen,
+              activeColor: mainGreen,
               onChanged: (value) {
                 setState(() {
                   notificationsEnabled = value;
@@ -112,7 +109,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: 'App sound',
             trailing: Switch(
               value: soundEnabled,
-              activeThumbColor: mainGreen,
+              activeColor: mainGreen,
               onChanged: (value) {
                 setState(() {
                   soundEnabled = value;
@@ -127,7 +124,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: 'Vibration alerts',
             trailing: Switch(
               value: vibrationEnabled,
-              activeThumbColor: mainGreen,
+              activeColor: mainGreen,
               onChanged: (value) {
                 setState(() {
                   vibrationEnabled = value;
