@@ -54,6 +54,7 @@ class RoomDataService {
       'user_id': user.id,
       'display_name': name,
       'photo_url': photo?.toString(),
+      'cover_photo_url': null,
       'level': 1,
       'total_sent_coins': 0,
       'total_received_coins': 0,
@@ -214,7 +215,7 @@ class RoomDataService {
         );
   }
 
-  // ইউজারের প্রোফাইলসহ দুই ধরনের লেভেল লোড করা
+  // ইউজারের প্রোফাইল, কভার ফটো এবং লেভেল লোড
   Future<Map<String, Map<String, dynamic>>> getProfiles(
     List<String> userIds,
   ) async {
@@ -226,6 +227,7 @@ class RoomDataService {
           'user_id, '
           'display_name, '
           'photo_url, '
+          'cover_photo_url, '
           'level, '
           'coin_balance, '
           'sending_level, '
@@ -258,6 +260,9 @@ class RoomDataService {
 
       profile['receiving_level'] =
           profile['receiving_level'] ?? 0;
+
+      profile['cover_photo_url'] =
+          profile['cover_photo_url'] ?? '';
 
       result[id] = profile;
     }
