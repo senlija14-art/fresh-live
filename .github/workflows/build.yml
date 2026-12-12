@@ -103,6 +103,7 @@ jobs:
       - name: Copy App Files
         run: |
           cp pubspec.yaml app/pubspec.yaml
+          cp fresh_live_logo.png app/fresh_live_logo.png
           cp -r lib/. app/lib/
 
           if [ -d assets ]; then
@@ -157,6 +158,10 @@ jobs:
       - name: Install Dependencies
         working-directory: app
         run: flutter pub get
+
+      - name: Generate Android App Icon
+        working-directory: app
+        run: dart run flutter_launcher_icons
 
       - name: Fix Zego Repository
         run: |
