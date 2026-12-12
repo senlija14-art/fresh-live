@@ -29,7 +29,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String photoUrl = '';
   String userID = 'Loading...';
 
-  int level = 1;
+  int sendingLevel = 0;
+  int receivingLevel = 0;
   int coinBalance = 0;
 
   bool loading = true;
@@ -66,7 +67,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       var profile = await supabase
           .from('profiles')
-          .select('display_name, photo_url, level, coin_balance')
+          .select(
+            'display_name, photo_url, coin_balance, '
+            'sending_level, receiving_level',
+          )
           .eq('user_id', user.id)
           .maybeSingle();
 
@@ -89,8 +93,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'photo_url': avatar?.toString(),
               'level': 1,
               'coin_balance': 100000,
+              'total_sent_coins': 0,
+              'total_received_coins': 0,
+              'sending_level': 0,
+              'receiving_level': 0,
             }, onConflict: 'user_id')
-            .select('display_name, photo_url, level, coin_balance')
+            .select(
+              'display_name, photo_url, coin_balance, '
+              'sending_level, receiving_level',
+            )
             .single();
       }
 
@@ -99,9 +110,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() {
         name = (profile?['display_name'] ?? name).toString();
         photoUrl = (profile?['photo_url'] ?? '').toString();
-        level = int.tryParse((profile?['level'] ?? 1).toString()) ?? 1;
+
+        sendingLevel =
+            int.tryParse(
+              (profile?['sending_level'] ?? 0).toString(),
+            ) ??
+            0;
+
+        receivingLevel =
+            int.tryParse(
+              (profile?['receiving_level'] ?? 0).toString(),
+            ) ??
+            0;
+
         coinBalance =
-            int.tryParse((profile?['coin_balance'] ?? 0).toString()) ?? 0;
+            int.tryParse(
+              (profile?['coin_balance'] ?? 0).toString(),
+            ) ??
+            0;
+
         loading = false;
       });
     } catch (e) {
@@ -229,12 +256,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _myRoomCard(),
               const SizedBox(height: 14),
               _menuCard([
-                _menuRow(
-                  Icons.shield,
-                  'Level $level',
-                  const Color(0xFFFFC83D),
-                  () => _showMessage('Level $level'),
-                ),
                 _menuRow(
                   Icons.shopping_cart,
                   'Store',
@@ -393,14 +414,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 7),
                 Row(
                   children: [
-                    const Icon(Icons.shield, color: gold, size: 15),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Level $level',
-                      style: const TextStyle(
-                        color: gold,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: Text(
+                        'Sending Level $sendingLevel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: brightGreen,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Receiving Level $receivingLevel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF70D68A),
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
