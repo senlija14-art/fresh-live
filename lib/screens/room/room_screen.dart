@@ -86,13 +86,6 @@ class _RoomScreenState extends State<RoomScreen> {
     });
   }
 
-  String _makeDisplayId(String id) {
-    final clean = id.replaceAll('-', '').toUpperCase();
-    return clean.length >= 8
-        ? clean.substring(0, 8)
-        : clean;
-  }
-
   Future<void> _loadCurrentProfile() async {
     try {
       final profile =
@@ -103,8 +96,16 @@ class _RoomScreenState extends State<RoomScreen> {
 
       if (user == null || !mounted) return;
 
+      final publicIdRow = await Supabase.instance.client
+          .from('user_public_ids')
+          .select('public_id')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
       setState(() {
-        _displayUserId = _makeDisplayId(user.id);
+        _displayUserId = publicIdRow == null
+            ? '—'
+            : publicIdRow['public_id'].toString();
         _displayUserName =
             (profile['display_name'] ?? 'Fresh Live User')
                 .toString();
@@ -194,6 +195,18 @@ class _RoomScreenState extends State<RoomScreen> {
       final profiles =
           await RoomDataService.instance.getProfiles(userIds);
 
+      final publicIdRows = userIds.isEmpty
+          ? <Map<String, dynamic>>[]
+          : await Supabase.instance.client
+              .from('user_public_ids')
+              .select('user_id, public_id')
+              .inFilter('user_id', userIds);
+
+      final publicIds = <String, String>{
+        for (final item in publicIdRows)
+          item['user_id'].toString(): item['public_id'].toString(),
+      };
+
       final updated = <int, Map<String, dynamic>>{};
 
       for (final row in rows) {
@@ -206,6 +219,7 @@ class _RoomScreenState extends State<RoomScreen> {
         updated[number] = {
           ...(profiles[userId] ?? {}),
           'user_id': userId,
+          'public_id': publicIds[userId] ?? '—',
         };
       }
 
@@ -352,8 +366,26 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   // নিজের অথবা অন্য সদস্যের প্রোফাইল
-  void _showUserProfile(Map<String, dynamic> profile) {
+  Future<void> _showUserProfile(Map<String, dynamic> profile) async {
     final userId = (profile['user_id'] ?? '').toString();
+    var publicId = (profile['public_id'] ?? '').toString();
+
+    if (publicId.isEmpty || publicId == '—') {
+      try {
+        final publicIdRow = await Supabase.instance.client
+            .from('user_public_ids')
+            .select('public_id')
+            .eq('user_id', userId)
+            .maybeSingle();
+        publicId = publicIdRow == null
+            ? '—'
+            : publicIdRow['public_id'].toString();
+      } catch (e) {
+        debugPrint('Public ID loading error: $e');
+        publicId = '—';
+      }
+    }
+    if (!mounted) return;
     final name =
         (profile['display_name'] ?? 'Fresh Live User').toString();
     final photo =
@@ -418,7 +450,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
                 const SizedBox(height: 7),
                 Text(
-                  'ID: ${_makeDisplayId(userId)}',
+                  'ID: $publicId',
                   style: const TextStyle(
                     color: Colors.white70,
                     fontSize: 14,
@@ -738,7 +770,6 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
               ...recipients.map((entry) {
                 final profile = entry.value;
-                final userId = profile['user_id'].toString();
                 final name =
                     (profile['display_name'] ?? 'User').toString();
                 final photo =
@@ -762,7 +793,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     style: const TextStyle(color: Colors.white),
                   ),
                   subtitle: Text(
-                    'ID: ${_makeDisplayId(userId)}',
+                    'ID: ${(profile['public_id'] ?? '—').toString()}',
                     style: const TextStyle(color: Colors.white70),
                   ),
                   trailing: const Icon(
@@ -1248,10 +1279,6 @@ class _RoomScreenState extends State<RoomScreen> {
                       final name =
                           (profile?['display_name'] ?? '').toString();
 
-                      final shortId = occupantId == null
-                          ? ''
-                          : _makeDisplayId(occupantId);
-
                       final photoUrl =
                           (profile?['photo_url'] ?? '').toString();
 
@@ -1363,14 +1390,6 @@ class _RoomScreenState extends State<RoomScreen> {
                                   ),
                                 ),
                                 if (profile != null) ...[
-                                  Text(
-                                    'ID: $shortId',
-                                    maxLines: 1,
-                                    style: const TextStyle(
-                                      color: Colors.white60,
-                                      fontSize: 8,
-                                    ),
-                                  ),
                                   Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
