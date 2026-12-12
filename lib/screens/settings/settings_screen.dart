@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -15,6 +16,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool notificationsEnabled = true;
   bool soundEnabled = true;
   bool vibrationEnabled = true;
+  bool loggingOut = false;
+
+  Future<void> _logout() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Logout'),
+          content: const Text(
+            'আপনি কি নিশ্চিতভাবে লগ আউট করতে চান?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, false),
+              child: const Text('না'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () =>
+                  Navigator.pop(dialogContext, true),
+              child: const Text('হ্যাঁ, লগ আউট'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm != true || !mounted) return;
+
+    setState(() {
+      loggingOut = true;
+    });
+
+    try {
+      await Supabase.instance.client.auth.signOut();
+
+      // main.dart-এর AuthGate নিজে থেকেই
+      // লগইন স্ক্রিন দেখাবে।
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        loggingOut = false;
+      });
+
+      _showMessage('লগ আউট করা যায়নি: $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,12 +82,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.all(12),
         children: [
           _sectionTitle('General'),
+
           _settingTile(
             icon: Icons.language,
             title: 'Language',
             subtitle: 'English',
-            onTap: () => _showMessage('ভাষা পরিবর্তন পরে যুক্ত হবে'),
+            onTap: () =>
+                _showMessage('ভাষা পরিবর্তন পরে যুক্ত হবে'),
           ),
+
           _settingTile(
             icon: Icons.notifications,
             title: 'Notifications',
@@ -49,6 +105,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
           ),
+
           _settingTile(
             icon: Icons.volume_up,
             title: 'Sound',
@@ -63,6 +120,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
           ),
+
           _settingTile(
             icon: Icons.vibration,
             title: 'Vibration',
@@ -77,45 +135,68 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
           ),
+
           _sectionTitle('Privacy & Security'),
+
           _settingTile(
             icon: Icons.lock,
             title: 'Change PIN',
-            onTap: () => _showMessage('PIN পরিবর্তন পরে যুক্ত হবে'),
+            onTap: () =>
+                _showMessage('PIN পরিবর্তন পরে যুক্ত হবে'),
           ),
+
           _settingTile(
             icon: Icons.privacy_tip,
             title: 'Privacy Policy',
-            onTap: () => _showMessage('Privacy Policy পরে যুক্ত হবে'),
+            onTap: () =>
+                _showMessage('Privacy Policy পরে যুক্ত হবে'),
           ),
+
           _settingTile(
             icon: Icons.block,
             title: 'Blocked Users',
-            onTap: () => _showMessage('Blocked Users পরে যুক্ত হবে'),
+            onTap: () =>
+                _showMessage('Blocked Users পরে যুক্ত হবে'),
           ),
+
           _sectionTitle('Support'),
+
           _settingTile(
             icon: Icons.help,
             title: 'Help & Support',
-            onTap: () => _showMessage('Support পরে যুক্ত হবে'),
+            onTap: () =>
+                _showMessage('Support পরে যুক্ত হবে'),
           ),
+
           _settingTile(
             icon: Icons.info,
             title: 'About Fresh Live',
-            onTap: () => _showMessage('Fresh Live Version 1.0.0'),
+            onTap: () =>
+                _showMessage('Fresh Live Version 1.0.0'),
           ),
+
           const SizedBox(height: 15),
+
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.all(14),
             ),
-            onPressed: () {
-              _showMessage('লগআউট ব্যবস্থা পরে যুক্ত হবে');
-            },
-            icon: const Icon(Icons.logout),
-            label: const Text('Logout'),
+            onPressed: loggingOut ? null : _logout,
+            icon: loggingOut
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.logout),
+            label: Text(
+              loggingOut ? 'Logging out...' : 'Logout',
+            ),
           ),
         ],
       ),
