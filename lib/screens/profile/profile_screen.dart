@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'edit_profile_screen.dart';
 import '../settings/settings_screen.dart';
+import '../wallet/wallet_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -27,7 +28,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String birthDate = 'Not selected';
   String photoUrl = '';
   String userID = 'Loading...';
+
   int level = 1;
+  int coinBalance = 0;
 
   bool loading = true;
 
@@ -40,6 +43,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _makeUserID(String id) {
     final clean = id.replaceAll('-', '').toUpperCase();
     return clean.length >= 8 ? clean.substring(0, 8) : clean;
+  }
+
+  String _formatCoins(int value) {
+    return value.toString().replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (match) => ',',
+    );
   }
 
   Future<void> _loadProfile() async {
@@ -56,12 +66,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       var profile = await supabase
           .from('profiles')
-          .select('display_name, photo_url, level')
+          .select('display_name, photo_url, level, coin_balance')
           .eq('user_id', user.id)
           .maybeSingle();
 
       if (profile == null) {
         final metadata = user.userMetadata ?? {};
+
         final displayName = (metadata['full_name'] ??
                 metadata['name'] ??
                 user.email?.split('@').first ??
@@ -77,8 +88,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'display_name': displayName,
               'photo_url': avatar?.toString(),
               'level': 1,
+              'coin_balance': 100000,
             }, onConflict: 'user_id')
-            .select('display_name, photo_url, level')
+            .select('display_name, photo_url, level, coin_balance')
             .single();
       }
 
@@ -88,11 +100,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
         name = (profile?['display_name'] ?? name).toString();
         photoUrl = (profile?['photo_url'] ?? '').toString();
         level = int.tryParse((profile?['level'] ?? 1).toString()) ?? 1;
+        coinBalance =
+            int.tryParse((profile?['coin_balance'] ?? 0).toString()) ?? 0;
         loading = false;
       });
     } catch (e) {
       debugPrint('Profile loading error: $e');
       if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _openWallet() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const WalletScreen(),
+      ),
+    );
+
+    if (mounted) {
+      await _loadProfile();
     }
   }
 
@@ -530,7 +557,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: Column(
         children: [
           GestureDetector(
-            onTap: () => _showMessage('My Wallet'),
+            onTap: _openWallet,
             child: const Row(
               children: [
                 Icon(
@@ -558,9 +585,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               _walletBox(
                 'Coin',
-                '0',
+                _formatCoins(coinBalance),
                 Icons.monetization_on,
                 const Color(0xFF20D99A),
+                _openWallet,
               ),
               const SizedBox(width: 9),
               _walletBox(
@@ -568,6 +596,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 '0',
                 Icons.account_balance_wallet,
                 const Color(0xFFC77DFF),
+                _openWallet,
               ),
             ],
           ),
@@ -581,10 +610,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     String amount,
     IconData icon,
     Color color,
+    VoidCallback onTap,
   ) {
     return Expanded(
       child: GestureDetector(
-        onTap: () => _showMessage(title),
+        onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: 9,
