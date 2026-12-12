@@ -1,5 +1,5 @@
-import 'dart:async';
 
+import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class RoomDataService {
@@ -12,13 +12,13 @@ class RoomDataService {
   String? get currentUserId => _supabase.auth.currentUser?.id;
 
   Future<String> getPublicUserId() async {
-    final userId = currentUserId;
-    if (userId == null) return 'Guest';
+    final id = currentUserId;
+    if (id == null) return 'Guest';
 
     final row = await _supabase
         .from('user_public_ids')
         .select('public_id')
-        .eq('user_id', userId)
+        .eq('user_id', id)
         .maybeSingle();
 
     return row == null ? '—' : row['public_id'].toString();
@@ -26,7 +26,6 @@ class RoomDataService {
 
   Future<Map<String, dynamic>> ensureProfile() async {
     final user = _supabase.auth.currentUser;
-
     if (user == null) {
       throw Exception('প্রথমে Google দিয়ে লগইন করুন।');
     }
@@ -40,7 +39,6 @@ class RoomDataService {
     if (existing != null) return existing;
 
     final metadata = user.userMetadata ?? {};
-
     final name = (metadata['full_name'] ??
             metadata['name'] ??
             user.email?.split('@').first ??
@@ -79,30 +77,46 @@ class RoomDataService {
   }
 
   Future<Map<String, dynamic>?> getLiveRoom(String roomId) async {
-    final result = await _supabase
+    final row = await _supabase
         .from('live_rooms')
         .select()
         .eq('room_id', roomId)
         .maybeSingle();
 
-    return result == null
-        ? null
-        : Map<String, dynamic>.from(result);
+    return row == null ? null : Map<String, dynamic>.from(row);
   }
 
   Future<bool> isRoomAdmin(String roomId) async {
-    final userId = currentUserId;
+    final id = currentUserId;
+    if (id == null) return false;
 
-    if (userId == null) return false;
-
-    final result = await _supabase
+    final row = await _supabase
         .from('room_admins')
         .select('user_id')
         .eq('room_id', roomId)
-        .eq('user_id', userId)
+        .eq('user_id', id)
         .maybeSingle();
 
-    return result != null;
+    return row != null;
+  }
+
+  Future<bool> canManageRoom(String roomId) async {
+    final id = currentUserId;
+    if (id == null) return false;
+
+    final room = await getLiveRoom(roomId);
+    if (room == null) return false;
+
+    if (room['owner_id']?.toString() == id) return true;
+    return isRoomAdmin(roomId);
+  }
+
+  Future<bool> isRoomOwner(String roomId) async {
+    final id = currentUserId;
+    if (id == null) return false;
+
+    final room = await getLiveRoom(roomId);
+    return room?['owner_id']?.toString() == id;
   }
 
   Future<void> setRoomAdmin({
@@ -129,15 +143,23 @@ class RoomDataService {
     });
   }
 
+  Future<void> kickRoomMember({
+    required String roomId,
+    required String userId,
+  }) async {
+    await _supabase.rpc('kick_room_member', params: {
+      'p_room_id': roomId,
+      'p_target_user': userId,
+    });
+  }
+
   Future<Set<String>> getMutedUsers(String roomId) async {
     final rows = await _supabase
         .from('room_mutes')
         .select('user_id')
         .eq('room_id', roomId);
 
-    return rows
-        .map<String>((row) => row['user_id'].toString())
-        .toSet();
+    return rows.map<String>((r) => r['user_id'].toString()).toSet();
   }
 
   Stream<List<Map<String, dynamic>>> watchRoomMutes(String roomId) {
@@ -145,16 +167,12 @@ class RoomDataService {
         .from('room_mutes')
         .stream(primaryKey: ['room_id', 'user_id'])
         .eq('room_id', roomId)
-        .map(
-          (rows) => rows
-              .map((row) => Map<String, dynamic>.from(row))
-              .toList(),
-        );
+        .map((rows) => rows
+            .map((r) => Map<String, dynamic>.from(r))
+            .toList());
   }
 
-  Future<List<Map<String, dynamic>>> getRoomSeats(
-    String roomId,
-  ) async {
+  Future<List<Map<String, dynamic>>> getRoomSeats(String roomId) async {
     final rows = await _supabase
         .from('room_seats')
         .select('room_id, seat_number, user_id')
@@ -168,53 +186,44 @@ class RoomDataService {
     required String roomId,
     required int seatNumber,
   }) async {
-    final userId = currentUserId;
-
-    if (userId == null) {
-      throw Exception('লগইন করা নেই।');
-    }
+    final id = currentUserId;
+    if (id == null) throw Exception('লগইন করা নেই।');
 
     await _supabase
         .from('room_seats')
         .delete()
         .eq('room_id', roomId)
-        .eq('user_id', userId);
+        .eq('user_id', id);
 
     await _supabase.from('room_seats').insert({
       'room_id': roomId,
       'seat_number': seatNumber,
-      'user_id': userId,
+      'user_id': id,
     });
   }
 
   Future<void> leaveSeat(String roomId) async {
-    final userId = currentUserId;
-
-    if (userId == null) return;
+    final id = currentUserId;
+    if (id == null) return;
 
     await _supabase
         .from('room_seats')
         .delete()
         .eq('room_id', roomId)
-        .eq('user_id', userId);
+        .eq('user_id', id);
   }
 
-  Stream<List<Map<String, dynamic>>> watchRoomSeats(
-    String roomId,
-  ) {
+  Stream<List<Map<String, dynamic>>> watchRoomSeats(String roomId) {
     return _supabase
         .from('room_seats')
         .stream(primaryKey: ['room_id', 'seat_number'])
         .eq('room_id', roomId)
         .order('seat_number')
-        .map(
-          (rows) => rows
-              .map((row) => Map<String, dynamic>.from(row))
-              .toList(),
-        );
+        .map((rows) => rows
+            .map((r) => Map<String, dynamic>.from(r))
+            .toList());
   }
 
-  // ইউজারের প্রোফাইল, কভার ফটো এবং লেভেল লোড
   Future<Map<String, Map<String, dynamic>>> getProfiles(
     List<String> userIds,
   ) async {
@@ -223,28 +232,20 @@ class RoomDataService {
     final rows = await _supabase
         .from('profiles')
         .select(
-          'user_id, '
-          'display_name, '
-          'photo_url, '
-          'cover_photo_url, '
-          'level, '
-          'coin_balance, '
-          'sending_level, '
-          'receiving_level',
+          'user_id, display_name, photo_url, cover_photo_url, '
+          'coin_balance, sending_level, receiving_level',
         )
         .inFilter('user_id', userIds);
 
-    final publicIdRows = await _supabase
+    final idRows = await _supabase
         .from('user_public_ids')
         .select('user_id, public_id')
         .inFilter('user_id', userIds);
 
-    final publicIds = <String, String>{};
-
-    for (final row in publicIdRows) {
-      publicIds[row['user_id'].toString()] =
-          row['public_id'].toString();
-    }
+    final ids = <String, String>{
+      for (final row in idRows)
+        row['user_id'].toString(): row['public_id'].toString(),
+    };
 
     final result = <String, Map<String, dynamic>>{};
 
@@ -252,16 +253,10 @@ class RoomDataService {
       final profile = Map<String, dynamic>.from(row);
       final id = profile['user_id'].toString();
 
-      profile['public_id'] = publicIds[id] ?? '—';
-
-      profile['sending_level'] =
-          profile['sending_level'] ?? 0;
-
-      profile['receiving_level'] =
-          profile['receiving_level'] ?? 0;
-
-      profile['cover_photo_url'] =
-          profile['cover_photo_url'] ?? '';
+      profile['public_id'] = ids[id] ?? '—';
+      profile['sending_level'] ??= 0;
+      profile['receiving_level'] ??= 0;
+      profile['cover_photo_url'] ??= '';
 
       result[id] = profile;
     }
@@ -269,19 +264,15 @@ class RoomDataService {
     return result;
   }
 
-  Stream<List<Map<String, dynamic>>> watchRoomMessages(
-    String roomId,
-  ) {
+  Stream<List<Map<String, dynamic>>> watchRoomMessages(String roomId) {
     return _supabase
         .from('room_messages')
         .stream(primaryKey: ['id'])
         .eq('room_id', roomId)
         .order('created_at')
-        .map(
-          (rows) => rows
-              .map((row) => Map<String, dynamic>.from(row))
-              .toList(),
-        );
+        .map((rows) => rows
+            .map((r) => Map<String, dynamic>.from(r))
+            .toList());
   }
 
   Future<void> sendRoomMessage({
@@ -289,25 +280,20 @@ class RoomDataService {
     required String message,
     required String displayName,
   }) async {
-    final userId = currentUserId;
+    final id = currentUserId;
+    if (id == null) throw Exception('প্রথমে লগইন করুন।');
 
-    if (userId == null) {
-      throw Exception('প্রথমে Google দিয়ে লগইন করুন।');
-    }
-
-    final cleanMessage = message.trim();
-
-    if (cleanMessage.isEmpty) return;
-
-    if (cleanMessage.length > 500) {
+    final clean = message.trim();
+    if (clean.isEmpty) return;
+    if (clean.length > 500) {
       throw Exception('মেসেজ ৫০০ অক্ষরের মধ্যে লিখুন।');
     }
 
     await _supabase.from('room_messages').insert({
       'room_id': roomId,
-      'user_id': userId,
+      'user_id': id,
       'display_name': displayName,
-      'message': cleanMessage,
+      'message': clean,
     });
   }
 
@@ -317,20 +303,14 @@ class RoomDataService {
     required String giftName,
     required int coinAmount,
   }) async {
-    final result = await _supabase.rpc(
-      'send_room_gift',
-      params: {
-        'p_receiver_id': receiverId,
-        'p_room_id': roomId,
-        'p_gift_name': giftName,
-        'p_coin_amount': coinAmount,
-      },
-    );
+    final result = await _supabase.rpc('send_room_gift', params: {
+      'p_receiver_id': receiverId,
+      'p_room_id': roomId,
+      'p_gift_name': giftName,
+      'p_coin_amount': coinAmount,
+    });
 
-    if (result is Map) {
-      return Map<String, dynamic>.from(result);
-    }
-
+    if (result is Map) return Map<String, dynamic>.from(result);
     throw Exception('গিফট পাঠানোর ফলাফল পাওয়া যায়নি।');
   }
 }
