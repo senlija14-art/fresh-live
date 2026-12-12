@@ -1,4 +1,3 @@
-
 name: fresh_live
 description: Fresh Live Voice Chat App
 publish_to: 'none'
@@ -26,6 +25,15 @@ dev_dependencies:
     sdk: flutter
 
   flutter_lints: ^3.0.2
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "fresh_live_logo.png"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "fresh_live_logo.png"
+  remove_alpha_ios: true
