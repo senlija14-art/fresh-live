@@ -1,5 +1,5 @@
-
 import 'package:flutter/material.dart';
+import '../../services/room_data_service.dart';
 
 class CreateRoomScreen extends StatefulWidget {
   const CreateRoomScreen({super.key});
@@ -19,6 +19,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   String selectedCategory = 'আড্ডা';
   int selectedSeats = 12;
   bool isPrivate = false;
+  bool creating = false;
 
   final List<String> categories = [
     'আড্ডা',
@@ -34,7 +35,9 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     super.dispose();
   }
 
-  void createRoom() {
+  Future<void> createRoom() async {
+    if (creating) return;
+
     final roomName = roomNameController.text.trim();
 
     if (roomName.length < 3) {
@@ -46,20 +49,45 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       return;
     }
 
-    final String roomID =
+    setState(() => creating = true);
+
+    final roomID =
         'room_${DateTime.now().microsecondsSinceEpoch}';
 
-    final Map<String, dynamic> roomData = {
-      'name': roomName,
-      'roomID': roomID,
-      'category': selectedCategory,
-      'seats': selectedSeats,
-      'isPrivate': isPrivate,
-      'host': 'You',
-      'isHost': true,
-    };
+    try {
+      final profile =
+          await RoomDataService.instance.ensureProfile();
 
-    Navigator.pop(context, roomData);
+      await RoomDataService.instance.createLiveRoom(
+        roomId: roomID,
+        roomName: roomName,
+        seatCount: selectedSeats,
+        category: selectedCategory,
+        isPrivate: isPrivate,
+      );
+
+      if (!mounted) return;
+
+      Navigator.pop(context, {
+        'name': roomName,
+        'roomID': roomID,
+        'category': selectedCategory,
+        'seats': selectedSeats,
+        'isPrivate': isPrivate,
+        'host': profile['display_name'] ?? 'Fresh Live User',
+        'isHost': true,
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => creating = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('রুম তৈরি হয়নি: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   @override
@@ -138,9 +166,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               }).toList(),
               onChanged: (value) {
                 if (value != null) {
-                  setState(() {
-                    selectedCategory = value;
-                  });
+                  setState(() => selectedCategory = value);
                 }
               },
             ),
@@ -156,7 +182,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
             Row(
               children: [12, 15, 30].map((seatCount) {
                 final selected = selectedSeats == seatCount;
-
                 return Expanded(
                   child: Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -170,14 +195,10 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                           color: selected ? gold : mainGreen,
                           width: 1.5,
                         ),
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 16,
-                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
                       ),
                       onPressed: () {
-                        setState(() {
-                          selectedSeats = seatCount;
-                        });
+                        setState(() => selectedSeats = seatCount);
                       },
                       child: Text('$seatCount Seats'),
                     ),
@@ -200,16 +221,11 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                   ),
                 ),
                 subtitle: const Text('Private room option'),
-                secondary: const Icon(
-                  Icons.lock,
-                  color: mainGreen,
-                ),
+                secondary: const Icon(Icons.lock, color: mainGreen),
                 value: isPrivate,
                 activeColor: mainGreen,
                 onChanged: (value) {
-                  setState(() {
-                    isPrivate = value;
-                  });
+                  setState(() => isPrivate = value);
                 },
               ),
             ),
@@ -218,11 +234,20 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton.icon(
-                onPressed: createRoom,
-                icon: const Icon(Icons.add_circle),
-                label: const Text(
-                  'Create Room',
-                  style: TextStyle(
+                onPressed: creating ? null : createRoom,
+                icon: creating
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.add_circle),
+                label: Text(
+                  creating ? 'Creating...' : 'Create Room',
+                  style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
                   ),
