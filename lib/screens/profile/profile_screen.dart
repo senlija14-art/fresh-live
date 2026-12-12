@@ -41,11 +41,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _loadProfile();
   }
 
-  String _makeUserID(String id) {
-    final clean = id.replaceAll('-', '').toUpperCase();
-    return clean.length >= 8 ? clean.substring(0, 8) : clean;
-  }
-
   String _formatCoins(int value) {
     return value.toString().replaceAllMapped(
       RegExp(r'\B(?=(\d{3})+(?!\d))'),
@@ -63,7 +58,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return;
       }
 
-      userID = _makeUserID(user.id);
+      // আসল Public ID Supabase থেকে লোড করা
+      final publicIdRow = await supabase
+          .from('user_public_ids')
+          .select('public_id')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+      userID = publicIdRow == null
+          ? '—'
+          : publicIdRow['public_id'].toString();
 
       var profile = await supabase
           .from('profiles')
