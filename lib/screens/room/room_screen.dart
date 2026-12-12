@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -7,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/zego_service.dart';
 import '../../services/room_data_service.dart';
+import '../profile/item_bag_screen.dart';
 import 'room_gift_dialog.dart';
 
 const Color darkGreen = Color(0xFF001B12);
@@ -43,6 +45,9 @@ class _RoomScreenState extends State<RoomScreen> {
   String _displayUserId = 'Loading...';
   String _displayUserName = 'Fresh Live User';
   String _displayCoverPhoto = '';
+  String _displayPhotoUrl = '';
+  String _displaySelectedFrame = '';
+
   int _displayCoins = 100000;
   int _displaySendingLevel = 0;
   int _displayReceivingLevel = 0;
@@ -87,6 +92,53 @@ class _RoomScreenState extends State<RoomScreen> {
     });
   }
 
+  // ফ্রেম থাকলে ফ্রেমসহ Avatar দেখাবে
+  Widget _withVipFrame({
+    required String frameId,
+    required double size,
+    required Widget child,
+  }) {
+    if (frameId.trim().isEmpty) {
+      return child;
+    }
+
+    return VipFrameAvatar(
+      frameId: frameId,
+      size: size,
+      child: child,
+    );
+  }
+
+  // ID-এর পাশে নির্বাচিত ফ্রেমের চিহ্ন
+  Widget _buildIdWithFrame(String publicId, String frameId) {
+    final frame = frameInfo(frameId);
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (frame != null) ...[
+          Icon(
+            frame.symbol,
+            color: frame.colors.first,
+            size: 15,
+          ),
+          const SizedBox(width: 4),
+        ],
+        Flexible(
+          child: Text(
+            'ID: $publicId',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 11,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _loadCurrentProfile() async {
     try {
       final profile =
@@ -116,6 +168,12 @@ class _RoomScreenState extends State<RoomScreen> {
 
         _displayCoverPhoto =
             (profile['cover_photo_url'] ?? '').toString();
+
+        _displayPhotoUrl =
+            (profile['photo_url'] ?? '').toString();
+
+        _displaySelectedFrame =
+            (profile['selected_frame'] ?? '').toString();
 
         _displayCoins =
             int.tryParse(
@@ -247,6 +305,8 @@ class _RoomScreenState extends State<RoomScreen> {
           ...(profiles[userId] ?? {}),
           'user_id': userId,
           'public_id': publicIds[userId] ?? '—',
+          'selected_frame':
+              profiles[userId]?['selected_frame'] ?? '',
         };
       }
 
@@ -387,14 +447,15 @@ class _RoomScreenState extends State<RoomScreen> {
       'user_id': user.id,
       'public_id': _displayUserId,
       'display_name': _displayUserName,
+      'photo_url': _displayPhotoUrl,
       'cover_photo_url': _displayCoverPhoto,
+      'selected_frame': _displaySelectedFrame,
       'coin_balance': _displayCoins,
       'sending_level': _displaySendingLevel,
       'receiving_level': _displayReceivingLevel,
     });
   }
 
-  // নিজের অথবা অন্য সদস্যের প্রোফাইল এবং ম্যানেজমেন্ট অপশন
   Future<void> _showUserProfile(
     Map<String, dynamic> profile,
   ) async {
@@ -453,6 +514,9 @@ class _RoomScreenState extends State<RoomScreen> {
 
     final coverPhoto =
         (profile['cover_photo_url'] ?? '').toString();
+
+    final selectedFrame =
+        (profile['selected_frame'] ?? '').toString();
 
     final coins =
         int.tryParse((profile['coin_balance'] ?? 0).toString()) ?? 0;
@@ -514,18 +578,22 @@ class _RoomScreenState extends State<RoomScreen> {
                     ),
                   ),
 
-                CircleAvatar(
-                  radius: 43,
-                  backgroundColor: brightGreen,
-                  backgroundImage:
-                      photo.isNotEmpty ? NetworkImage(photo) : null,
-                  child: photo.isEmpty
-                      ? const Icon(
-                          Icons.person,
-                          color: Colors.white,
-                          size: 42,
-                        )
-                      : null,
+                _withVipFrame(
+                  frameId: selectedFrame,
+                  size: 74,
+                  child: CircleAvatar(
+                    radius: 37,
+                    backgroundColor: brightGreen,
+                    backgroundImage:
+                        photo.isNotEmpty ? NetworkImage(photo) : null,
+                    child: photo.isEmpty
+                        ? const Icon(
+                            Icons.person,
+                            color: Colors.white,
+                            size: 42,
+                          )
+                        : null,
+                  ),
                 ),
 
                 const SizedBox(height: 12),
@@ -541,13 +609,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
                 const SizedBox(height: 7),
 
-                Text(
-                  'ID: $publicId',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14,
-                  ),
-                ),
+                _buildIdWithFrame(publicId, selectedFrame),
 
                 const SizedBox(height: 22),
 
@@ -994,13 +1056,11 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  // Hi Button
   void _sendHi() {
     _addLocalMessage('👋 Hi!', _displayUserName);
     showMessage('Hi পাঠানো হয়েছে!');
   }
 
-  // Chat Button
   Future<void> _openChat() async {
     _chatController.clear();
 
@@ -1103,7 +1163,6 @@ class _RoomScreenState extends State<RoomScreen> {
     });
   }
 
-  // Games
   void _openGames() {
     showModalBottomSheet(
       context: context,
@@ -1193,7 +1252,6 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  // Gift Button
   Future<void> _openGiftDialog() async {
     final myId = RoomDataService.instance.currentUserId;
 
@@ -1240,26 +1298,34 @@ class _RoomScreenState extends State<RoomScreen> {
                 final photo =
                     (profile['photo_url'] ?? '').toString();
 
+                final frameId =
+                    (profile['selected_frame'] ?? '').toString();
+
                 return ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: brightGreen,
-                    backgroundImage: photo.isNotEmpty
-                        ? NetworkImage(photo)
-                        : null,
-                    child: photo.isEmpty
-                        ? const Icon(
-                            Icons.person,
-                            color: Colors.white,
-                          )
-                        : null,
+                  leading: _withVipFrame(
+                    frameId: frameId,
+                    size: 42,
+                    child: CircleAvatar(
+                      radius: 21,
+                      backgroundColor: brightGreen,
+                      backgroundImage: photo.isNotEmpty
+                          ? NetworkImage(photo)
+                          : null,
+                      child: photo.isEmpty
+                          ? const Icon(
+                              Icons.person,
+                              color: Colors.white,
+                            )
+                          : null,
+                    ),
                   ),
                   title: Text(
                     name,
                     style: const TextStyle(color: Colors.white),
                   ),
-                  subtitle: Text(
-                    'ID: ${(profile['public_id'] ?? '—').toString()}',
-                    style: const TextStyle(color: Colors.white70),
+                  subtitle: _buildIdWithFrame(
+                    (profile['public_id'] ?? '—').toString(),
+                    frameId,
                   ),
                   trailing: const Icon(
                     Icons.card_giftcard,
@@ -1291,7 +1357,6 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  // More / Tools Panel
   void _openMoreOptions() {
     final tools = <Map<String, dynamic>>[
       {'name': 'Room Mode', 'icon': Icons.home_work_outlined},
@@ -1471,19 +1536,39 @@ class _RoomScreenState extends State<RoomScreen> {
               ..._seatProfiles.entries.map((entry) {
                 final profile = entry.value;
 
+                final photo =
+                    (profile['photo_url'] ?? '').toString();
+
+                final frameId =
+                    (profile['selected_frame'] ?? '').toString();
+
                 return ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: brightGreen,
-                    child: Icon(
-                      Icons.person,
-                      color: Colors.white,
+                  leading: _withVipFrame(
+                    frameId: frameId,
+                    size: 42,
+                    child: CircleAvatar(
+                      radius: 21,
+                      backgroundColor: brightGreen,
+                      backgroundImage: photo.isNotEmpty
+                          ? NetworkImage(photo)
+                          : null,
+                      child: photo.isEmpty
+                          ? const Icon(
+                              Icons.person,
+                              color: Colors.white,
+                            )
+                          : null,
                     ),
                   ),
                   title: Text(
                     (profile['display_name'] ?? 'User').toString(),
                     style: const TextStyle(color: Colors.white),
                   ),
-                  subtitle: Text(
+                  subtitle: _buildIdWithFrame(
+                    (profile['public_id'] ?? '—').toString(),
+                    frameId,
+                  ),
+                  trailing: Text(
                     'Seat ${entry.key}',
                     style: const TextStyle(color: Colors.white60),
                   ),
@@ -1624,12 +1709,22 @@ class _RoomScreenState extends State<RoomScreen> {
                           ),
                           child: Row(
                             children: [
-                              const CircleAvatar(
-                                radius: 22,
-                                backgroundColor: brightGreen,
-                                child: Icon(
-                                  Icons.person,
-                                  color: Colors.white,
+                              _withVipFrame(
+                                frameId: _displaySelectedFrame,
+                                size: 42,
+                                child: CircleAvatar(
+                                  radius: 21,
+                                  backgroundColor: brightGreen,
+                                  backgroundImage:
+                                      _displayPhotoUrl.isNotEmpty
+                                          ? NetworkImage(_displayPhotoUrl)
+                                          : null,
+                                  child: _displayPhotoUrl.isEmpty
+                                      ? const Icon(
+                                          Icons.person,
+                                          color: Colors.white,
+                                        )
+                                      : null,
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -1649,12 +1744,9 @@ class _RoomScreenState extends State<RoomScreen> {
                                       ),
                                     ),
                                     const SizedBox(height: 3),
-                                    Text(
-                                      'ID: $_displayUserId',
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 11,
-                                      ),
+                                    _buildIdWithFrame(
+                                      _displayUserId,
+                                      _displaySelectedFrame,
                                     ),
                                   ],
                                 ),
@@ -1755,6 +1847,9 @@ class _RoomScreenState extends State<RoomScreen> {
                       final photoUrl =
                           (profile?['photo_url'] ?? '').toString();
 
+                      final frameId =
+                          (profile?['selected_frame'] ?? '').toString();
+
                       return GestureDetector(
                         onTap: () => _toggleMicrophone(index),
                         child: ValueListenableBuilder<Set<String>>(
@@ -1763,6 +1858,70 @@ class _RoomScreenState extends State<RoomScreen> {
                           builder: (context, speakingIds, child) {
                             final isSpeaking = occupantId != null &&
                                 speakingIds.contains(occupantId);
+
+                            final avatar = AnimatedContainer(
+                              duration: const Duration(
+                                milliseconds: 180,
+                              ),
+                              width: 54,
+                              height: 54,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isSpeaking
+                                    ? brightGreen.withOpacity(0.38)
+                                    : profile != null
+                                        ? Colors.white24
+                                        : Colors.white10,
+                                border: Border.all(
+                                  color: isSpeaking
+                                      ? brightGreen
+                                      : profile != null
+                                          ? Colors.white70
+                                          : Colors.white30,
+                                  width: isSpeaking ? 3 : 1.5,
+                                ),
+                                boxShadow: isSpeaking
+                                    ? [
+                                        BoxShadow(
+                                          color: brightGreen
+                                              .withOpacity(0.8),
+                                          blurRadius: 15,
+                                          spreadRadius: 3,
+                                        ),
+                                      ]
+                                    : [],
+                              ),
+                              child: profile == null
+                                  ? const Icon(
+                                      Icons.add,
+                                      color: Colors.white70,
+                                      size: 30,
+                                    )
+                                  : photoUrl.isNotEmpty
+                                      ? ClipOval(
+                                          child: Image.network(
+                                            photoUrl,
+                                            width: 54,
+                                            height: 54,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (
+                                              context,
+                                              error,
+                                              stackTrace,
+                                            ) {
+                                              return const Icon(
+                                                Icons.person,
+                                                color: Colors.white,
+                                              );
+                                            },
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.person,
+                                          color: Colors.white,
+                                          size: 28,
+                                        ),
+                            );
 
                             return Column(
                               mainAxisSize: MainAxisSize.min,
@@ -1775,68 +1934,10 @@ class _RoomScreenState extends State<RoomScreen> {
                                       _toggleMicrophone(index);
                                     }
                                   },
-                                  child: AnimatedContainer(
-                                    duration: const Duration(
-                                      milliseconds: 180,
-                                    ),
-                                    width: 64,
-                                    height: 64,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: isSpeaking
-                                          ? brightGreen.withOpacity(0.38)
-                                          : profile != null
-                                              ? Colors.white24
-                                              : Colors.white10,
-                                      border: Border.all(
-                                        color: isSpeaking
-                                            ? brightGreen
-                                            : profile != null
-                                                ? Colors.white70
-                                                : Colors.white30,
-                                        width: isSpeaking ? 3 : 1.5,
-                                      ),
-                                      boxShadow: isSpeaking
-                                          ? [
-                                              BoxShadow(
-                                                color: brightGreen
-                                                    .withOpacity(0.8),
-                                                blurRadius: 15,
-                                                spreadRadius: 3,
-                                              ),
-                                            ]
-                                          : [],
-                                    ),
-                                    child: profile == null
-                                        ? const Icon(
-                                            Icons.add,
-                                            color: Colors.white70,
-                                            size: 30,
-                                          )
-                                        : photoUrl.isNotEmpty
-                                            ? ClipOval(
-                                                child: Image.network(
-                                                  photoUrl,
-                                                  width: 64,
-                                                  height: 64,
-                                                  fit: BoxFit.cover,
-                                                  errorBuilder: (
-                                                    context,
-                                                    error,
-                                                    stackTrace,
-                                                  ) {
-                                                    return const Icon(
-                                                      Icons.person,
-                                                      color: Colors.white,
-                                                    );
-                                                  },
-                                                ),
-                                              )
-                                            : const Icon(
-                                                Icons.person,
-                                                color: Colors.white,
-                                                size: 28,
-                                              ),
+                                  child: _withVipFrame(
+                                    frameId: frameId,
+                                    size: 54,
+                                    child: avatar,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
