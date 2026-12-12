@@ -1,3 +1,4 @@
+
 name: Fresh Live Android Build
 
 on:
@@ -8,6 +9,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: fresh-live-android-build
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -62,7 +67,7 @@ jobs:
           activity_end = content.find('</activity>', activity_start)
 
           if activity_start == -1 or activity_end == -1:
-              raise SystemExit("MainActivity not found in AndroidManifest.xml")
+              raise SystemExit("MainActivity not found")
 
           activity = content[activity_start:activity_end]
 
@@ -97,7 +102,7 @@ jobs:
               )
 
           manifest.write_text(content)
-          print("Android permissions and Fresh Live Google deep link configured.")
+          print("Android permissions and deep link configured.")
           PY
 
       - name: Copy App Files
@@ -155,6 +160,16 @@ jobs:
               raise SystemExit("Kotlin plugin declaration not found")
           PY
 
+      - name: Cache Gradle Packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Install Dependencies
         working-directory: app
         run: flutter pub get
@@ -185,14 +200,30 @@ jobs:
         working-directory: app
         env:
           ZEGO_APP_SIGN: ${{ secrets.ZEGO_APP_SIGN }}
+          GRADLE_OPTS: -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false
         run: |
           if [ -z "$ZEGO_APP_SIGN" ]; then
             echo "ERROR: ZEGO_APP_SIGN secret is missing."
             exit 1
           fi
 
-          flutter build apk --release \
-            --dart-define=ZEGO_APP_SIGN="$ZEGO_APP_SIGN"
+          for attempt in 1 2 3; do
+            echo "Starting APK build attempt $attempt of 3"
+
+            if flutter build apk --release \
+              --dart-define=ZEGO_APP_SIGN="$ZEGO_APP_SIGN"; then
+              echo "APK build successful."
+              exit 0
+            fi
+
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build failed. Waiting before retry..."
+              sleep $((attempt * 30))
+            fi
+          done
+
+          echo "APK build failed after 3 attempts."
+          exit 1
 
       - name: Verify APK
         run: |
