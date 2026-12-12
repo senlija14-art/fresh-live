@@ -138,4 +138,29 @@ class RoomDataService {
 
     return result;
   }
+
+  // গিফট পাঠালে প্রেরকের কয়েন কাটবে
+  // এবং গ্রহণকারীর কয়েন যোগ হবে।
+  Future<Map<String, dynamic>> sendGift({
+    required String receiverId,
+    required String roomId,
+    required String giftName,
+    required int coinAmount,
+  }) async {
+    final result = await _supabase.rpc(
+      'send_room_gift',
+      params: {
+        'p_receiver_id': receiverId,
+        'p_room_id': roomId,
+        'p_gift_name': giftName,
+        'p_coin_amount': coinAmount,
+      },
+    );
+
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+
+    throw Exception('গিফট পাঠানোর ফলাফল পাওয়া যায়নি।');
+  }
 }
