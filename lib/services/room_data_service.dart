@@ -57,6 +57,7 @@ class RoomDataService {
       'total_received_coins': 0,
       'sending_level': 0,
       'receiving_level': 0,
+      'selected_frame': '',
     }).select().single();
   }
 
@@ -172,7 +173,6 @@ class RoomDataService {
             .toList());
   }
 
-  // এই রুমে বর্তমান ব্যবহারকারী ব্লক কি না
   Future<bool> isBlockedFromRoom(String roomId) async {
     final result = await _supabase.rpc(
       'is_room_member_blocked',
@@ -181,7 +181,6 @@ class RoomDataService {
     return result == true;
   }
 
-  // নির্দিষ্ট রুমে সদস্য ব্লক
   Future<void> blockRoomMember({
     required String roomId,
     required String userId,
@@ -192,7 +191,6 @@ class RoomDataService {
     });
   }
 
-  // নির্দিষ্ট রুমে VIP করা
   Future<void> addRoomVip({
     required String roomId,
     required String userId,
@@ -203,7 +201,6 @@ class RoomDataService {
     });
   }
 
-  // সদস্যের বিরুদ্ধে রিপোর্ট
   Future<void> reportRoomMember({
     required String roomId,
     required String userId,
@@ -281,7 +278,7 @@ class RoomDataService {
         .from('profiles')
         .select(
           'user_id, display_name, photo_url, cover_photo_url, '
-          'coin_balance, sending_level, receiving_level',
+          'coin_balance, sending_level, receiving_level, selected_frame',
         )
         .inFilter('user_id', userIds);
 
@@ -305,6 +302,7 @@ class RoomDataService {
       profile['sending_level'] ??= 0;
       profile['receiving_level'] ??= 0;
       profile['cover_photo_url'] ??= '';
+      profile['selected_frame'] ??= '';
 
       result[id] = profile;
     }
