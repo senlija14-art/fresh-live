@@ -44,6 +44,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   String _displayUserId = 'Loading...';
   String _displayUserName = 'Fresh Live User';
+  String _displayCoverPhoto = '';
   int _displayCoins = 100000;
   int _displaySendingLevel = 0;
   int _displayReceivingLevel = 0;
@@ -114,6 +115,9 @@ class _RoomScreenState extends State<RoomScreen> {
         _displayUserName =
             (profile['display_name'] ?? 'Fresh Live User')
                 .toString();
+
+        _displayCoverPhoto =
+            (profile['cover_photo_url'] ?? '').toString();
 
         _displayCoins =
             int.tryParse(
@@ -377,6 +381,7 @@ class _RoomScreenState extends State<RoomScreen> {
       'user_id': user.id,
       'public_id': _displayUserId,
       'display_name': _displayUserName,
+      'cover_photo_url': _displayCoverPhoto,
       'coin_balance': _displayCoins,
       'sending_level': _displaySendingLevel,
       'receiving_level': _displayReceivingLevel,
@@ -414,6 +419,9 @@ class _RoomScreenState extends State<RoomScreen> {
 
     final photo =
         (profile['photo_url'] ?? '').toString();
+
+    final coverPhoto =
+        (profile['cover_photo_url'] ?? '').toString();
 
     final coins =
         int.tryParse((profile['coin_balance'] ?? 0).toString()) ?? 0;
@@ -454,7 +462,40 @@ class _RoomScreenState extends State<RoomScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
+
+                // প্রোফাইল কভার ফটো
+                if (coverPhoto.isNotEmpty)
+                  Container(
+                    width: double.infinity,
+                    height: 125,
+                    margin: const EdgeInsets.only(bottom: 18),
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: mainGreen,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Image.network(
+                      coverPhoto,
+                      width: double.infinity,
+                      height: 125,
+                      fit: BoxFit.cover,
+                      errorBuilder: (
+                        context,
+                        error,
+                        stackTrace,
+                      ) {
+                        return const Center(
+                          child: Icon(
+                            Icons.image_not_supported,
+                            color: Colors.white54,
+                            size: 32,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+
                 CircleAvatar(
                   radius: 43,
                   backgroundColor: brightGreen,
