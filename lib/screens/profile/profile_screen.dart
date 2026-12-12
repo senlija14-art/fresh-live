@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'edit_profile_screen.dart';
+import '../settings/settings_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -66,6 +67,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 user.email?.split('@').first ??
                 'Fresh Live User')
             .toString();
+
         final avatar = metadata['avatar_url'] ?? metadata['picture'];
 
         profile = await supabase
@@ -135,6 +137,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       );
     }
+  }
+
+  void _openSettings() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const SettingsScreen(),
+      ),
+    );
   }
 
   void _showMessage(String title) {
@@ -240,7 +251,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Icons.settings,
                   'Settings',
                   brightGreen,
-                  () => _showMessage('Settings'),
+                  _openSettings,
                 ),
               ]),
             ],
@@ -284,9 +295,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: CircleAvatar(
               radius: 39,
               backgroundColor: gold,
-              backgroundImage: photoUrl.isNotEmpty
-                  ? NetworkImage(photoUrl)
-                  : null,
+              backgroundImage:
+                  photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
               child: photoUrl.isEmpty
                   ? const Icon(
                       Icons.person,
