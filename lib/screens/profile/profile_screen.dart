@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'edit_profile_screen.dart';
+import 'item_bag_screen.dart';
 import '../settings/settings_screen.dart';
 import '../wallet/wallet_screen.dart';
 
@@ -28,6 +29,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String birthDate = 'Not selected';
   String photoUrl = '';
   String userID = 'Loading...';
+
+  String selectedFrame = '';
 
   bool loading = true;
 
@@ -72,7 +75,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           .from('profiles')
           .select(
             'display_name, photo_url, coin_balance, '
-            'sending_level, receiving_level',
+            'sending_level, receiving_level, selected_frame',
           )
           .eq('user_id', user.id)
           .maybeSingle();
@@ -100,10 +103,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'total_received_coins': 0,
               'sending_level': 0,
               'receiving_level': 0,
+              'selected_frame': '',
             }, onConflict: 'user_id')
             .select(
               'display_name, photo_url, coin_balance, '
-              'sending_level, receiving_level',
+              'sending_level, receiving_level, selected_frame',
             )
             .single();
       }
@@ -113,6 +117,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() {
         name = (profile?['display_name'] ?? name).toString();
         photoUrl = (profile?['photo_url'] ?? '').toString();
+        selectedFrame = (profile?['selected_frame'] ?? '').toString();
 
         sendingLevel = int.tryParse(
               (profile?['sending_level'] ?? 0).toString(),
@@ -135,6 +140,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
       debugPrint('Profile loading error: $e');
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  Future<void> _openItemBag() async {
+    final result = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ItemBagScreen(
+          currentFrame: selectedFrame,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (result != null) {
+      setState(() {
+        selectedFrame = result;
+      });
+    }
+
+    await _loadProfile();
   }
 
   Future<void> _openWallet() async {
@@ -740,6 +766,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Icons.shopping_bag,
             'Item Bag',
             Colors.blue,
+            _openItemBag,
           ),
           _shortcut(
             Icons.favorite,
@@ -754,11 +781,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _shortcut(
     IconData icon,
     String title,
-    Color color,
-  ) {
+    Color color, [
+    VoidCallback? onTap,
+  ]) {
     return Expanded(
       child: GestureDetector(
-        onTap: () => _showMessage(title),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap ?? () => _showMessage(title),
         child: Column(
           children: [
             Container(
