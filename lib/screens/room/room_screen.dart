@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -453,7 +454,6 @@ class _RoomScreenState extends State<RoomScreen> {
     });
   }
 
-  // প্রোফাইলের ছোট লেভেল ব্যাজ
   Widget _levelBadge({
     required IconData icon,
     required String title,
@@ -507,7 +507,6 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  // ছবির মতো দুই পাশের ছবি ও মাঝখানে হার্টসহ লেভেল ব্যানার
   Widget _buildLevelShowcase({
     required String photo,
     required String frameId,
@@ -723,49 +722,95 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget _profileBottomIcon(IconData icon, String label) {
-    return Expanded(
-      child: Column(
+  Widget _profileBadge({
+    required IconData icon,
+    required String text,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 7,
+      ),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.13),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: color.withOpacity(0.55),
+        ),
+      ),
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 43,
-            height: 43,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [
-                  brightGreen.withOpacity(0.35),
-                  const Color(0xFF075B3B),
-                ],
-              ),
-              border: Border.all(
-                color: brightGreen.withOpacity(0.5),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: brightGreen.withOpacity(0.13),
-                  blurRadius: 10,
-                ),
-              ],
-            ),
-            child: Icon(
-              icon,
-              color: const Color(0xFFB9FFE0),
-              size: 23,
+          Icon(icon, color: color, size: 13),
+          const SizedBox(width: 5),
+          Text(
+            text,
+            style: TextStyle(
+              color: color,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
             ),
           ),
-          if (label.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 9,
-              ),
-            ),
-          ],
         ],
+      ),
+    );
+  }
+
+  Widget _profileBottomIcon({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    Color color = brightGreen,
+  }) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [
+                      color.withOpacity(0.38),
+                      const Color(0xFF075B3B),
+                    ],
+                  ),
+                  border: Border.all(
+                    color: color.withOpacity(0.65),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: color.withOpacity(0.16),
+                      blurRadius: 10,
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  icon,
+                  color: Colors.white,
+                  size: 23,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -847,6 +892,9 @@ class _RoomScreenState extends State<RoomScreen> {
       builder: (sheetContext) {
         return SafeArea(
           child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheetContext).size.height * 0.92,
+            ),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
@@ -862,14 +910,24 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
             ),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // বড় প্রোফাইল ছবি
                   Container(
-                    width: 124,
-                    height: 124,
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white38,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+
+                  // বড় প্রোফাইল ছবি ও VIP ফ্রেম
+                  Container(
+                    width: 132,
+                    height: 132,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: brightGreen.withOpacity(0.12),
@@ -888,9 +946,9 @@ class _RoomScreenState extends State<RoomScreen> {
                     child: Center(
                       child: _withVipFrame(
                         frameId: selectedFrame,
-                        size: 112,
+                        size: 120,
                         child: CircleAvatar(
-                          radius: 49,
+                          radius: 52,
                           backgroundColor: mainGreen,
                           backgroundImage:
                               photo.isNotEmpty ? NetworkImage(photo) : null,
@@ -898,7 +956,7 @@ class _RoomScreenState extends State<RoomScreen> {
                               ? const Icon(
                                   Icons.person,
                                   color: Colors.white,
-                                  size: 48,
+                                  size: 50,
                                 )
                               : null,
                         ),
@@ -908,20 +966,18 @@ class _RoomScreenState extends State<RoomScreen> {
 
                   const SizedBox(height: 13),
 
-                  // নাম
                   Text(
                     name,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 21,
+                      fontSize: 22,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
 
                   const SizedBox(height: 8),
 
-                  // ID ব্যাজ
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 18,
@@ -945,22 +1001,22 @@ class _RoomScreenState extends State<RoomScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 15),
 
-                  // Sending ও Receiving Level
-                  Row(
+                  // লেভেল ব্যাজ
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      _levelBadge(
+                      _profileBadge(
                         icon: Icons.card_giftcard,
-                        title: 'SENDING LEVEL',
-                        level: sendingLevel,
+                        text: 'SENDER LV $sendingLevel',
                         color: brightGreen,
                       ),
-                      const SizedBox(width: 10),
-                      _levelBadge(
+                      _profileBadge(
                         icon: Icons.workspace_premium,
-                        title: 'RECEIVING LEVEL',
-                        level: receivingLevel,
+                        text: 'RECEIVER LV $receivingLevel',
                         color: const Color(0xFF8BFFC9),
                       ),
                     ],
@@ -968,7 +1024,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
                   const SizedBox(height: 17),
 
-                  // ছবির মতো বড় লেভেল ব্যানার
+                  // দুই পাশের ছবি ও মাঝখানে হার্ট
                   _buildLevelShowcase(
                     photo: photo,
                     frameId: selectedFrame,
@@ -978,38 +1034,76 @@ class _RoomScreenState extends State<RoomScreen> {
                     receivingLevel: receivingLevel,
                   ),
 
-                  const SizedBox(height: 19),
+                  const SizedBox(height: 18),
 
-                  // নিচের চারটি আইকন
+                  // Follow, Hi, Mention, Gift
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
+                      horizontal: 5,
                       vertical: 12,
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.045),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: brightGreen.withOpacity(0.18),
+                        color: brightGreen.withOpacity(0.22),
                       ),
                     ),
                     child: Row(
                       children: [
                         _profileBottomIcon(
-                          Icons.verified,
-                          'Level',
+                          icon: Icons.person_add_alt_1,
+                          label: 'Follow',
+                          color: brightGreen,
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            showMessage(
+                              'Follow সিস্টেম পরবর্তী ধাপে যুক্ত করা হবে।',
+                            );
+                          },
                         ),
                         _profileBottomIcon(
-                          Icons.waving_hand,
-                          'Hi',
+                          icon: Icons.waving_hand,
+                          label: 'Hi',
+                          color: const Color(0xFFFFD166),
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            _addLocalMessage(
+                              '👋 Hi!',
+                              _displayUserName,
+                            );
+                            showMessage('Hi পাঠানো হয়েছে!');
+                          },
                         ),
                         _profileBottomIcon(
-                          Icons.alternate_email,
-                          'Mention',
+                          icon: Icons.alternate_email,
+                          label: 'Mention',
+                          color: const Color(0xFF75C8FF),
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            _openChat(
+                              initialText: '@$name ',
+                            );
+                          },
                         ),
                         _profileBottomIcon(
-                          Icons.card_giftcard,
-                          'Gift',
+                          icon: Icons.card_giftcard,
+                          label: 'Gift',
+                          color: const Color(0xFFFF9E80),
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+
+                            showRoomGiftDialog(
+                              context: context,
+                              receiverId: userId,
+                              receiverName: name,
+                              roomId: _roomID,
+                              onGiftSent: () async {
+                                await _loadCurrentProfile();
+                                await _loadRoomSeats();
+                              },
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -1311,8 +1405,11 @@ class _RoomScreenState extends State<RoomScreen> {
     showMessage('Hi পাঠানো হয়েছে!');
   }
 
-  Future<void> _openChat() async {
-    _chatController.clear();
+  Future<void> _openChat({String initialText = ''}) async {
+    _chatController.text = initialText;
+    _chatController.selection = TextSelection.collapsed(
+      offset: _chatController.text.length,
+    );
 
     await showModalBottomSheet(
       context: context,
