@@ -92,7 +92,6 @@ class _RoomScreenState extends State<RoomScreen> {
     });
   }
 
-  // ফ্রেম থাকলে ফ্রেমসহ Avatar দেখাবে
   Widget _withVipFrame({
     required String frameId,
     required double size,
@@ -109,7 +108,6 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  // ID-এর পাশে নির্বাচিত ফ্রেমের চিহ্ন
   Widget _buildIdWithFrame(String publicId, String frameId) {
     final frame = frameInfo(frameId);
 
@@ -456,6 +454,314 @@ class _RoomScreenState extends State<RoomScreen> {
     });
   }
 
+  // সবুজ থিমের লেভেল ব্যাজ
+  Widget _levelBadge({
+    required IconData icon,
+    required String title,
+    required int level,
+    required Color color,
+  }) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 9,
+          vertical: 11,
+        ),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              color.withOpacity(0.25),
+              darkGreen,
+            ],
+          ),
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(
+            color: color.withOpacity(0.65),
+            width: 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: color.withOpacity(0.10),
+              blurRadius: 10,
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: color, size: 23),
+            const SizedBox(height: 5),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'LV $level',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ছবির মতো মাঝখানে হার্টসহ লেভেল প্রদর্শন
+  Widget _buildLevelShowcase({
+    required String photo,
+    required String frameId,
+    required int sendingLevel,
+    required int receivingLevel,
+  }) {
+    Widget avatar() {
+      return _withVipFrame(
+        frameId: frameId,
+        size: 66,
+        child: CircleAvatar(
+          radius: 30,
+          backgroundColor: mainGreen,
+          backgroundImage:
+              photo.isNotEmpty ? NetworkImage(photo) : null,
+          child: photo.isEmpty
+              ? const Icon(
+                  Icons.person,
+                  color: Colors.white,
+                  size: 32,
+                )
+              : null,
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 17, 12, 15),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF06452F),
+            Color(0xFF00291C),
+            Color(0xFF063323),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(21),
+        border: Border.all(
+          color: brightGreen.withOpacity(0.65),
+          width: 1.4,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: brightGreen.withOpacity(0.13),
+            blurRadius: 18,
+            spreadRadius: 1,
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  children: [
+                    avatar(),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'SENDER',
+                      style: TextStyle(
+                        color: brightGreen,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'LV $sendingLevel',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              Container(
+                width: 94,
+                height: 94,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: brightGreen.withOpacity(0.09),
+                  border: Border.all(
+                    color: brightGreen.withOpacity(0.45),
+                    width: 1.4,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: brightGreen.withOpacity(0.17),
+                      blurRadius: 20,
+                    ),
+                  ],
+                ),
+                child: const Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.favorite,
+                      color: brightGreen,
+                      size: 37,
+                    ),
+                    SizedBox(height: 2),
+                    Icon(
+                      Icons.auto_awesome,
+                      color: Colors.white70,
+                      size: 17,
+                    ),
+                  ],
+                ),
+              ),
+
+              Expanded(
+                child: Column(
+                  children: [
+                    avatar(),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'RECEIVER',
+                      style: TextStyle(
+                        color: Color(0xFF8BFFC9),
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'LV $receivingLevel',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 13),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 19,
+              vertical: 6,
+            ),
+            decoration: BoxDecoration(
+              color: brightGreen.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: brightGreen.withOpacity(0.55),
+              ),
+            ),
+            child: Text(
+              'Fresh Live  •  Level Profile',
+              style: TextStyle(
+                color: brightGreen.withOpacity(0.95),
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _profileInfoRow(
+    IconData icon,
+    String title,
+    String value,
+  ) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 9),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: 13,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.07),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: brightGreen.withOpacity(0.15),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: brightGreen, size: 21),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(color: Colors.white70),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _profileActionButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: Icon(
+        icon,
+        size: 17,
+        color: brightGreen,
+      ),
+      label: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+        ),
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: brightGreen,
+        side: BorderSide(
+          color: brightGreen.withOpacity(0.55),
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: 9,
+        ),
+        visualDensity: VisualDensity.compact,
+      ),
+    );
+  }
+
   Future<void> _showUserProfile(
     Map<String, dynamic> profile,
   ) async {
@@ -527,42 +833,44 @@ class _RoomScreenState extends State<RoomScreen> {
     final receivingLevel =
         int.tryParse((profile['receiving_level'] ?? 0).toString()) ?? 0;
 
+    if (!mounted) return;
+
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF071B15),
+      backgroundColor: darkGreen,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(24),
+          top: Radius.circular(25),
         ),
       ),
       builder: (sheetContext) {
         return SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 28),
+            padding: const EdgeInsets.fromLTRB(17, 13, 17, 25),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 42,
+                  width: 43,
                   height: 4,
                   decoration: BoxDecoration(
                     color: Colors.white38,
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
+                const SizedBox(height: 17),
 
-                const SizedBox(height: 18),
-
+                // Profile cover
                 if (coverPhoto.isNotEmpty)
                   Container(
                     width: double.infinity,
-                    height: 125,
-                    margin: const EdgeInsets.only(bottom: 18),
+                    height: 112,
+                    margin: const EdgeInsets.only(bottom: 14),
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
                       color: mainGreen,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(15),
                     ),
                     child: Image.network(
                       coverPhoto,
@@ -578,11 +886,12 @@ class _RoomScreenState extends State<RoomScreen> {
                     ),
                   ),
 
+                // Main profile photo
                 _withVipFrame(
                   frameId: selectedFrame,
-                  size: 74,
+                  size: 91,
                   child: CircleAvatar(
-                    radius: 37,
+                    radius: 43,
                     backgroundColor: brightGreen,
                     backgroundImage:
                         photo.isNotEmpty ? NetworkImage(photo) : null,
@@ -590,7 +899,7 @@ class _RoomScreenState extends State<RoomScreen> {
                         ? const Icon(
                             Icons.person,
                             color: Colors.white,
-                            size: 42,
+                            size: 45,
                           )
                         : null,
                   ),
@@ -600,6 +909,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
                 Text(
                   name,
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 21,
@@ -607,73 +917,55 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 7),
+                const SizedBox(height: 6),
 
-                _buildIdWithFrame(publicId, selectedFrame),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: mainGreen,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: brightGreen.withOpacity(0.45),
+                    ),
+                  ),
+                  child: _buildIdWithFrame(publicId, selectedFrame),
+                ),
 
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
 
+                // Level badges
                 Row(
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Sending Level',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: brightGreen,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            'LV $sendingLevel',
-                            style: const TextStyle(
-                              color: brightGreen,
-                              fontSize: 19,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
+                    _levelBadge(
+                      icon: Icons.card_giftcard,
+                      title: 'SENDING LEVEL',
+                      level: sendingLevel,
+                      color: brightGreen,
                     ),
-
-                    const SizedBox(width: 12),
-
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Receiving Level',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: receivingGreen,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            'LV $receivingLevel',
-                            style: const TextStyle(
-                              color: receivingGreen,
-                              fontSize: 19,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
+                    const SizedBox(width: 10),
+                    _levelBadge(
+                      icon: Icons.workspace_premium,
+                      title: 'RECEIVING LEVEL',
+                      level: receivingLevel,
+                      color: const Color(0xFF8BFFC9),
                     ),
                   ],
                 ),
 
-                const SizedBox(height: 20),
+                const SizedBox(height: 15),
+
+                // Main level design
+                _buildLevelShowcase(
+                  photo: photo,
+                  frameId: selectedFrame,
+                  sendingLevel: sendingLevel,
+                  receivingLevel: receivingLevel,
+                ),
+
+                const SizedBox(height: 14),
 
                 _profileInfoRow(
                   Icons.monetization_on,
@@ -701,7 +993,6 @@ class _RoomScreenState extends State<RoomScreen> {
                             _changeRoomMute(userId, !isMuted);
                           },
                         ),
-
                         _profileActionButton(
                           icon: Icons.block,
                           label: 'Block in Room',
@@ -710,7 +1001,6 @@ class _RoomScreenState extends State<RoomScreen> {
                             _blockRoomUser(userId, name);
                           },
                         ),
-
                         _profileActionButton(
                           icon: Icons.admin_panel_settings,
                           label: 'Make Admin',
@@ -719,7 +1009,6 @@ class _RoomScreenState extends State<RoomScreen> {
                             _makeRoomAdmin(userId, name);
                           },
                         ),
-
                         _profileActionButton(
                           icon: Icons.workspace_premium,
                           label: 'Add to VIP',
@@ -744,16 +1033,19 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 ],
 
-                const SizedBox(height: 12),
+                const SizedBox(height: 13),
 
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
                     onPressed: () => Navigator.pop(sheetContext),
-                    child: const Text(
-                      'Close',
-                      style: TextStyle(color: brightGreen),
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(
+                        color: brightGreen.withOpacity(0.6),
+                      ),
+                      foregroundColor: brightGreen,
                     ),
+                    child: const Text('Close'),
                   ),
                 ),
               ],
@@ -761,76 +1053,6 @@ class _RoomScreenState extends State<RoomScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget _profileInfoRow(
-    IconData icon,
-    String title,
-    String value,
-  ) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 9),
-      padding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 13,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.07),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: brightGreen, size: 21),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(color: Colors.white70),
-            ),
-          ),
-          Text(
-            value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _profileActionButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return OutlinedButton.icon(
-      onPressed: onTap,
-      icon: Icon(
-        icon,
-        size: 17,
-        color: brightGreen,
-      ),
-      label: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 12,
-        ),
-      ),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: brightGreen,
-        side: BorderSide(
-          color: brightGreen.withOpacity(0.55),
-        ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 9,
-        ),
-        visualDensity: VisualDensity.compact,
-      ),
     );
   }
 
@@ -1443,25 +1665,20 @@ class _RoomScreenState extends State<RoomScreen> {
                             case 'Room Members':
                               _showMembers();
                               break;
-
                             case 'Refresh Seats':
                               _loadRoomSeats();
                               showMessage('সিট আপডেট করা হচ্ছে।');
                               break;
-
                             case 'Room Info':
                               _showRoomInformation();
                               break;
-
                             case 'Leave Room':
                               _exitRoom();
                               break;
-
                             case 'Clear Chat':
                               setState(() => _messages.clear());
                               showMessage('চ্যাট পরিষ্কার হয়েছে।');
                               break;
-
                             default:
                               showMessage(
                                 '$name অপশনটি পরবর্তী ধাপে চালু করা হবে।',
@@ -1689,7 +1906,6 @@ class _RoomScreenState extends State<RoomScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              // Header
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
                 child: Row(
@@ -1772,7 +1988,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // ROOM SCORE
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 22,
@@ -1815,7 +2030,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // MICROPHONE SEATS
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: SizedBox(
@@ -1992,7 +2206,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // ALL / MESSAGE / GIFT TABS
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
@@ -2009,7 +2222,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // CHAT AREA
               Expanded(
                 child: Stack(
                   children: [
@@ -2059,7 +2271,6 @@ class _RoomScreenState extends State<RoomScreen> {
                       ),
                     ),
 
-                    // RIGHT SIDE SHORTCUTS
                     Positioned(
                       right: 4,
                       top: 70,
@@ -2091,7 +2302,6 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
 
-              // BOTTOM BUTTONS
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 5,
