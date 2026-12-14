@@ -1,5 +1,6 @@
 
 import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class RoomDataService {
@@ -10,6 +11,10 @@ class RoomDataService {
   final SupabaseClient _supabase = Supabase.instance.client;
 
   String? get currentUserId => _supabase.auth.currentUser?.id;
+
+  // --------------------------------------------------
+  // USER PROFILE
+  // --------------------------------------------------
 
   Future<String> getPublicUserId() async {
     final id = currentUserId;
@@ -26,6 +31,7 @@ class RoomDataService {
 
   Future<Map<String, dynamic>> ensureProfile() async {
     final user = _supabase.auth.currentUser;
+
     if (user == null) {
       throw Exception('প্রথমে Google দিয়ে লগইন করুন।');
     }
@@ -36,14 +42,18 @@ class RoomDataService {
         .eq('user_id', user.id)
         .maybeSingle();
 
-    if (existing != null) return existing;
+    if (existing != null) {
+      return Map<String, dynamic>.from(existing);
+    }
 
     final metadata = user.userMetadata ?? {};
-    final name = (metadata['full_name'] ??
-            metadata['name'] ??
-            user.email?.split('@').first ??
-            'Fresh Live User')
-        .toString();
+
+    final name = (
+      metadata['full_name'] ??
+      metadata['name'] ??
+      user.email?.split('@').first ??
+      'Fresh Live User'
+    ).toString();
 
     final photo = metadata['avatar_url'] ?? metadata['picture'];
 
@@ -60,6 +70,10 @@ class RoomDataService {
       'selected_frame': '',
     }).select().single();
   }
+
+  // --------------------------------------------------
+  // LIVE ROOM
+  // --------------------------------------------------
 
   Future<void> createLiveRoom({
     required String roomId,
@@ -106,9 +120,11 @@ class RoomDataService {
     if (id == null) return false;
 
     final room = await getLiveRoom(roomId);
-    if (room == null) return false;
 
-    if (room['owner_id']?.toString() == id) return true;
+    if (room != null && room['owner_id']?.toString() == id) {
+      return true;
+    }
+
     return isRoomAdmin(roomId);
   }
 
@@ -117,8 +133,13 @@ class RoomDataService {
     if (id == null) return false;
 
     final room = await getLiveRoom(roomId);
+
     return room?['owner_id']?.toString() == id;
   }
+
+  // --------------------------------------------------
+  // ROOM ADMIN
+  // --------------------------------------------------
 
   Future<void> setRoomAdmin({
     required String roomId,
@@ -160,7 +181,9 @@ class RoomDataService {
         .select('user_id')
         .eq('room_id', roomId);
 
-    return rows.map<String>((r) => r['user_id'].toString()).toSet();
+    return rows
+        .map<String>((row) => row['user_id'].toString())
+        .toSet();
   }
 
   Stream<List<Map<String, dynamic>>> watchRoomMutes(String roomId) {
@@ -169,7 +192,7 @@ class RoomDataService {
         .stream(primaryKey: ['room_id', 'user_id'])
         .eq('room_id', roomId)
         .map((rows) => rows
-            .map((r) => Map<String, dynamic>.from(r))
+            .map((row) => Map<String, dynamic>.from(row))
             .toList());
   }
 
@@ -178,6 +201,7 @@ class RoomDataService {
       'is_room_member_blocked',
       params: {'p_room_id': roomId},
     );
+
     return result == true;
   }
 
@@ -213,7 +237,13 @@ class RoomDataService {
     });
   }
 
-  Future<List<Map<String, dynamic>>> getRoomSeats(String roomId) async {
+  // --------------------------------------------------
+  // ROOM SEATS
+  // --------------------------------------------------
+
+  Future<List<Map<String, dynamic>>> getRoomSeats(
+    String roomId,
+  ) async {
     final rows = await _supabase
         .from('room_seats')
         .select('room_id, seat_number, user_id')
@@ -228,7 +258,10 @@ class RoomDataService {
     required int seatNumber,
   }) async {
     final id = currentUserId;
-    if (id == null) throw Exception('লগইন করা নেই।');
+
+    if (id == null) {
+      throw Exception('লগইন করা নেই।');
+    }
 
     if (await isBlockedFromRoom(roomId)) {
       throw Exception('আপনাকে এই রুমে ব্লক করা হয়েছে।');
@@ -258,16 +291,22 @@ class RoomDataService {
         .eq('user_id', id);
   }
 
-  Stream<List<Map<String, dynamic>>> watchRoomSeats(String roomId) {
+  Stream<List<Map<String, dynamic>>> watchRoomSeats(
+    String roomId,
+  ) {
     return _supabase
         .from('room_seats')
         .stream(primaryKey: ['room_id', 'seat_number'])
         .eq('room_id', roomId)
         .order('seat_number')
         .map((rows) => rows
-            .map((r) => Map<String, dynamic>.from(r))
+            .map((row) => Map<String, dynamic>.from(row))
             .toList());
   }
+
+  // --------------------------------------------------
+  // USER PROFILES FOR ROOM
+  // --------------------------------------------------
 
   Future<Map<String, Map<String, dynamic>>> getProfiles(
     List<String> userIds,
@@ -310,14 +349,20 @@ class RoomDataService {
     return result;
   }
 
-  Stream<List<Map<String, dynamic>>> watchRoomMessages(String roomId) {
+  // --------------------------------------------------
+  // ROOM CHAT AND HI
+  // --------------------------------------------------
+
+  Stream<List<Map<String, dynamic>>> watchRoomMessages(
+    String roomId,
+  ) {
     return _supabase
         .from('room_messages')
         .stream(primaryKey: ['id'])
         .eq('room_id', roomId)
         .order('created_at')
         .map((rows) => rows
-            .map((r) => Map<String, dynamic>.from(r))
+            .map((row) => Map<String, dynamic>.from(row))
             .toList());
   }
 
@@ -327,10 +372,15 @@ class RoomDataService {
     required String displayName,
   }) async {
     final id = currentUserId;
-    if (id == null) throw Exception('প্রথমে লগইন করুন।');
+
+    if (id == null) {
+      throw Exception('প্রথমে লগইন করুন।');
+    }
 
     final clean = message.trim();
+
     if (clean.isEmpty) return;
+
     if (clean.length > 500) {
       throw Exception('মেসেজ ৫০০ অক্ষরের মধ্যে লিখুন।');
     }
@@ -343,20 +393,453 @@ class RoomDataService {
     });
   }
 
+  Future<void> sendRoomHi({
+    required String roomId,
+    required String displayName,
+  }) async {
+    await sendRoomMessage(
+      roomId: roomId,
+      displayName: displayName,
+      message: '👋 Hi!',
+    );
+  }
+
+  // --------------------------------------------------
+  // GIFTS
+  // --------------------------------------------------
+
   Future<Map<String, dynamic>> sendGift({
     required String receiverId,
     required String roomId,
     required String giftName,
     required int coinAmount,
   }) async {
-    final result = await _supabase.rpc('send_room_gift', params: {
-      'p_receiver_id': receiverId,
-      'p_room_id': roomId,
-      'p_gift_name': giftName,
-      'p_coin_amount': coinAmount,
-    });
+    final result = await _supabase.rpc(
+      'send_room_gift',
+      params: {
+        'p_receiver_id': receiverId,
+        'p_room_id': roomId,
+        'p_gift_name': giftName,
+        'p_coin_amount': coinAmount,
+      },
+    );
 
-    if (result is Map) return Map<String, dynamic>.from(result);
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+
     throw Exception('গিফট পাঠানোর ফলাফল পাওয়া যায়নি।');
+  }
+
+  // --------------------------------------------------
+  // FOLLOW / UNFOLLOW
+  // --------------------------------------------------
+
+  Future<void> followUser(String userId) async {
+    if (currentUserId == null) {
+      throw Exception('প্রথমে লগইন করুন।');
+    }
+
+    await _supabase.rpc(
+      'fresh_follow_user',
+      params: {'p_following_id': userId},
+    );
+  }
+
+  Future<void> unfollowUser(String userId) async {
+    if (currentUserId == null) {
+      throw Exception('প্রথমে লগইন করুন।');
+    }
+
+    await _supabase.rpc(
+      'fresh_unfollow_user',
+      params: {'p_following_id': userId},
+    );
+  }
+
+  Future<bool> isFollowing(String userId) async {
+    final id = currentUserId;
+    if (id == null) return false;
+
+    final row = await _supabase
+        .from('user_follows')
+        .select('id')
+        .eq('follower_id', id)
+        .eq('following_id', userId)
+        .maybeSingle();
+
+    return row != null;
+  }
+
+  Future<List<Map<String, dynamic>>> getFollowers(
+    String userId,
+  ) async {
+    final rows = await _supabase
+        .from('user_follows')
+        .select('follower_id, created_at')
+        .eq('following_id', userId)
+        .order('created_at', ascending: false);
+
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<List<Map<String, dynamic>>> getFollowing(
+    String userId,
+  ) async {
+    final rows = await _supabase
+        .from('user_follows')
+        .select('following_id, created_at')
+        .eq('follower_id', userId)
+        .order('created_at', ascending: false);
+
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  // --------------------------------------------------
+  // ROOM SETTINGS
+  // --------------------------------------------------
+
+  Future<void> updateRoomSettings({
+    required String roomId,
+    String? roomMode,
+    String? theme,
+    String? background,
+    String? announcement,
+    bool? isLocked,
+  }) async {
+    await _supabase.rpc(
+      'fresh_update_room_settings',
+      params: {
+        'p_room_id': roomId,
+        'p_room_mode': roomMode,
+        'p_theme': theme,
+        'p_background': background,
+        'p_announcement': announcement,
+        'p_is_locked': isLocked,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>?> getRoomSettings(
+    String roomId,
+  ) async {
+    final row = await _supabase
+        .from('room_settings')
+        .select()
+        .eq('room_id', roomId)
+        .maybeSingle();
+
+    return row == null ? null : Map<String, dynamic>.from(row);
+  }
+
+  Stream<List<Map<String, dynamic>>> watchRoomSettings(
+    String roomId,
+  ) {
+    return _supabase
+        .from('room_settings')
+        .stream(primaryKey: ['room_id'])
+        .eq('room_id', roomId)
+        .map((rows) => rows
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList());
+  }
+
+  // --------------------------------------------------
+  // RED PACK
+  // --------------------------------------------------
+
+  Future<String> createRedPacket({
+    required String roomId,
+    required int totalCoins,
+    required int totalClaims,
+    String message = '',
+  }) async {
+    final result = await _supabase.rpc(
+      'fresh_create_red_packet',
+      params: {
+        'p_room_id': roomId,
+        'p_total_coins': totalCoins,
+        'p_total_claims': totalClaims,
+        'p_message': message,
+      },
+    );
+
+    if (result is Map && result['packet_id'] != null) {
+      return result['packet_id'].toString();
+    }
+
+    throw Exception('Red Pack তৈরি করা যায়নি।');
+  }
+
+  Future<Map<String, dynamic>> claimRedPacket(
+    String packetId,
+  ) async {
+    final result = await _supabase.rpc(
+      'fresh_claim_red_packet',
+      params: {'p_packet_id': packetId},
+    );
+
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+
+    throw Exception('Red Pack Claim করা যায়নি।');
+  }
+
+  Future<List<Map<String, dynamic>>> getRoomRedPackets(
+    String roomId,
+  ) async {
+    final rows = await _supabase
+        .from('room_red_packets')
+        .select()
+        .eq('room_id', roomId)
+        .order('created_at', ascending: false);
+
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Stream<List<Map<String, dynamic>>> watchRoomRedPackets(
+    String roomId,
+  ) {
+    return _supabase
+        .from('room_red_packets')
+        .stream(primaryKey: ['id'])
+        .eq('room_id', roomId)
+        .order('created_at', ascending: false)
+        .map((rows) => rows
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList());
+  }
+
+  // --------------------------------------------------
+  // TREASURE CHEST
+  // --------------------------------------------------
+
+  Future<String> createTreasureChest({
+    required String roomId,
+    required int totalCoins,
+    required int totalWinners,
+  }) async {
+    final result = await _supabase.rpc(
+      'fresh_create_treasure',
+      params: {
+        'p_room_id': roomId,
+        'p_total_coins': totalCoins,
+        'p_total_winners': totalWinners,
+      },
+    );
+
+    if (result is Map && result['chest_id'] != null) {
+      return result['chest_id'].toString();
+    }
+
+    throw Exception('Treasure Chest তৈরি করা যায়নি।');
+  }
+
+  Future<Map<String, dynamic>> claimTreasureChest(
+    String chestId,
+  ) async {
+    final result = await _supabase.rpc(
+      'fresh_claim_treasure',
+      params: {'p_chest_id': chestId},
+    );
+
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+
+    throw Exception('Treasure Chest Claim করা যায়নি।');
+  }
+
+  Future<List<Map<String, dynamic>>> getRoomTreasureChests(
+    String roomId,
+  ) async {
+    final rows = await _supabase
+        .from('room_treasure_chests')
+        .select()
+        .eq('room_id', roomId)
+        .order('created_at', ascending: false);
+
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Stream<List<Map<String, dynamic>>> watchRoomTreasureChests(
+    String roomId,
+  ) {
+    return _supabase
+        .from('room_treasure_chests')
+        .stream(primaryKey: ['id'])
+        .eq('room_id', roomId)
+        .order('created_at', ascending: false)
+        .map((rows) => rows
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList());
+  }
+
+  // --------------------------------------------------
+  // ROOM GAMES
+  // --------------------------------------------------
+
+  Future<String> createRoomGame({
+    required String roomId,
+    required String gameType,
+  }) async {
+    final result = await _supabase.rpc(
+      'fresh_create_room_game',
+      params: {
+        'p_room_id': roomId,
+        'p_game_type': gameType,
+      },
+    );
+
+    if (result is Map && result['game_id'] != null) {
+      return result['game_id'].toString();
+    }
+
+    throw Exception('গেম তৈরি করা যায়নি।');
+  }
+
+  Future<void> joinRoomGame(String gameId) async {
+    await _supabase.rpc(
+      'fresh_join_room_game',
+      params: {'p_game_id': gameId},
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getRoomGames(
+    String roomId,
+  ) async {
+    final rows = await _supabase
+        .from('room_game_sessions')
+        .select()
+        .eq('room_id', roomId)
+        .order('created_at', ascending: false);
+
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Stream<List<Map<String, dynamic>>> watchRoomGames(
+    String roomId,
+  ) {
+    return _supabase
+        .from('room_game_sessions')
+        .stream(primaryKey: ['id'])
+        .eq('room_id', roomId)
+        .order('created_at', ascending: false)
+        .map((rows) => rows
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList());
+  }
+
+  Future<List<Map<String, dynamic>>> getGamePlayers(
+    String gameId,
+  ) async {
+    final rows = await _supabase
+        .from('room_game_players')
+        .select()
+        .eq('game_id', gameId)
+        .order('joined_at');
+
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  // --------------------------------------------------
+  // PK BATTLE
+  // --------------------------------------------------
+
+  Future<String> createRoomPk({
+    required String roomId,
+    String? opponentRoomId,
+  }) async {
+    final result = await _supabase.rpc(
+      'fresh_create_room_pk',
+      params: {
+        'p_room_id': roomId,
+        'p_opponent_room_id': opponentRoomId,
+      },
+    );
+
+    if (result is Map && result['pk_id'] != null) {
+      return result['pk_id'].toString();
+    }
+
+    throw Exception('PK তৈরি করা যায়নি।');
+  }
+
+  Future<List<Map<String, dynamic>>> getRoomPkSessions(
+    String roomId,
+  ) async {
+    final rows = await _supabase
+        .from('room_pk_sessions')
+        .select()
+        .eq('room_id', roomId)
+        .order('created_at', ascending: false);
+
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Stream<List<Map<String, dynamic>>> watchRoomPkSessions(
+    String roomId,
+  ) {
+    return _supabase
+        .from('room_pk_sessions')
+        .stream(primaryKey: ['id'])
+        .eq('room_id', roomId)
+        .order('created_at', ascending: false)
+        .map((rows) => rows
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList());
+  }
+
+  // --------------------------------------------------
+  // ROOM MUSIC
+  // --------------------------------------------------
+
+  Future<String> addRoomMusic({
+    required String roomId,
+    required String title,
+    required String artist,
+    required String audioUrl,
+  }) async {
+    final result = await _supabase.rpc(
+      'fresh_add_room_music',
+      params: {
+        'p_room_id': roomId,
+        'p_title': title,
+        'p_artist': artist,
+        'p_audio_url': audioUrl,
+      },
+    );
+
+    if (result is Map && result['music_id'] != null) {
+      return result['music_id'].toString();
+    }
+
+    throw Exception('মিউজিক Queue-তে যোগ করা যায়নি।');
+  }
+
+  Future<List<Map<String, dynamic>>> getRoomMusicQueue(
+    String roomId,
+  ) async {
+    final rows = await _supabase
+        .from('room_music_queue')
+        .select()
+        .eq('room_id', roomId)
+        .order('created_at');
+
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Stream<List<Map<String, dynamic>>> watchRoomMusicQueue(
+    String roomId,
+  ) {
+    return _supabase
+        .from('room_music_queue')
+        .stream(primaryKey: ['id'])
+        .eq('room_id', roomId)
+        .order('created_at')
+        .map((rows) => rows
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList());
   }
 }
