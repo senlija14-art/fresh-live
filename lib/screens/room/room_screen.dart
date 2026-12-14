@@ -79,6 +79,10 @@ class _RoomScreenState extends State<RoomScreen> {
       _pkSubscription;
   StreamSubscription<List<Map<String, dynamic>>>?
       _musicSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>?
+      _roomMuteSubscription;
+
+  bool _roomMuted = false;
 
   Map<int, Map<String, dynamic>> _seatProfiles = {};
 
@@ -119,6 +123,7 @@ class _RoomScreenState extends State<RoomScreen> {
       _watchGames();
       _watchPkSessions();
       _watchMusicQueue();
+      _watchRoomMutes();
       _loadRoomSettings();
     });
   }
@@ -359,7 +364,6 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     final userId = RoomDataService.instance.currentUserId;
-
     if (userId == null) {
       showMessage('প্রথমে লগইন করুন।');
       return;
@@ -369,14 +373,14 @@ class _RoomScreenState extends State<RoomScreen> {
     final occupant = _seatProfiles[seatNumber];
     final occupantId = occupant?['user_id']?.toString();
 
-    if (occupantId != null && occupantId != userId) {
-      showMessage('এই সিটে অন্য একজন বসে আছেন।');
+    // Occupied seats open the occupant profile; tapping never removes a user.
+    if (occupant != null && occupantId != null && occupantId.isNotEmpty) {
+      await _showUserProfile(occupant);
       return;
     }
 
     try {
       final permission = await Permission.microphone.request();
-
       if (!permission.isGranted) {
         if (permission.isPermanentlyDenied) {
           showMessage('Settings থেকে Microphone অনুমতি দিন।');
@@ -387,24 +391,7 @@ class _RoomScreenState extends State<RoomScreen> {
         return;
       }
 
-      if (_mySeat == index &&
-          ZegoService.instance.isPublishing) {
-        await ZegoService.instance.stopTalking();
-        await RoomDataService.instance.leaveSeat(_roomID);
-
-        if (!mounted) return;
-
-        setState(() {
-          _mySeat = null;
-          micSeats = List<bool>.filled(micSeats.length, false);
-        });
-
-        await _loadRoomSeats();
-        showMessage('আপনি সিট ছেড়ে দিয়েছেন।');
-        return;
-      }
-
-      if (_mySeat != null && _mySeat != index) {
+      if (_mySeat != null) {
         await ZegoService.instance.stopTalking();
         await RoomDataService.instance.leaveSeat(_roomID);
       }
@@ -416,24 +403,44 @@ class _RoomScreenState extends State<RoomScreen> {
 
       try {
         await ZegoService.instance.startTalking();
+        await ZegoService.instance.setMicrophoneMuted(_muted || _roomMuted);
       } catch (e) {
         await RoomDataService.instance.leaveSeat(_roomID);
         rethrow;
       }
 
       if (!mounted) return;
-
       setState(() {
         _mySeat = index;
         micSeats = List<bool>.filled(micSeats.length, false);
         micSeats[index] = true;
       });
-
       await _loadRoomSeats();
-      showMessage('মাইক্রোফোন চালু হয়েছে।');
+      showMessage('আপনি সিটে বসেছেন।');
     } catch (e) {
       if (!mounted) return;
       showMessage('সিট/মাইক্রোফোন চালু হয়নি: $e');
+    }
+  }
+
+  Future<void> _leaveMySeat() async {
+    if (_mySeat == null) {
+      showMessage('আপনি কোনো সিটে বসে নেই।');
+      return;
+    }
+    try {
+      await ZegoService.instance.stopTalking();
+      await RoomDataService.instance.leaveSeat(_roomID);
+      if (!mounted) return;
+      setState(() {
+        _mySeat = null;
+        _muted = false;
+        micSeats = List<bool>.filled(micSeats.length, false);
+      });
+      await _loadRoomSeats();
+      showMessage('আপনি সিট ছেড়ে দিয়েছেন।');
+    } catch (e) {
+      if (mounted) showMessage('সিট ছাড়া যায়নি: $e');
     }
   }
 
@@ -442,12 +449,57 @@ class _RoomScreenState extends State<RoomScreen> {
       showMessage('আগে রুমে সংযোগ করুন।');
       return;
     }
-
-    if (_mySeat != null) {
-      await _toggleMicrophone(_mySeat!);
-    } else {
-      showMessage('আগে একটি খালি সিটে বসুন।');
+    if (_mySeat == null || !ZegoService.instance.isPublishing) {
+      showMessage('আগে একটি সিটে বসুন।');
+      return;
     }
+    if (_roomMuted) {
+      showMessage(
+        'Room Admin আপনার মাইক্রোফোন Mute করেছেন।',
+      );
+      return;
+    }
+    try {
+      final nextMuted = !_muted;
+      await ZegoService.instance.setMicrophoneMuted(nextMuted);
+      if (!mounted) return;
+      setState(() => _muted = nextMuted);
+      showMessage(
+        nextMuted
+            ? 'আপনার মাইক্রোফোন Mute হয়েছে।'
+            : 'আপনার মাইক্রোফোন Unmute হয়েছে।',
+      );
+    } catch (e) {
+      if (mounted) showMessage('মাইক্রোফোন পরিবর্তন হয়নি: $e');
+    }
+  }
+
+  void _watchRoomMutes() {
+    _roomMuteSubscription?.cancel();
+    _roomMuteSubscription =
+        RoomDataService.instance.watchRoomMutes(_roomID).listen(
+      (rows) async {
+        final myId = RoomDataService.instance.currentUserId;
+        final forcedMuted = myId != null &&
+            rows.any((row) => row['user_id']?.toString() == myId);
+        if (!mounted) return;
+        if (_roomMuted != forcedMuted) {
+          setState(() => _roomMuted = forcedMuted);
+        }
+        if (_mySeat != null && ZegoService.instance.isPublishing) {
+          try {
+            await ZegoService.instance.setMicrophoneMuted(
+              _muted || forcedMuted,
+            );
+          } catch (e) {
+            debugPrint('Room mute apply error: $e');
+          }
+        }
+      },
+      onError: (error) {
+        debugPrint('Room mute realtime error: $error');
+      },
+    );
   }
 
   void _openMyProfile() {
@@ -2244,11 +2296,16 @@ class _RoomScreenState extends State<RoomScreen> {
     final recipients = _seatProfiles.entries
         .where((entry) => entry.value['user_id'] != myId)
         .toList();
-
-    if (recipients.isEmpty) {
-      showMessage('গিফট দেওয়ার জন্য অন্য ইউজার নেই।');
-      return;
-    }
+    final selfProfile = <String, dynamic>{
+      'user_id': myId,
+      'public_id': _displayUserId,
+      'display_name': '$_displayUserName (আপনি)',
+      'photo_url': _displayPhotoUrl,
+      'selected_frame': _displaySelectedFrame,
+      'coin_balance': _displayCoins,
+      'sending_level': _displaySendingLevel,
+      'receiving_level': _displayReceivingLevel,
+    };
 
     final selected =
         await showModalBottomSheet<Map<String, dynamic>>(
@@ -2269,6 +2326,27 @@ class _RoomScreenState extends State<RoomScreen> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+              ),
+              ListTile(
+                leading: _withVipFrame(
+                  frameId: _displaySelectedFrame,
+                  size: 42,
+                  child: CircleAvatar(
+                    radius: 21,
+                    backgroundColor: brightGreen,
+                    backgroundImage: _displayPhotoUrl.isNotEmpty
+                        ? NetworkImage(_displayPhotoUrl)
+                        : null,
+                    child: _displayPhotoUrl.isEmpty
+                        ? const Icon(Icons.person, color: Colors.white)
+                        : null,
+                  ),
+                ),
+                title: Text('$_displayUserName (আপনি)',
+                    style: const TextStyle(color: Colors.white)),
+                subtitle: _buildIdWithFrame(_displayUserId, _displaySelectedFrame),
+                trailing: const Icon(Icons.card_giftcard, color: Colors.amber),
+                onTap: () => Navigator.pop(sheetContext, selfProfile),
               ),
               ...recipients.map((entry) {
                 final profile = entry.value;
@@ -2663,6 +2741,7 @@ class _RoomScreenState extends State<RoomScreen> {
     _gameSubscription?.cancel();
     _pkSubscription?.cancel();
     _musicSubscription?.cancel();
+    _roomMuteSubscription?.cancel();
 
     _chatController.dispose();
     _chatScrollController.dispose();
@@ -2983,6 +3062,19 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 ),
               ),
+              if (_mySeat != null)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                    child: TextButton.icon(
+                      onPressed: _leaveMySeat,
+                      icon: const Icon(Icons.exit_to_app, color: Colors.orangeAccent, size: 17),
+                      label: const Text('Leave Seat',
+                          style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 2, 14, 4),
                 child: Row(
@@ -3079,8 +3171,8 @@ class _RoomScreenState extends State<RoomScreen> {
                     Expanded(child: bottomButton(Icons.card_giftcard, 'Gift', _openGiftDialog, highlight: true)),
                     Expanded(
                       child: bottomButton(
-                        ZegoService.instance.isPublishing ? Icons.mic : Icons.mic_off,
-                        'Mic',
+                        _muted || _roomMuted ? Icons.mic_off : Icons.mic,
+                        _roomMuted ? 'Muted' : (_muted ? 'Unmute' : 'Mute'),
                         _toggleSound,
                       ),
                     ),
