@@ -39,6 +39,8 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _connecting = true;
   bool _roomConnected = false;
   bool _leaving = false;
+  bool _roomLocked = false;
+  bool _muted = false;
 
   int? _mySeat;
 
@@ -47,6 +49,7 @@ class _RoomScreenState extends State<RoomScreen> {
   String _displayCoverPhoto = '';
   String _displayPhotoUrl = '';
   String _displaySelectedFrame = '';
+  String _roomAnnouncement = '';
 
   int _displayCoins = 100000;
   int _displaySendingLevel = 0;
@@ -62,8 +65,28 @@ class _RoomScreenState extends State<RoomScreen> {
 
   StreamSubscription<List<Map<String, dynamic>>>?
       _seatSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>?
+      _chatSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>?
+      _settingsSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>?
+      _redPacketSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>?
+      _treasureSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>?
+      _gameSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>?
+      _pkSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>?
+      _musicSubscription;
 
   Map<int, Map<String, dynamic>> _seatProfiles = {};
+
+  List<Map<String, dynamic>> _redPackets = [];
+  List<Map<String, dynamic>> _treasures = [];
+  List<Map<String, dynamic>> _games = [];
+  List<Map<String, dynamic>> _pkSessions = [];
+  List<Map<String, dynamic>> _musicQueue = [];
 
   String get _roomID {
     if (widget.roomID.trim().isNotEmpty) {
@@ -89,6 +112,14 @@ class _RoomScreenState extends State<RoomScreen> {
       _connectToRoom();
       _loadRoomSeats();
       _watchRoomSeats();
+      _watchRoomMessages();
+      _watchRoomSettings();
+      _watchRedPackets();
+      _watchTreasures();
+      _watchGames();
+      _watchPkSessions();
+      _watchMusicQueue();
+      _loadRoomSettings();
     });
   }
 
@@ -97,9 +128,7 @@ class _RoomScreenState extends State<RoomScreen> {
     required double size,
     required Widget child,
   }) {
-    if (frameId.trim().isEmpty) {
-      return child;
-    }
+    if (frameId.trim().isEmpty) return child;
 
     return VipFrameAvatar(
       frameId: frameId,
@@ -142,9 +171,7 @@ class _RoomScreenState extends State<RoomScreen> {
       final profile =
           await RoomDataService.instance.ensureProfile();
 
-      final user =
-          Supabase.instance.client.auth.currentUser;
-
+      final user = Supabase.instance.client.auth.currentUser;
       if (user == null || !mounted) return;
 
       final publicIdRow = await Supabase.instance.client
@@ -161,8 +188,7 @@ class _RoomScreenState extends State<RoomScreen> {
             : publicIdRow['public_id'].toString();
 
         _displayUserName =
-            (profile['display_name'] ?? 'Fresh Live User')
-                .toString();
+            (profile['display_name'] ?? 'Fresh Live User').toString();
 
         _displayCoverPhoto =
             (profile['cover_photo_url'] ?? '').toString();
@@ -173,23 +199,20 @@ class _RoomScreenState extends State<RoomScreen> {
         _displaySelectedFrame =
             (profile['selected_frame'] ?? '').toString();
 
-        _displayCoins =
-            int.tryParse(
-                  (profile['coin_balance'] ?? 100000).toString(),
-                ) ??
-                100000;
+        _displayCoins = int.tryParse(
+              (profile['coin_balance'] ?? 100000).toString(),
+            ) ??
+            100000;
 
-        _displaySendingLevel =
-            int.tryParse(
-                  (profile['sending_level'] ?? 0).toString(),
-                ) ??
-                0;
+        _displaySendingLevel = int.tryParse(
+              (profile['sending_level'] ?? 0).toString(),
+            ) ??
+            0;
 
-        _displayReceivingLevel =
-            int.tryParse(
-                  (profile['receiving_level'] ?? 0).toString(),
-                ) ??
-                0;
+        _displayReceivingLevel = int.tryParse(
+              (profile['receiving_level'] ?? 0).toString(),
+            ) ??
+            0;
       });
     } catch (e) {
       debugPrint('Profile error: $e');
@@ -200,8 +223,7 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       await _loadCurrentProfile();
 
-      final user =
-          Supabase.instance.client.auth.currentUser;
+      final user = Supabase.instance.client.auth.currentUser;
 
       if (user == null) {
         throw Exception('প্রথমে Google দিয়ে লগইন করুন।');
@@ -244,7 +266,6 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       final rows =
           await RoomDataService.instance.getRoomSeats(_roomID);
-
       await _updateSeatProfiles(rows);
     } catch (e) {
       debugPrint('Seat loading error: $e');
@@ -294,7 +315,6 @@ class _RoomScreenState extends State<RoomScreen> {
       for (final row in rows) {
         final number =
             int.tryParse(row['seat_number'].toString());
-
         final userId = row['user_id'].toString();
 
         if (number == null) continue;
@@ -324,8 +344,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
         micSeats = List<bool>.generate(
           micSeats.length,
-          (index) =>
-              updated[index + 1]?['user_id'] == myId,
+          (index) => updated[index + 1]?['user_id'] == myId,
         );
       });
     } catch (e) {
@@ -356,8 +375,7 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     try {
-      final permission =
-          await Permission.microphone.request();
+      final permission = await Permission.microphone.request();
 
       if (!permission.isGranted) {
         if (permission.isPermanentlyDenied) {
@@ -433,8 +451,7 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   void _openMyProfile() {
-    final user =
-        Supabase.instance.client.auth.currentUser;
+    final user = Supabase.instance.client.auth.currentUser;
 
     if (user == null) {
       showMessage('প্রথমে লগইন করুন।');
@@ -454,241 +471,6 @@ class _RoomScreenState extends State<RoomScreen> {
     });
   }
 
-  Widget _levelBadge({
-    required IconData icon,
-    required String title,
-    required int level,
-    required Color color,
-  }) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 8,
-          vertical: 10,
-        ),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              color.withOpacity(0.24),
-              const Color(0xFF063323),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(
-            color: color.withOpacity(0.55),
-          ),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(height: 5),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: color,
-                fontSize: 9,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              'LV $level',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 17,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLevelShowcase({
-    required String photo,
-    required String frameId,
-    required String otherPhoto,
-    required String otherFrameId,
-    required int sendingLevel,
-    required int receivingLevel,
-  }) {
-    Widget avatar(String image, String frame) {
-      return _withVipFrame(
-        frameId: frame,
-        size: 76,
-        child: Container(
-          width: 66,
-          height: 66,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: const Color(0xFFB6FFE0),
-              width: 2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: brightGreen.withOpacity(0.3),
-                blurRadius: 12,
-              ),
-            ],
-          ),
-          child: CircleAvatar(
-            radius: 32,
-            backgroundColor: mainGreen,
-            backgroundImage:
-                image.isNotEmpty ? NetworkImage(image) : null,
-            child: image.isEmpty
-                ? const Icon(
-                    Icons.person,
-                    color: Colors.white,
-                    size: 32,
-                  )
-                : null,
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 17,
-      ),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF075B3B),
-            Color(0xFF063323),
-            Color(0xFF00452D),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(25),
-        border: Border.all(
-          color: brightGreen.withOpacity(0.75),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: brightGreen.withOpacity(0.20),
-            blurRadius: 17,
-            spreadRadius: 1,
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              children: [
-                avatar(photo, frameId),
-                const SizedBox(height: 7),
-                const Text(
-                  'SENDING',
-                  style: TextStyle(
-                    color: Color(0xFFB9FFE0),
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'LV $sendingLevel',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            width: 104,
-            height: 104,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  brightGreen.withOpacity(0.25),
-                  darkGreen.withOpacity(0.4),
-                ],
-              ),
-              border: Border.all(
-                color: brightGreen.withOpacity(0.65),
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: brightGreen.withOpacity(0.2),
-                  blurRadius: 18,
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.favorite,
-                  color: Color(0xFF8BFFC9),
-                  size: 39,
-                ),
-                const SizedBox(height: 2),
-                const Icon(
-                  Icons.auto_awesome,
-                  color: Colors.white,
-                  size: 17,
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'LV $sendingLevel / $receivingLevel',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Column(
-              children: [
-                avatar(otherPhoto, otherFrameId),
-                const SizedBox(height: 7),
-                const Text(
-                  'RECEIVING',
-                  style: TextStyle(
-                    color: Color(0xFFB9FFE0),
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'LV $receivingLevel',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _profileActionButton({
     required IconData icon,
     required String label,
@@ -696,23 +478,14 @@ class _RoomScreenState extends State<RoomScreen> {
   }) {
     return OutlinedButton.icon(
       onPressed: onTap,
-      icon: Icon(
-        icon,
-        size: 17,
-        color: brightGreen,
-      ),
+      icon: Icon(icon, size: 17, color: brightGreen),
       label: Text(
         label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 12,
-        ),
+        style: const TextStyle(color: Colors.white, fontSize: 12),
       ),
       style: OutlinedButton.styleFrom(
         foregroundColor: brightGreen,
-        side: BorderSide(
-          color: brightGreen.withOpacity(0.55),
-        ),
+        side: BorderSide(color: brightGreen.withOpacity(0.55)),
         padding: const EdgeInsets.symmetric(
           horizontal: 10,
           vertical: 9,
@@ -735,9 +508,7 @@ class _RoomScreenState extends State<RoomScreen> {
       decoration: BoxDecoration(
         color: color.withOpacity(0.13),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: color.withOpacity(0.55),
-        ),
+        border: Border.all(color: color.withOpacity(0.55)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -783,21 +554,9 @@ class _RoomScreenState extends State<RoomScreen> {
                       const Color(0xFF075B3B),
                     ],
                   ),
-                  border: Border.all(
-                    color: color.withOpacity(0.65),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: color.withOpacity(0.16),
-                      blurRadius: 10,
-                    ),
-                  ],
+                  border: Border.all(color: color.withOpacity(0.65)),
                 ),
-                child: Icon(
-                  icon,
-                  color: Colors.white,
-                  size: 23,
-                ),
+                child: Icon(icon, color: Colors.white, size: 23),
               ),
               const SizedBox(height: 6),
               Text(
@@ -819,24 +578,21 @@ class _RoomScreenState extends State<RoomScreen> {
     Map<String, dynamic> profile,
   ) async {
     final userId = (profile['user_id'] ?? '').toString();
-
     if (userId.isEmpty) return;
 
     var publicId = (profile['public_id'] ?? '').toString();
 
     if (publicId.isEmpty || publicId == '—') {
       try {
-        final publicIdRow = await Supabase.instance.client
+        final row = await Supabase.instance.client
             .from('user_public_ids')
             .select('public_id')
             .eq('user_id', userId)
             .maybeSingle();
 
-        publicId = publicIdRow == null
-            ? '—'
-            : publicIdRow['public_id'].toString();
-      } catch (e) {
-        debugPrint('Public ID loading error: $e');
+        publicId =
+            row == null ? '—' : row['public_id'].toString();
+      } catch (_) {
         publicId = '—';
       }
     }
@@ -846,20 +602,23 @@ class _RoomScreenState extends State<RoomScreen> {
 
     var canManage = false;
     var isMuted = false;
+    var following = false;
 
     if (!isSelf && myId != null) {
       try {
         canManage =
             await RoomDataService.instance.canManageRoom(_roomID);
 
-        if (canManage) {
-          final mutedUsers =
-              await RoomDataService.instance.getMutedUsers(_roomID);
+        following =
+            await RoomDataService.instance.isFollowing(userId);
 
-          isMuted = mutedUsers.contains(userId);
+        if (canManage) {
+          final muted =
+              await RoomDataService.instance.getMutedUsers(_roomID);
+          isMuted = muted.contains(userId);
         }
       } catch (e) {
-        debugPrint('Room permission loading error: $e');
+        debugPrint('Profile status error: $e');
       }
     }
 
@@ -867,23 +626,14 @@ class _RoomScreenState extends State<RoomScreen> {
 
     final name =
         (profile['display_name'] ?? 'Fresh Live User').toString();
-
-    final photo =
-        (profile['photo_url'] ?? '').toString();
-
-    final selectedFrame =
+    final photo = (profile['photo_url'] ?? '').toString();
+    final frameId =
         (profile['selected_frame'] ?? '').toString();
 
     final sendingLevel =
         int.tryParse((profile['sending_level'] ?? 0).toString()) ?? 0;
-
     final receivingLevel =
         int.tryParse((profile['receiving_level'] ?? 0).toString()) ?? 0;
-
-    final otherPhoto = _displayPhotoUrl;
-    final otherFrame = _displaySelectedFrame;
-
-    if (!mounted) return;
 
     showModalBottomSheet(
       context: context,
@@ -893,7 +643,8 @@ class _RoomScreenState extends State<RoomScreen> {
         return SafeArea(
           child: Container(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(sheetContext).size.height * 0.92,
+              maxHeight:
+                  MediaQuery.of(sheetContext).size.height * 0.92,
             ),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
@@ -923,49 +674,24 @@ class _RoomScreenState extends State<RoomScreen> {
                     ),
                   ),
                   const SizedBox(height: 18),
-
-                  // বড় প্রোফাইল ছবি ও VIP ফ্রেম
-                  Container(
-                    width: 132,
-                    height: 132,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: brightGreen.withOpacity(0.12),
-                      border: Border.all(
-                        color: brightGreen.withOpacity(0.8),
-                        width: 2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: brightGreen.withOpacity(0.25),
-                          blurRadius: 22,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                    ),
-                    child: Center(
-                      child: _withVipFrame(
-                        frameId: selectedFrame,
-                        size: 120,
-                        child: CircleAvatar(
-                          radius: 52,
-                          backgroundColor: mainGreen,
-                          backgroundImage:
-                              photo.isNotEmpty ? NetworkImage(photo) : null,
-                          child: photo.isEmpty
-                              ? const Icon(
-                                  Icons.person,
-                                  color: Colors.white,
-                                  size: 50,
-                                )
-                              : null,
-                        ),
-                      ),
+                  _withVipFrame(
+                    frameId: frameId,
+                    size: 126,
+                    child: CircleAvatar(
+                      radius: 54,
+                      backgroundColor: mainGreen,
+                      backgroundImage:
+                          photo.isNotEmpty ? NetworkImage(photo) : null,
+                      child: photo.isEmpty
+                          ? const Icon(
+                              Icons.person,
+                              color: Colors.white,
+                              size: 50,
+                            )
+                          : null,
                     ),
                   ),
-
                   const SizedBox(height: 13),
-
                   Text(
                     name,
                     textAlign: TextAlign.center,
@@ -975,35 +701,20 @@ class _RoomScreenState extends State<RoomScreen> {
                       fontWeight: FontWeight.w900,
                     ),
                   ),
-
                   const SizedBox(height: 8),
-
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 18,
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [
-                          Color(0xFF0A6846),
-                          Color(0xFF063323),
-                        ],
-                      ),
+                      color: darkGreen,
                       borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: brightGreen.withOpacity(0.65),
-                      ),
+                      border: Border.all(color: brightGreen),
                     ),
-                    child: _buildIdWithFrame(
-                      publicId,
-                      selectedFrame,
-                    ),
+                    child: _buildIdWithFrame(publicId, frameId),
                   ),
-
                   const SizedBox(height: 15),
-
-                  // লেভেল ব্যাজ
                   Wrap(
                     alignment: WrapAlignment.center,
                     spacing: 8,
@@ -1021,22 +732,7 @@ class _RoomScreenState extends State<RoomScreen> {
                       ),
                     ],
                   ),
-
-                  const SizedBox(height: 17),
-
-                  // দুই পাশের ছবি ও মাঝখানে হার্ট
-                  _buildLevelShowcase(
-                    photo: photo,
-                    frameId: selectedFrame,
-                    otherPhoto: otherPhoto,
-                    otherFrameId: otherFrame,
-                    sendingLevel: sendingLevel,
-                    receivingLevel: receivingLevel,
-                  ),
-
                   const SizedBox(height: 18),
-
-                  // Follow, Hi, Mention, Gift
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 5,
@@ -1052,14 +748,13 @@ class _RoomScreenState extends State<RoomScreen> {
                     child: Row(
                       children: [
                         _profileBottomIcon(
-                          icon: Icons.person_add_alt_1,
-                          label: 'Follow',
-                          color: brightGreen,
-                          onTap: () {
+                          icon: following
+                              ? Icons.person_remove
+                              : Icons.person_add_alt_1,
+                          label: following ? 'Following' : 'Follow',
+                          onTap: () async {
                             Navigator.pop(sheetContext);
-                            showMessage(
-                              'Follow সিস্টেম পরবর্তী ধাপে যুক্ত করা হবে।',
-                            );
+                            await _toggleFollow(userId, following);
                           },
                         ),
                         _profileBottomIcon(
@@ -1068,11 +763,7 @@ class _RoomScreenState extends State<RoomScreen> {
                           color: const Color(0xFFFFD166),
                           onTap: () {
                             Navigator.pop(sheetContext);
-                            _addLocalMessage(
-                              '👋 Hi!',
-                              _displayUserName,
-                            );
-                            showMessage('Hi পাঠানো হয়েছে!');
+                            _sendHiToUser(name);
                           },
                         ),
                         _profileBottomIcon(
@@ -1081,9 +772,7 @@ class _RoomScreenState extends State<RoomScreen> {
                           color: const Color(0xFF75C8FF),
                           onTap: () {
                             Navigator.pop(sheetContext);
-                            _openChat(
-                              initialText: '@$name ',
-                            );
+                            _openChat(initialText: '@$name ');
                           },
                         ),
                         _profileBottomIcon(
@@ -1092,7 +781,6 @@ class _RoomScreenState extends State<RoomScreen> {
                           color: const Color(0xFFFF9E80),
                           onTap: () {
                             Navigator.pop(sheetContext);
-
                             showRoomGiftDialog(
                               context: context,
                               receiverId: userId,
@@ -1108,11 +796,9 @@ class _RoomScreenState extends State<RoomScreen> {
                       ],
                     ),
                   ),
-
                   if (!isSelf) ...[
                     const SizedBox(height: 17),
-
-                    if (canManage) ...[
+                    if (canManage)
                       Wrap(
                         alignment: WrapAlignment.center,
                         spacing: 8,
@@ -1122,9 +808,8 @@ class _RoomScreenState extends State<RoomScreen> {
                             icon: isMuted
                                 ? Icons.volume_up
                                 : Icons.volume_off,
-                            label: isMuted
-                                ? 'Unmute User'
-                                : 'Mute User',
+                            label:
+                                isMuted ? 'Unmute User' : 'Mute User',
                             onTap: () {
                               Navigator.pop(sheetContext);
                               _changeRoomMute(userId, !isMuted);
@@ -1156,10 +841,7 @@ class _RoomScreenState extends State<RoomScreen> {
                           ),
                         ],
                       ),
-                    ],
-
                     const SizedBox(height: 9),
-
                     _profileActionButton(
                       icon: Icons.flag_outlined,
                       label: 'Report User',
@@ -1176,6 +858,23 @@ class _RoomScreenState extends State<RoomScreen> {
         );
       },
     );
+  }
+
+  Future<void> _toggleFollow(
+    String userId,
+    bool currentlyFollowing,
+  ) async {
+    try {
+      if (currentlyFollowing) {
+        await RoomDataService.instance.unfollowUser(userId);
+        showMessage('Unfollow করা হয়েছে।');
+      } else {
+        await RoomDataService.instance.followUser(userId);
+        showMessage('Follow করা হয়েছে।');
+      }
+    } catch (e) {
+      showMessage('Follow পরিবর্তন করা যায়নি: $e');
+    }
   }
 
   Future<void> _changeRoomMute(
@@ -1197,9 +896,7 @@ class _RoomScreenState extends State<RoomScreen> {
         );
       }
     } catch (e) {
-      if (mounted) {
-        showMessage('Mute পরিবর্তন হয়নি: $e');
-      }
+      if (mounted) showMessage('Mute পরিবর্তন হয়নি: $e');
     }
   }
 
@@ -1207,33 +904,9 @@ class _RoomScreenState extends State<RoomScreen> {
     String userId,
     String name,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: mainGreen,
-          title: const Text(
-            'রুম থেকে Block করবেন?',
-            style: TextStyle(color: Colors.white),
-          ),
-          content: Text(
-            '$name-কে শুধু এই রুমে ব্লক করা হবে। অন্য রুমে তার অ্যাকাউন্ট ব্লক হবে না।',
-            style: const TextStyle(color: Colors.white70),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, true),
-              child: const Text('Block'),
-            ),
-          ],
-        );
-      },
+    final confirmed = await _confirm(
+      'রুম থেকে Block করবেন?',
+      '$name-কে শুধু এই রুমে ব্লক করা হবে।',
     );
 
     if (confirmed != true) return;
@@ -1243,16 +916,10 @@ class _RoomScreenState extends State<RoomScreen> {
         roomId: _roomID,
         userId: userId,
       );
-
       await _loadRoomSeats();
-
-      if (mounted) {
-        showMessage('$name-কে এই রুমে Block করা হয়েছে।');
-      }
+      if (mounted) showMessage('$name-কে এই রুমে Block করা হয়েছে।');
     } catch (e) {
-      if (mounted) {
-        showMessage('Block করা যায়নি: $e');
-      }
+      if (mounted) showMessage('Block করা যায়নি: $e');
     }
   }
 
@@ -1260,33 +927,9 @@ class _RoomScreenState extends State<RoomScreen> {
     String userId,
     String name,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: mainGreen,
-          title: const Text(
-            'Make Admin',
-            style: TextStyle(color: Colors.white),
-          ),
-          content: Text(
-            '$name-কে এই রুমের Admin করবেন?',
-            style: const TextStyle(color: Colors.white70),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, true),
-              child: const Text('Confirm'),
-            ),
-          ],
-        );
-      },
+    final confirmed = await _confirm(
+      'Make Admin',
+      '$name-কে এই রুমের Admin করবেন?',
     );
 
     if (confirmed != true) return;
@@ -1297,14 +940,9 @@ class _RoomScreenState extends State<RoomScreen> {
         userId: userId,
         makeAdmin: true,
       );
-
-      if (mounted) {
-        showMessage('$name এখন এই রুমের Admin।');
-      }
+      if (mounted) showMessage('$name এখন এই রুমের Admin।');
     } catch (e) {
-      if (mounted) {
-        showMessage('Admin করা যায়নি: $e');
-      }
+      if (mounted) showMessage('Admin করা যায়নি: $e');
     }
   }
 
@@ -1317,14 +955,9 @@ class _RoomScreenState extends State<RoomScreen> {
         roomId: _roomID,
         userId: userId,
       );
-
-      if (mounted) {
-        showMessage('$name-কে এই রুমের VIP করা হয়েছে।');
-      }
+      if (mounted) showMessage('$name-কে এই রুমের VIP করা হয়েছে।');
     } catch (e) {
-      if (mounted) {
-        showMessage('VIP করা যায়নি: $e');
-      }
+      if (mounted) showMessage('VIP করা যায়নি: $e');
     }
   }
 
@@ -1351,12 +984,6 @@ class _RoomScreenState extends State<RoomScreen> {
             decoration: const InputDecoration(
               hintText: 'রিপোর্টের কারণ লিখুন',
               hintStyle: TextStyle(color: Colors.white54),
-              enabledBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: brightGreen),
-              ),
-              focusedBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: brightGreen),
-              ),
             ),
           ),
           actions: [
@@ -1367,7 +994,6 @@ class _RoomScreenState extends State<RoomScreen> {
             ElevatedButton(
               onPressed: () {
                 final value = controller.text.trim();
-
                 if (value.isNotEmpty) {
                   Navigator.pop(dialogContext, value);
                 }
@@ -1389,20 +1015,83 @@ class _RoomScreenState extends State<RoomScreen> {
         userId: userId,
         reason: reason.trim(),
       );
-
-      if (mounted) {
-        showMessage('$name-এর বিরুদ্ধে রিপোর্ট পাঠানো হয়েছে।');
-      }
+      if (mounted) showMessage('$name-এর বিরুদ্ধে রিপোর্ট পাঠানো হয়েছে।');
     } catch (e) {
-      if (mounted) {
-        showMessage('রিপোর্ট পাঠানো যায়নি: $e');
-      }
+      if (mounted) showMessage('রিপোর্ট পাঠানো যায়নি: $e');
     }
   }
 
+  Future<bool?> _confirm(String title, String message) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: mainGreen,
+          title: Text(title, style: const TextStyle(color: Colors.white)),
+          content: Text(
+            message,
+            style: const TextStyle(color: Colors.white70),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Confirm'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // ---------------- CHAT: SUPABASE REALTIME ----------------
+
+  void _watchRoomMessages() {
+    _chatSubscription?.cancel();
+
+    _chatSubscription =
+        RoomDataService.instance.watchRoomMessages(_roomID).listen(
+      (rows) {
+        if (!mounted) return;
+
+        final loaded = rows.map((row) {
+          return {
+            'name': (row['display_name'] ?? 'User').toString(),
+            'message': (row['message'] ?? '').toString(),
+          };
+        }).toList();
+
+        setState(() {
+          _messages
+            ..clear()
+            ..addAll(loaded);
+        });
+
+        _scrollChatToBottom();
+      },
+      onError: (error) {
+        debugPrint('Chat realtime error: $error');
+      },
+    );
+  }
+
   void _sendHi() {
-    _addLocalMessage('👋 Hi!', _displayUserName);
-    showMessage('Hi পাঠানো হয়েছে!');
+    _sendHiToUser(_displayUserName);
+  }
+
+  Future<void> _sendHiToUser(String senderName) async {
+    try {
+      await RoomDataService.instance.sendRoomHi(
+        roomId: _roomID,
+        displayName: _displayUserName,
+      );
+      if (mounted) showMessage('Hi পাঠানো হয়েছে।');
+    } catch (e) {
+      if (mounted) showMessage('Hi পাঠানো যায়নি: $e');
+    }
   }
 
   Future<void> _openChat({String initialText = ''}) async {
@@ -1448,8 +1137,7 @@ class _RoomScreenState extends State<RoomScreen> {
                   style: const TextStyle(color: Colors.white),
                   decoration: InputDecoration(
                     hintText: 'আপনার মেসেজ লিখুন...',
-                    hintStyle:
-                        const TextStyle(color: Colors.white54),
+                    hintStyle: const TextStyle(color: Colors.white54),
                     filled: true,
                     fillColor: darkGreen,
                     border: OutlineInputBorder(
@@ -1457,9 +1145,11 @@ class _RoomScreenState extends State<RoomScreen> {
                       borderSide: BorderSide.none,
                     ),
                     suffixIcon: IconButton(
-                      onPressed: () {
-                        _sendChatMessage();
-                        Navigator.pop(sheetContext);
+                      onPressed: () async {
+                        await _sendChatMessage();
+                        if (sheetContext.mounted) {
+                          Navigator.pop(sheetContext);
+                        }
                       },
                       icon: const Icon(
                         Icons.send,
@@ -1467,9 +1157,11 @@ class _RoomScreenState extends State<RoomScreen> {
                       ),
                     ),
                   ),
-                  onSubmitted: (_) {
-                    _sendChatMessage();
-                    Navigator.pop(sheetContext);
+                  onSubmitted: (_) async {
+                    await _sendChatMessage();
+                    if (sheetContext.mounted) {
+                      Navigator.pop(sheetContext);
+                    }
                   },
                 ),
               ],
@@ -1480,25 +1172,24 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  void _sendChatMessage() {
+  Future<void> _sendChatMessage() async {
     final message = _chatController.text.trim();
-
     if (message.isEmpty) return;
 
-    _addLocalMessage(message, _displayUserName);
-    showMessage('মেসেজ যোগ করা হয়েছে।');
+    try {
+      await RoomDataService.instance.sendRoomMessage(
+        roomId: _roomID,
+        message: message,
+        displayName: _displayUserName,
+      );
+
+      _chatController.clear();
+    } catch (e) {
+      if (mounted) showMessage('মেসেজ পাঠানো যায়নি: $e');
+    }
   }
 
-  void _addLocalMessage(String message, String sender) {
-    if (!mounted) return;
-
-    setState(() {
-      _messages.add({
-        'name': sender,
-        'message': message,
-      });
-    });
-
+  void _scrollChatToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_chatScrollController.hasClients) {
         _chatScrollController.animateTo(
@@ -1510,7 +1201,695 @@ class _RoomScreenState extends State<RoomScreen> {
     });
   }
 
-  void _openGames() {
+  // ---------------- ROOM SETTINGS ----------------
+
+  Future<void> _loadRoomSettings() async {
+    try {
+      final settings =
+          await RoomDataService.instance.getRoomSettings(_roomID);
+
+      if (settings == null || !mounted) return;
+
+      setState(() {
+        _roomLocked = settings['is_locked'] == true;
+        _roomAnnouncement =
+            (settings['announcement'] ?? '').toString();
+      });
+    } catch (e) {
+      debugPrint('Room settings loading error: $e');
+    }
+  }
+
+  void _watchRoomSettings() {
+    _settingsSubscription?.cancel();
+
+    _settingsSubscription =
+        RoomDataService.instance.watchRoomSettings(_roomID).listen(
+      (rows) {
+        if (rows.isEmpty || !mounted) return;
+
+        final settings = rows.first;
+        setState(() {
+          _roomLocked = settings['is_locked'] == true;
+          _roomAnnouncement =
+              (settings['announcement'] ?? '').toString();
+        });
+      },
+      onError: (error) {
+        debugPrint('Room settings realtime error: $error');
+      },
+    );
+  }
+
+  Future<void> _updateSettings({
+    String? roomMode,
+    String? theme,
+    String? background,
+    String? announcement,
+    bool? isLocked,
+  }) async {
+    try {
+      await RoomDataService.instance.updateRoomSettings(
+        roomId: _roomID,
+        roomMode: roomMode,
+        theme: theme,
+        background: background,
+        announcement: announcement,
+        isLocked: isLocked,
+      );
+
+      await _loadRoomSettings();
+
+      if (mounted) showMessage('Room Settings আপডেট হয়েছে।');
+    } catch (e) {
+      if (mounted) showMessage('Settings আপডেট হয়নি: $e');
+    }
+  }
+
+  Future<void> _openRoomMode() async {
+    final selected = await _selectOption(
+      'Room Mode',
+      ['Public', 'Private', 'Friends Only'],
+    );
+
+    if (selected == null) return;
+
+    await _updateSettings(roomMode: selected);
+  }
+
+  Future<void> _openRoomTheme() async {
+    final selected = await _selectOption(
+      'Room Theme',
+      ['Green', 'Dark Green', 'Forest', 'Emerald'],
+    );
+
+    if (selected == null) return;
+
+    await _updateSettings(theme: selected);
+  }
+
+  Future<String?> _selectOption(
+    String title,
+    List<String> options,
+  ) {
+    return showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: mainGreen,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              ...options.map(
+                (option) => ListTile(
+                  title: Text(
+                    option,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: brightGreen,
+                  ),
+                  onTap: () => Navigator.pop(sheetContext, option),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _toggleRoomLock() async {
+    final manager =
+        await RoomDataService.instance.canManageRoom(_roomID);
+
+    if (!manager) {
+      showMessage('শুধু Room Owner বা Admin রুম Lock করতে পারবেন।');
+      return;
+    }
+
+    await _updateSettings(isLocked: !_roomLocked);
+  }
+
+  Future<void> _editAnnouncement() async {
+    final controller =
+        TextEditingController(text: _roomAnnouncement);
+
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: mainGreen,
+          title: const Text(
+            'Room Announcement',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: TextField(
+            controller: controller,
+            maxLines: 4,
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(
+              hintText: 'Announcement লিখুন',
+              hintStyle: TextStyle(color: Colors.white54),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                controller.text.trim(),
+              ),
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+
+    controller.dispose();
+
+    if (value == null) return;
+    await _updateSettings(announcement: value);
+  }
+
+  Future<void> _openRoomSettings() async {
+    final manager =
+        await RoomDataService.instance.canManageRoom(_roomID);
+
+    if (!mounted) return;
+
+    if (!manager) {
+      showMessage('শুধু Room Owner বা Admin Settings পরিবর্তন করতে পারবেন।');
+      return;
+    }
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: mainGreen,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Room Settings',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.home_work, color: brightGreen),
+                title: const Text(
+                  'Room Mode',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openRoomMode();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.style, color: brightGreen),
+                title: const Text(
+                  'Room Theme',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openRoomTheme();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.lock, color: brightGreen),
+                title: Text(
+                  _roomLocked ? 'Unlock Room' : 'Lock Room',
+                  style: const TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _toggleRoomLock();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.campaign, color: brightGreen),
+                title: const Text(
+                  'Announcement',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _editAnnouncement();
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // ---------------- RED PACK ----------------
+
+  void _watchRedPackets() {
+    _redPacketSubscription?.cancel();
+
+    _redPacketSubscription =
+        RoomDataService.instance.watchRoomRedPackets(_roomID).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() => _redPackets = rows);
+      },
+      onError: (error) {
+        debugPrint('Red packet realtime error: $error');
+      },
+    );
+  }
+
+  Future<void> _openRedPack() async {
+    final manager =
+        await RoomDataService.instance.canManageRoom(_roomID);
+
+    if (!mounted) return;
+
+    if (manager) {
+      final action = await _selectOption(
+        'Red Pack',
+        ['Create Red Pack', 'View Red Packs'],
+      );
+
+      if (action == 'Create Red Pack') {
+        await _createRedPack();
+      } else if (action == 'View Red Packs') {
+        await _showRedPacks();
+      }
+    } else {
+      await _showRedPacks();
+    }
+  }
+
+  Future<void> _createRedPack() async {
+    final coinsController = TextEditingController();
+    final claimsController = TextEditingController(text: '5');
+    final messageController = TextEditingController();
+
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: mainGreen,
+          title: const Text(
+            'Create Red Pack',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _dialogField(coinsController, 'Total Coins', number: true),
+              const SizedBox(height: 10),
+              _dialogField(claimsController, 'Number of Claims', number: true),
+              const SizedBox(height: 10),
+              _dialogField(messageController, 'Message'),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, {
+                  'coins': coinsController.text.trim(),
+                  'claims': claimsController.text.trim(),
+                  'message': messageController.text.trim(),
+                });
+              },
+              child: const Text('Create'),
+            ),
+          ],
+        );
+      },
+    );
+
+    coinsController.dispose();
+    claimsController.dispose();
+    messageController.dispose();
+
+    if (result == null) return;
+
+    final coins = int.tryParse(result['coins'] ?? '');
+    final claims = int.tryParse(result['claims'] ?? '');
+
+    if (coins == null || coins <= 0 ||
+        claims == null || claims <= 0) {
+      showMessage('সঠিক Coin এবং Claim সংখ্যা লিখুন।');
+      return;
+    }
+
+    try {
+      await RoomDataService.instance.createRedPacket(
+        roomId: _roomID,
+        totalCoins: coins,
+        totalClaims: claims,
+        message: result['message'] ?? '',
+      );
+
+      if (mounted) showMessage('Red Pack তৈরি হয়েছে।');
+    } catch (e) {
+      if (mounted) showMessage('Red Pack তৈরি হয়নি: $e');
+    }
+  }
+
+  Future<void> _showRedPacks() async {
+    try {
+      final rows =
+          await RoomDataService.instance.getRoomRedPackets(_roomID);
+
+      if (!mounted) return;
+
+      showModalBottomSheet(
+        context: context,
+        backgroundColor: mainGreen,
+        builder: (sheetContext) {
+          if (rows.isEmpty) {
+            return const SafeArea(
+              child: Padding(
+                padding: EdgeInsets.all(25),
+                child: Text(
+                  'এখনো কোনো Red Pack নেই।',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            );
+          }
+
+          return SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Room Red Packs',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                ...rows.map((packet) {
+                  final id = (packet['id'] ?? '').toString();
+                  final coins =
+                      (packet['remaining_coins'] ??
+                              packet['total_coins'] ??
+                              '?')
+                          .toString();
+
+                  return ListTile(
+                    leading: const Icon(
+                      Icons.card_giftcard,
+                      color: Colors.redAccent,
+                    ),
+                    title: Text(
+                      (packet['message'] ?? 'Red Pack').toString(),
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      'Coins: $coins',
+                      style: const TextStyle(color: Colors.white60),
+                    ),
+                    trailing: const Icon(
+                      Icons.redeem,
+                      color: brightGreen,
+                    ),
+                    onTap: id.isEmpty
+                        ? null
+                        : () async {
+                            Navigator.pop(sheetContext);
+                            await _claimRedPack(id);
+                          },
+                  );
+                }),
+              ],
+            ),
+          );
+        },
+      );
+    } catch (e) {
+      if (mounted) showMessage('Red Pack লোড হয়নি: $e');
+    }
+  }
+
+  Future<void> _claimRedPack(String packetId) async {
+    try {
+      final result =
+          await RoomDataService.instance.claimRedPacket(packetId);
+
+      if (mounted) {
+        showMessage('Red Pack Claim সফল হয়েছে: ${result.toString()}');
+      }
+    } catch (e) {
+      if (mounted) showMessage('Red Pack Claim হয়নি: $e');
+    }
+  }
+
+  // ---------------- TREASURE CHEST ----------------
+
+  void _watchTreasures() {
+    _treasureSubscription?.cancel();
+
+    _treasureSubscription =
+        RoomDataService.instance.watchRoomTreasureChests(_roomID).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() => _treasures = rows);
+      },
+      onError: (error) {
+        debugPrint('Treasure realtime error: $error');
+      },
+    );
+  }
+
+  Future<void> _openTreasure() async {
+    final manager =
+        await RoomDataService.instance.canManageRoom(_roomID);
+
+    if (!mounted) return;
+
+    if (manager) {
+      final action = await _selectOption(
+        'Treasure Chest',
+        ['Create Treasure', 'View Treasures'],
+      );
+
+      if (action == 'Create Treasure') {
+        await _createTreasure();
+      } else if (action == 'View Treasures') {
+        await _showTreasures();
+      }
+    } else {
+      await _showTreasures();
+    }
+  }
+
+  Future<void> _createTreasure() async {
+    final coinsController = TextEditingController();
+    final winnersController = TextEditingController(text: '5');
+
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: mainGreen,
+          title: const Text(
+            'Create Treasure',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _dialogField(coinsController, 'Total Coins', number: true),
+              const SizedBox(height: 10),
+              _dialogField(winnersController, 'Number of Winners', number: true),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, [
+                coinsController.text.trim(),
+                winnersController.text.trim(),
+              ]),
+              child: const Text('Create'),
+            ),
+          ],
+        );
+      },
+    );
+
+    coinsController.dispose();
+    winnersController.dispose();
+
+    if (result == null) return;
+
+    final coins = int.tryParse(result[0]);
+    final winners = int.tryParse(result[1]);
+
+    if (coins == null || coins <= 0 ||
+        winners == null || winners <= 0) {
+      showMessage('সঠিক Coin এবং Winner সংখ্যা লিখুন।');
+      return;
+    }
+
+    try {
+      await RoomDataService.instance.createTreasureChest(
+        roomId: _roomID,
+        totalCoins: coins,
+        totalWinners: winners,
+      );
+
+      if (mounted) showMessage('Treasure Chest তৈরি হয়েছে।');
+    } catch (e) {
+      if (mounted) showMessage('Treasure তৈরি হয়নি: $e');
+    }
+  }
+
+  Future<void> _showTreasures() async {
+    try {
+      final rows =
+          await RoomDataService.instance.getRoomTreasureChests(_roomID);
+
+      if (!mounted) return;
+
+      showModalBottomSheet(
+        context: context,
+        backgroundColor: mainGreen,
+        builder: (sheetContext) {
+          if (rows.isEmpty) {
+            return const SafeArea(
+              child: Padding(
+                padding: EdgeInsets.all(25),
+                child: Text(
+                  'এখনো কোনো Treasure নেই।',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            );
+          }
+
+          return SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Treasure Chests',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                ...rows.map((chest) {
+                  final id = (chest['id'] ?? '').toString();
+
+                  return ListTile(
+                    leading: const Text('💎', style: TextStyle(fontSize: 25)),
+                    title: Text(
+                      'Treasure Chest',
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      'Coins: ${(chest['remaining_coins'] ?? chest['total_coins'] ?? '?')}',
+                      style: const TextStyle(color: Colors.white60),
+                    ),
+                    trailing: const Icon(
+                      Icons.redeem,
+                      color: brightGreen,
+                    ),
+                    onTap: id.isEmpty
+                        ? null
+                        : () async {
+                            Navigator.pop(sheetContext);
+                            await _claimTreasure(id);
+                          },
+                  );
+                }),
+              ],
+            ),
+          );
+        },
+      );
+    } catch (e) {
+      if (mounted) showMessage('Treasure লোড হয়নি: $e');
+    }
+  }
+
+  Future<void> _claimTreasure(String id) async {
+    try {
+      final result =
+          await RoomDataService.instance.claimTreasureChest(id);
+
+      if (mounted) {
+        showMessage('Treasure Claim সফল হয়েছে: ${result.toString()}');
+      }
+    } catch (e) {
+      if (mounted) showMessage('Treasure Claim হয়নি: $e');
+    }
+  }
+
+  // ---------------- ROOM GAMES ----------------
+
+  void _watchGames() {
+    _gameSubscription?.cancel();
+
+    _gameSubscription =
+        RoomDataService.instance.watchRoomGames(_roomID).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() => _games = rows);
+      },
+      onError: (error) {
+        debugPrint('Games realtime error: $error');
+      },
+    );
+  }
+
+  Future<void> _openGames() async {
+    final games = [
+      {'name': 'Ludo', 'type': 'ludo', 'icon': Icons.casino},
+      {'name': 'Quiz', 'type': 'quiz', 'icon': Icons.quiz},
+      {'name': 'Lucky Wheel', 'type': 'lucky_wheel', 'icon': Icons.cyclone},
+      {'name': 'Guess Number', 'type': 'guess_number', 'icon': Icons.numbers},
+    ];
+
     showModalBottomSheet(
       context: context,
       backgroundColor: mainGreen,
@@ -1520,13 +1899,6 @@ class _RoomScreenState extends State<RoomScreen> {
         ),
       ),
       builder: (sheetContext) {
-        final games = [
-          {'name': 'Ludo', 'icon': Icons.casino},
-          {'name': 'Quiz', 'icon': Icons.quiz},
-          {'name': 'Lucky Wheel', 'icon': Icons.cyclone},
-          {'name': 'Guess Number', 'icon': Icons.numbers},
-        ];
-
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(18),
@@ -1559,9 +1931,9 @@ class _RoomScreenState extends State<RoomScreen> {
                     return InkWell(
                       onTap: () {
                         Navigator.pop(sheetContext);
-
-                        showMessage(
-                          '${game['name']} গেমটি এখনো যুক্ত করা হয়নি।',
+                        _createOrJoinGame(
+                          game['type'] as String,
+                          game['name'] as String,
                         );
                       },
                       child: Container(
@@ -1598,6 +1970,268 @@ class _RoomScreenState extends State<RoomScreen> {
       },
     );
   }
+
+  Future<void> _createOrJoinGame(
+    String gameType,
+    String gameName,
+  ) async {
+    try {
+      final existing =
+          await RoomDataService.instance.getRoomGames(_roomID);
+
+      final active = existing.where((game) {
+        return (game['game_type'] ?? '').toString() == gameType &&
+            (game['status'] ?? 'active').toString() == 'active';
+      }).toList();
+
+      if (active.isNotEmpty) {
+        final gameId = active.first['id'].toString();
+        await RoomDataService.instance.joinRoomGame(gameId);
+
+        if (mounted) showMessage('$gameName গেমে যোগ দিয়েছেন।');
+      } else {
+        await RoomDataService.instance.createRoomGame(
+          roomId: _roomID,
+          gameType: gameType,
+        );
+
+        if (mounted) {
+          showMessage('$gameName গেম সেশন তৈরি হয়েছে।');
+        }
+      }
+    } catch (e) {
+      if (mounted) showMessage('$gameName গেম চালু হয়নি: $e');
+    }
+  }
+
+  // ---------------- PK ----------------
+
+  void _watchPkSessions() {
+    _pkSubscription?.cancel();
+
+    _pkSubscription =
+        RoomDataService.instance.watchRoomPkSessions(_roomID).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() => _pkSessions = rows);
+      },
+      onError: (error) {
+        debugPrint('PK realtime error: $error');
+      },
+    );
+  }
+
+  Future<void> _openPk() async {
+    final manager =
+        await RoomDataService.instance.canManageRoom(_roomID);
+
+    if (!mounted) return;
+
+    if (!manager) {
+      showMessage('শুধু Room Owner বা Admin PK শুরু করতে পারবেন।');
+      return;
+    }
+
+    final confirmed = await _confirm(
+      'Start Room PK',
+      'এই রুমের জন্য নতুন PK সেশন শুরু করবেন?',
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await RoomDataService.instance.createRoomPk(
+        roomId: _roomID,
+      );
+
+      if (mounted) showMessage('PK সেশন তৈরি হয়েছে।');
+    } catch (e) {
+      if (mounted) showMessage('PK শুরু হয়নি: $e');
+    }
+  }
+
+  // ---------------- MUSIC QUEUE ----------------
+
+  void _watchMusicQueue() {
+    _musicSubscription?.cancel();
+
+    _musicSubscription =
+        RoomDataService.instance.watchRoomMusicQueue(_roomID).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() => _musicQueue = rows);
+      },
+      onError: (error) {
+        debugPrint('Music realtime error: $error');
+      },
+    );
+  }
+
+  Future<void> _openMusic() async {
+    final titleController = TextEditingController();
+    final artistController = TextEditingController();
+    final urlController = TextEditingController();
+
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: mainGreen,
+          title: const Text(
+            'Add Room Music',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _dialogField(titleController, 'Song Title'),
+                const SizedBox(height: 10),
+                _dialogField(artistController, 'Artist'),
+                const SizedBox(height: 10),
+                _dialogField(urlController, 'Audio URL'),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, [
+                titleController.text.trim(),
+                artistController.text.trim(),
+                urlController.text.trim(),
+              ]),
+              child: const Text('Add'),
+            ),
+          ],
+        );
+      },
+    );
+
+    titleController.dispose();
+    artistController.dispose();
+    urlController.dispose();
+
+    if (result == null) return;
+
+    if (result.any((value) => value.isEmpty)) {
+      showMessage('Song Title, Artist এবং Audio URL লিখুন।');
+      return;
+    }
+
+    final uri = Uri.tryParse(result[2]);
+    if (uri == null || !uri.hasScheme) {
+      showMessage('সঠিক Audio URL দিন।');
+      return;
+    }
+
+    try {
+      await RoomDataService.instance.addRoomMusic(
+        roomId: _roomID,
+        title: result[0],
+        artist: result[1],
+        audioUrl: result[2],
+      );
+
+      if (mounted) showMessage('Music Queue-তে যোগ হয়েছে।');
+    } catch (e) {
+      if (mounted) showMessage('Music যোগ হয়নি: $e');
+    }
+  }
+
+  Future<void> _showMusicQueue() async {
+    try {
+      final rows =
+          await RoomDataService.instance.getRoomMusicQueue(_roomID);
+
+      if (!mounted) return;
+
+      showModalBottomSheet(
+        context: context,
+        backgroundColor: mainGreen,
+        builder: (sheetContext) {
+          if (rows.isEmpty) {
+            return const SafeArea(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Music Queue খালি।',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            );
+          }
+
+          return SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Music Queue',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                ...rows.map(
+                  (song) => ListTile(
+                    leading: const Icon(
+                      Icons.music_note,
+                      color: brightGreen,
+                    ),
+                    title: Text(
+                      (song['title'] ?? 'Unknown Song').toString(),
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      (song['artist'] ?? '').toString(),
+                      style: const TextStyle(color: Colors.white60),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    } catch (e) {
+      if (mounted) showMessage('Music Queue লোড হয়নি: $e');
+    }
+  }
+
+  // ---------------- COMMON DIALOG FIELD ----------------
+
+  Widget _dialogField(
+    TextEditingController controller,
+    String label, {
+    bool number = false,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType:
+          number ? TextInputType.number : TextInputType.text,
+      style: const TextStyle(color: Colors.white),
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(color: Colors.white70),
+        enabledBorder: const OutlineInputBorder(
+          borderSide: BorderSide(color: Colors.white24),
+        ),
+        focusedBorder: const OutlineInputBorder(
+          borderSide: BorderSide(color: brightGreen),
+        ),
+      ),
+    );
+  }
+
+  // ---------------- GIFT ----------------
 
   Future<void> _openGiftDialog() async {
     final myId = RoomDataService.instance.currentUserId;
@@ -1638,13 +2272,10 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
               ...recipients.map((entry) {
                 final profile = entry.value;
-
                 final name =
                     (profile['display_name'] ?? 'User').toString();
-
                 final photo =
                     (profile['photo_url'] ?? '').toString();
-
                 final frameId =
                     (profile['selected_frame'] ?? '').toString();
 
@@ -1655,14 +2286,10 @@ class _RoomScreenState extends State<RoomScreen> {
                     child: CircleAvatar(
                       radius: 21,
                       backgroundColor: brightGreen,
-                      backgroundImage: photo.isNotEmpty
-                          ? NetworkImage(photo)
-                          : null,
+                      backgroundImage:
+                          photo.isNotEmpty ? NetworkImage(photo) : null,
                       child: photo.isEmpty
-                          ? const Icon(
-                              Icons.person,
-                              color: Colors.white,
-                            )
+                          ? const Icon(Icons.person, color: Colors.white)
                           : null,
                     ),
                   ),
@@ -1678,9 +2305,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     Icons.card_giftcard,
                     color: Colors.amber,
                   ),
-                  onTap: () {
-                    Navigator.pop(sheetContext, profile);
-                  },
+                  onTap: () => Navigator.pop(sheetContext, profile),
                 );
               }),
             ],
@@ -1703,6 +2328,8 @@ class _RoomScreenState extends State<RoomScreen> {
       },
     );
   }
+
+  // ---------------- MORE MENU ----------------
 
   void _openMoreOptions() {
     final tools = <Map<String, dynamic>>[
@@ -1787,6 +2414,27 @@ class _RoomScreenState extends State<RoomScreen> {
                           final name = item['name'] as String;
 
                           switch (name) {
+                            case 'Room Mode':
+                              _openRoomMode();
+                              break;
+                            case 'Red Pack':
+                              _openRedPack();
+                              break;
+                            case 'PK':
+                              _openPk();
+                              break;
+                            case 'Clear Chat':
+                              _clearChat();
+                              break;
+                            case 'Music':
+                              _openMusicMenu();
+                              break;
+                            case 'Room Theme':
+                              _openRoomTheme();
+                              break;
+                            case 'Unlock':
+                              _toggleRoomLock();
+                              break;
                             case 'Room Members':
                               _showMembers();
                               break;
@@ -1800,14 +2448,8 @@ class _RoomScreenState extends State<RoomScreen> {
                             case 'Leave Room':
                               _exitRoom();
                               break;
-                            case 'Clear Chat':
-                              setState(() => _messages.clear());
-                              showMessage('চ্যাট পরিষ্কার হয়েছে।');
-                              break;
                             default:
-                              showMessage(
-                                '$name অপশনটি পরবর্তী ধাপে চালু করা হবে।',
-                              );
+                              _showComingSoon(name);
                           }
                         },
                         child: Column(
@@ -1855,6 +2497,28 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
+  Future<void> _openMusicMenu() async {
+    final action = await _selectOption(
+      'Music',
+      ['Add Music', 'View Music Queue'],
+    );
+
+    if (action == 'Add Music') {
+      await _openMusic();
+    } else if (action == 'View Music Queue') {
+      await _showMusicQueue();
+    }
+  }
+
+  void _clearChat() {
+    setState(() => _messages.clear());
+    showMessage('এই ডিভাইসের চ্যাট তালিকা পরিষ্কার হয়েছে।');
+  }
+
+  void _showComingSoon(String name) {
+    showMessage('$name অপশনটি মেনুতে রাখা হয়েছে। পরবর্তী ধাপে চালু হবে।');
+  }
+
   void _showMembers() {
     showModalBottomSheet(
       context: context,
@@ -1877,10 +2541,8 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
               ..._seatProfiles.entries.map((entry) {
                 final profile = entry.value;
-
                 final photo =
                     (profile['photo_url'] ?? '').toString();
-
                 final frameId =
                     (profile['selected_frame'] ?? '').toString();
 
@@ -1891,14 +2553,10 @@ class _RoomScreenState extends State<RoomScreen> {
                     child: CircleAvatar(
                       radius: 21,
                       backgroundColor: brightGreen,
-                      backgroundImage: photo.isNotEmpty
-                          ? NetworkImage(photo)
-                          : null,
+                      backgroundImage:
+                          photo.isNotEmpty ? NetworkImage(photo) : null,
                       child: photo.isEmpty
-                          ? const Icon(
-                              Icons.person,
-                              color: Colors.white,
-                            )
+                          ? const Icon(Icons.person, color: Colors.white)
                           : null,
                     ),
                   ),
@@ -1941,7 +2599,8 @@ class _RoomScreenState extends State<RoomScreen> {
             'Room: ${widget.roomName}\n'
             'Room ID: $_roomID\n'
             'Microphone Seats: ${micSeats.length}\n'
-            'Status: ${_roomConnected ? 'Connected' : 'Disconnected'}',
+            'Status: ${_roomConnected ? 'Connected' : 'Disconnected'}\n'
+            'Room Lock: ${_roomLocked ? 'Locked' : 'Unlocked'}',
             style: const TextStyle(
               color: Colors.white,
               height: 1.7,
@@ -1980,7 +2639,6 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     if (!mounted) return;
-
     Navigator.pop(context);
   }
 
@@ -1998,6 +2656,14 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void dispose() {
     _seatSubscription?.cancel();
+    _chatSubscription?.cancel();
+    _settingsSubscription?.cancel();
+    _redPacketSubscription?.cancel();
+    _treasureSubscription?.cancel();
+    _gameSubscription?.cancel();
+    _pkSubscription?.cancel();
+    _musicSubscription?.cancel();
+
     _chatController.dispose();
     _chatScrollController.dispose();
 
@@ -2010,7 +2676,6 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   Widget build(BuildContext context) {
     final rows = (micSeats.length / 4).ceil();
-
     final seatGridHeight =
         (rows * 104.0).clamp(104.0, 780.0).toDouble();
 
@@ -2143,9 +2808,9 @@ class _RoomScreenState extends State<RoomScreen> {
                         color: Colors.white24,
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: const Text(
-                        '0',
-                        style: TextStyle(
+                      child: Text(
+                        '${_seatProfiles.length}',
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 12,
                         ),
@@ -2154,6 +2819,31 @@ class _RoomScreenState extends State<RoomScreen> {
                   ],
                 ),
               ),
+
+              if (_roomAnnouncement.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 7),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: brightGreen.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: brightGreen.withOpacity(0.35),
+                      ),
+                    ),
+                    child: Text(
+                      _roomAnnouncement,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ),
 
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -2199,9 +2889,8 @@ class _RoomScreenState extends State<RoomScreen> {
                                 speakingIds.contains(occupantId);
 
                             final avatar = AnimatedContainer(
-                              duration: const Duration(
-                                milliseconds: 180,
-                              ),
+                              duration:
+                                  const Duration(milliseconds: 180),
                               width: 54,
                               height: 54,
                               decoration: BoxDecoration(
@@ -2222,8 +2911,8 @@ class _RoomScreenState extends State<RoomScreen> {
                                 boxShadow: isSpeaking
                                     ? [
                                         BoxShadow(
-                                          color: brightGreen
-                                              .withOpacity(0.8),
+                                          color:
+                                              brightGreen.withOpacity(0.8),
                                           blurRadius: 15,
                                           spreadRadius: 3,
                                         ),
@@ -2301,7 +2990,7 @@ class _RoomScreenState extends State<RoomScreen> {
                                     ),
                                   ),
                                 ),
-                                if (profile != null) ...[
+                                if (profile != null)
                                   Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -2320,7 +3009,6 @@ class _RoomScreenState extends State<RoomScreen> {
                                       ),
                                     ],
                                   ),
-                                ],
                               ],
                             );
                           },
@@ -2353,11 +3041,13 @@ class _RoomScreenState extends State<RoomScreen> {
                     SingleChildScrollView(
                       controller: _chatScrollController,
                       padding: const EdgeInsets.fromLTRB(
-                        14, 10, 65, 12,
+                        14,
+                        10,
+                        65,
+                        12,
                       ),
                       child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (selectedTab == 0 ||
                               selectedTab == 1) ...[
@@ -2366,7 +3056,7 @@ class _RoomScreenState extends State<RoomScreen> {
                             _buildHostMessage(),
                           ],
                           if (selectedTab == 0 ||
-                              selectedTab == 2) ...[
+                              selectedTab == 1) ...[
                             const SizedBox(height: 10),
                             ..._messages.map(
                               (message) => _buildChatMessage(message),
@@ -2382,20 +3072,25 @@ class _RoomScreenState extends State<RoomScreen> {
                                 ),
                               ),
                             ),
-                          if (selectedTab == 2 && _messages.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.all(20),
-                              child: Text(
-                                'এখনো কোনো গিফট নেই।',
-                                style: TextStyle(
-                                  color: Colors.white60,
+                          if (selectedTab == 2) ...[
+                            const SizedBox(height: 10),
+                            ..._messages.map(
+                              (message) => _buildChatMessage(message),
+                            ),
+                            if (_messages.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.all(20),
+                                child: Text(
+                                  'এখনো কোনো গিফট বা মেসেজ নেই।',
+                                  style: TextStyle(
+                                    color: Colors.white60,
+                                  ),
                                 ),
                               ),
-                            ),
+                          ],
                         ],
                       ),
                     ),
-
                     Positioned(
                       right: 4,
                       top: 70,
@@ -2410,11 +3105,7 @@ class _RoomScreenState extends State<RoomScreen> {
                           ),
                           const SizedBox(height: 12),
                           IconButton(
-                            onPressed: () {
-                              showMessage(
-                                'Treasure Chest এখনো যুক্ত করা হয়নি।',
-                              );
-                            },
+                            onPressed: _openTreasure,
                             icon: const Text(
                               '💎',
                               style: TextStyle(fontSize: 31),
@@ -2493,10 +3184,7 @@ class _RoomScreenState extends State<RoomScreen> {
         const CircleAvatar(
           radius: 19,
           backgroundColor: brightGreen,
-          child: Icon(
-            Icons.volume_up,
-            color: Colors.white,
-          ),
+          child: Icon(Icons.volume_up, color: Colors.white),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -2527,18 +3215,12 @@ class _RoomScreenState extends State<RoomScreen> {
         CircleAvatar(
           radius: 18,
           backgroundColor: brightGreen,
-          child: Icon(
-            Icons.person,
-            color: Colors.white,
-          ),
+          child: Icon(Icons.person, color: Colors.white),
         ),
         SizedBox(width: 9),
         Text(
           'Fresh Live Host',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 15,
-          ),
+          style: TextStyle(color: Colors.white, fontSize: 15),
         ),
       ],
     );
@@ -2581,9 +3263,7 @@ class _RoomScreenState extends State<RoomScreen> {
     final selected = selectedTab == index;
 
     return GestureDetector(
-      onTap: () {
-        setState(() => selectedTab = index);
-      },
+      onTap: () => setState(() => selectedTab = index),
       child: Container(
         padding: const EdgeInsets.only(bottom: 5),
         decoration: BoxDecoration(
@@ -2622,9 +3302,8 @@ class _RoomScreenState extends State<RoomScreen> {
           color: highlight
               ? brightGreen.withOpacity(0.25)
               : Colors.white.withOpacity(0.10),
-          shape: label == 'Hi'
-              ? BoxShape.rectangle
-              : BoxShape.circle,
+          shape:
+              label == 'Hi' ? BoxShape.rectangle : BoxShape.circle,
           borderRadius:
               label == 'Hi' ? BorderRadius.circular(25) : null,
           border: Border.all(
