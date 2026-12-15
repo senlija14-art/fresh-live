@@ -768,50 +768,9 @@ class _RoomScreenState extends State<RoomScreen> {
                     child: _buildIdWithFrame(publicId, frameId),
                   ),
                   const SizedBox(height: 15),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'SENDER',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          LevelBadge(
-                            level: sendingLevel,
-                            height: 27,
-                            compact: true,
-                          ),
-                        ],
-                      ),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'RECEIVER',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          LevelBadge(
-                            level: receivingLevel,
-                            height: 27,
-                            compact: true,
-                          ),
-                        ],
-                      ),
-                    ],
+                  LevelBadgePair(
+                    sendingLevel: sendingLevel,
+                    receivingLevel: receivingLevel,
                   ),
                   const SizedBox(height: 18),
                   Container(
