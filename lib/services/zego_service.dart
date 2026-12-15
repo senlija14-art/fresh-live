@@ -19,7 +19,6 @@ class ZegoService {
   final ValueNotifier<Set<String>> speakingStreamIds =
       ValueNotifier<Set<String>>({});
 
-  // কথা বলা ব্যবহারকারীদের Supabase User ID
   final ValueNotifier<Set<String>> speakingUserIds =
       ValueNotifier<Set<String>>({});
 
@@ -27,6 +26,9 @@ class ZegoService {
   bool _joined = false;
   bool _publishing = false;
   bool _localSpeaking = false;
+
+  // Room Admin-এর বাধ্যতামূলক Mute অবস্থা
+  bool _roomForcedMuted = false;
 
   String? _roomID;
   String? _localStreamID;
@@ -38,6 +40,7 @@ class ZegoService {
 
   bool get isJoined => _joined;
   bool get isPublishing => _publishing;
+  bool get isRoomForcedMuted => _roomForcedMuted;
 
   void _updateSpeaking() {
     final streams = <String>{};
@@ -90,9 +93,14 @@ class ZegoService {
 
     await ZegoExpressEngine.instance.enableCamera(false);
 
+    // Room Admin Mute থাকলে অন্যদের অডিও শুনতে পারবে না
+    await ZegoExpressEngine.instance
+        .muteAllPlayStreamAudio(_roomForcedMuted);
+
     ZegoExpressEngine.onCapturedSoundLevelUpdate =
         (double level) {
-      _localSpeaking = _publishing && level >= 8.0;
+      _localSpeaking =
+          _publishing && !_roomForcedMuted && level >= 8.0;
       _updateSpeaking();
     };
 
@@ -112,6 +120,29 @@ class ZegoService {
     await ZegoExpressEngine.instance.startSoundLevelMonitor();
 
     _engineCreated = true;
+  }
+
+  // Room Admin-এর Mute এবং Unmute
+  // Mute হলে নিজের মাইক এবং অন্যদের অডিও দুটোই বন্ধ হবে।
+  Future<void> setRoomForcedMuted(bool muted) async {
+    _roomForcedMuted = muted;
+
+    if (!_engineCreated) return;
+
+    // অন্যদের কথা শোনা বন্ধ/চালু
+    await ZegoExpressEngine.instance
+        .muteAllPlayStreamAudio(muted);
+
+    // নিজের কথা বলা বন্ধ/চালু
+    if (_publishing) {
+      await ZegoExpressEngine.instance
+          .mutePublishStreamAudio(muted);
+
+      if (muted) {
+        _localSpeaking = false;
+        _updateSpeaking();
+      }
+    }
   }
 
   Future<void> joinRoom({
@@ -220,9 +251,9 @@ class ZegoService {
       _localStreamID!,
     );
 
-    await ZegoExpressEngine.instance.mutePublishStreamAudio(
-      false,
-    );
+    // Room Admin Mute থাকলে মাইক বন্ধই থাকবে
+    await ZegoExpressEngine.instance
+        .mutePublishStreamAudio(_roomForcedMuted);
 
     _publishing = true;
     _localSpeaking = false;
@@ -234,9 +265,8 @@ class ZegoService {
   Future<void> stopTalking() async {
     if (!_publishing) return;
 
-    await ZegoExpressEngine.instance.mutePublishStreamAudio(
-      true,
-    );
+    await ZegoExpressEngine.instance
+        .mutePublishStreamAudio(true);
 
     await ZegoExpressEngine.instance.stopPublishingStream();
 
@@ -247,14 +277,18 @@ class ZegoService {
     _updateSpeaking();
   }
 
+  // নিজের সাধারণ Mute:
+  // শুধু নিজের মাইক্রোফোন বন্ধ হবে।
+  // অন্যদের কথা শোনা চালু থাকবে।
   Future<void> setMicrophoneMuted(bool muted) async {
     if (!_publishing) return;
 
-    await ZegoExpressEngine.instance.mutePublishStreamAudio(
-      muted,
-    );
+    final finalMuted = muted || _roomForcedMuted;
 
-    if (muted) {
+    await ZegoExpressEngine.instance
+        .mutePublishStreamAudio(finalMuted);
+
+    if (finalMuted) {
       _localSpeaking = false;
       _updateSpeaking();
     }
