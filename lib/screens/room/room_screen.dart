@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/zego_service.dart';
 import '../../services/room_data_service.dart';
+import '../../widgets/level_badge.dart';
 import '../profile/item_bag_screen.dart';
 import 'room_gift_dialog.dart';
 
@@ -772,15 +773,43 @@ class _RoomScreenState extends State<RoomScreen> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      _profileBadge(
-                        icon: Icons.card_giftcard,
-                        text: 'SENDER LV $sendingLevel',
-                        color: brightGreen,
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'SENDER',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          LevelBadge(
+                            level: sendingLevel,
+                            height: 27,
+                            compact: true,
+                          ),
+                        ],
                       ),
-                      _profileBadge(
-                        icon: Icons.workspace_premium,
-                        text: 'RECEIVER LV $receivingLevel',
-                        color: const Color(0xFF8BFFC9),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'RECEIVER',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          LevelBadge(
+                            level: receivingLevel,
+                            height: 27,
+                            compact: true,
+                          ),
+                        ],
                       ),
                     ],
                   ),
