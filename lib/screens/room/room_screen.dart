@@ -483,18 +483,28 @@ class _RoomScreenState extends State<RoomScreen> {
         final myId = RoomDataService.instance.currentUserId;
         final forcedMuted = myId != null &&
             rows.any((row) => row['user_id']?.toString() == myId);
-        if (!mounted) return;
-        if (_roomMuted != forcedMuted) {
-          setState(() => _roomMuted = forcedMuted);
-        }
-        if (_mySeat != null && ZegoService.instance.isPublishing) {
-          try {
+
+        // Room Admin mute: নিজের মাইক এবং অন্যদের অডিও—দুটিই বন্ধ/চালু।
+        // সিটে না থাকলেও অবস্থা প্রয়োগ হবে; পরে সিটে বসলে ZegoService
+        // startTalking()-এর সময়ও এই বাধ্যতামূলক Mute বজায় রাখবে।
+        try {
+          await ZegoService.instance.setRoomForcedMuted(forcedMuted);
+
+          // Admin Unmute করলেও ব্যবহারকারীর নিজের Mute চালু থাকলে
+          // তার মাইক্রোফোন যেন বন্ধই থাকে।
+          if (_mySeat != null && ZegoService.instance.isPublishing) {
             await ZegoService.instance.setMicrophoneMuted(
               _muted || forcedMuted,
             );
-          } catch (e) {
-            debugPrint('Room mute apply error: $e');
           }
+        } catch (e) {
+          debugPrint('Room forced mute apply error: $e');
+        }
+
+        if (!mounted) return;
+
+        if (_roomMuted != forcedMuted) {
+          setState(() => _roomMuted = forcedMuted);
         }
       },
       onError: (error) {
