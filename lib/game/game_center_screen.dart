@@ -1,7 +1,4 @@
 
-import 'dart:async';
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -18,21 +15,21 @@ class GameCenterScreen extends StatelessWidget {
     final games = [
       _GameInfo(
         name: 'Greedy King',
-        subtitle: 'Choose a number and win coins',
+        subtitle: 'Choose a lucky number',
         icon: Icons.workspace_premium,
         color: gold,
         type: 'greedy',
       ),
       _GameInfo(
         name: 'Fruit Slot',
-        subtitle: 'Match fruits and win rewards',
+        subtitle: 'Match fruits and win coins',
         icon: Icons.local_florist,
         color: Colors.pinkAccent,
         type: 'fruit',
       ),
       _GameInfo(
         name: '777 Game',
-        subtitle: 'Try your luck and hit the jackpot',
+        subtitle: 'Try your luck for jackpot',
         icon: Icons.casino,
         color: bright,
         type: '777',
@@ -187,10 +184,8 @@ class _GamePlayScreen extends StatefulWidget {
 
 class _GamePlayScreenState extends State<_GamePlayScreen> {
   final SupabaseClient supabase = Supabase.instance.client;
-  final Random random = Random();
 
   static const Color dark = Color(0xFF001B12);
-  static const Color green = Color(0xFF008B45);
   static const Color bright = Color(0xFF20D99A);
   static const Color gold = Color(0xFFFFD45C);
 
@@ -244,59 +239,13 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
     }
   }
 
-  Future<bool> _changeCoins(int amount) async {
-    final user = supabase.auth.currentUser;
-
-    if (user == null) {
-      setState(() => message = 'Please login first');
-      return false;
-    }
-
-    try {
-      final data = await supabase
-          .from('profiles')
-          .select('coin_balance')
-          .eq('user_id', user.id)
-          .single();
-
-      final current =
-          (data['coin_balance'] as num?)?.toInt() ?? 0;
-
-      if (amount < 0 && current < -amount) {
-        if (mounted) {
-          setState(() => message = 'Not enough coins!');
-        }
-        return false;
-      }
-
-      final newBalance = current + amount;
-
-      if (newBalance < 0) return false;
-
-      await supabase
-          .from('profiles')
-          .update({'coin_balance': newBalance})
-          .eq('user_id', user.id);
-
-      if (!mounted) return false;
-
-      setState(() {
-        coins = newBalance;
-      });
-
-      return true;
-    } catch (e) {
-      if (mounted) {
-        setState(() => message = 'Coin transaction failed');
-      }
-      return false;
-    }
-  }
-
   Future<void> _playGame() async {
     if (playing || loading) return;
 
-    if (bet <= 0) return;
+    if (supabase.auth.currentUser == null) {
+      setState(() => message = 'Please login first');
+      return;
+    }
 
     if (coins < bet) {
       setState(() => message = 'Not enough coins!');
@@ -309,106 +258,61 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
       resultDisplay = '';
     });
 
-    final paid = await _changeCoins(-bet);
-
-    if (!paid) {
-      if (mounted) {
-        setState(() => playing = false);
-      }
-      return;
-    }
-
-    await Future.delayed(const Duration(milliseconds: 1000));
-
-    if (!mounted) return;
-
-    int reward = 0;
-    String result = '';
-
-    if (widget.game.type == 'greedy') {
-      final winningNumber = random.nextInt(10) + 1;
-
-      if (winningNumber == selectedNumber) {
-        reward = bet * 5;
-        result = 'Congratulations! You won!';
-      } else {
-        result = 'You lost! Try again.';
-      }
-
-      resultDisplay = 'Winning Number: $winningNumber';
-    } else if (widget.game.type == 'fruit') {
-      const fruitOptions = [
-        '🍎',
-        '🍋',
-        '🍇',
-        '🍉',
-        '🍒',
-        '🥝',
-      ];
-
-      symbols = List.generate(
-        3,
-        (_) => fruitOptions[random.nextInt(fruitOptions.length)],
+    try {
+      final response = await supabase.rpc(
+        'play_coin_game',
+        params: {
+          'p_game_type': widget.game.type,
+          'p_bet': bet,
+          'p_selected_number':
+              widget.game.type == 'greedy' ? selectedNumber : null,
+        },
       );
 
-      if (symbols[0] == symbols[1] &&
-          symbols[1] == symbols[2]) {
-        reward = bet * 5;
-        result = 'JACKPOT! Three fruits matched!';
-      } else if (symbols[0] == symbols[1] ||
-          symbols[1] == symbols[2] ||
-          symbols[0] == symbols[2]) {
-        reward = bet * 2;
-        result = 'Great! Two fruits matched!';
+      final data = Map<String, dynamic>.from(response as Map);
+
+      final newBalance =
+          (data['balance'] as num?)?.toInt() ?? coins;
+
+      final reward =
+          (data['reward'] as num?)?.toInt() ?? 0;
+
+      final result = data['result']?.toString() ?? 'Game completed';
+
+      final rawSymbols = data['symbols'];
+
+      final newSymbols = rawSymbols is List
+          ? rawSymbols.map((item) => item.toString()).toList()
+          : <String>[];
+
+      if (!mounted) return;
+
+      setState(() {
+        coins = newBalance;
+        symbols = newSymbols;
+        resultDisplay = newSymbols.join('   |   ');
+        message = reward > 0
+            ? '$result (+$reward coins)'
+            : result;
+        playing = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      String errorMessage = e.toString();
+
+      if (errorMessage.contains('Not enough coins')) {
+        message = 'Not enough coins!';
+      } else if (errorMessage.contains('Please login')) {
+        message = 'Please login first';
       } else {
-        result = 'No match! Try again.';
+        message = 'Game failed. Please try again.';
       }
 
-      resultDisplay = symbols.join('   ');
-    } else {
-      final numbers = List.generate(
-        3,
-        (_) => random.nextInt(10),
-      );
-
-      symbols = numbers.map((n) => '$n').toList();
-
-      if (numbers.every((n) => n == 7)) {
-        reward = bet * 20;
-        result = '777 JACKPOT! AMAZING!';
-      } else if (numbers[0] == numbers[1] &&
-          numbers[1] == numbers[2]) {
-        reward = bet * 5;
-        result = 'Triple Match! You won!';
-      } else if (numbers[0] == numbers[1] ||
-          numbers[1] == numbers[2] ||
-          numbers[0] == numbers[2]) {
-        reward = bet * 2;
-        result = 'Two numbers matched!';
-      } else {
-        result = 'No match! Try again.';
-      }
-
-      resultDisplay = numbers.join('   |   ');
+      setState(() {
+        playing = false;
+      });
     }
-
-    if (reward > 0) {
-      final credited = await _changeCoins(reward);
-
-      if (!credited) {
-        result = 'You won, but coin payout failed. Contact support.';
-      }
-    }
-
-    if (!mounted) return;
-
-    setState(() {
-      message = reward > 0
-          ? '$result  (+$reward coins)'
-          : result;
-
-      playing = false;
-    });
   }
 
   Widget _buildBalance() {
@@ -776,7 +680,7 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
                 ),
                 const SizedBox(height: 15),
                 TextButton.icon(
-                  onPressed: _loadCoins,
+                  onPressed: playing ? null : _loadCoins,
                   icon: const Icon(Icons.refresh, color: bright),
                   label: const Text(
                     'Refresh Coins',
