@@ -11,6 +11,7 @@ class FrameInfo {
   final String id;
   final String name;
   final String subtitle;
+  final String asset;
   final List<Color> colors;
   final IconData symbol;
 
@@ -18,6 +19,7 @@ class FrameInfo {
     required this.id,
     required this.name,
     required this.subtitle,
+    required this.asset,
     required this.colors,
     required this.symbol,
   });
@@ -25,67 +27,124 @@ class FrameInfo {
 
 const List<FrameInfo> vipFrames = [
   FrameInfo(
-    id: 'royal_queen',
-    name: 'Royal Queen',
-    subtitle: 'Royal Golden Crown',
+    id: 'royal_gold',
+    name: 'Royal Gold',
+    subtitle: 'Golden Royal Crown',
+    asset: 'assets/frames/royal_gold.png',
     colors: [Color(0xFFFFF1A8), Color(0xFFFFB300), Color(0xFFFFE58A)],
     symbol: Icons.workspace_premium,
   ),
   FrameInfo(
-    id: 'diamond_star',
-    name: 'Diamond Star',
+    id: 'diamond_ice',
+    name: 'Diamond Ice',
     subtitle: 'Crystal Diamond',
+    asset: 'assets/frames/diamond_ice.png',
     colors: [Color(0xFFE0FFFF), Color(0xFF2196F3), Color(0xFF80DEEA)],
     symbol: Icons.diamond,
   ),
   FrameInfo(
-    id: 'golden_dragon',
-    name: 'Golden Dragon',
+    id: 'dragon_king',
+    name: 'Dragon King',
     subtitle: 'Legendary Dragon',
+    asset: 'assets/frames/dragon_king.png',
     colors: [Color(0xFFFFE082), Color(0xFFB71C1C), Color(0xFFFF9800)],
     symbol: Icons.local_fire_department,
   ),
   FrameInfo(
-    id: 'angel_princess',
-    name: 'Angel Princess',
+    id: 'black_vip',
+    name: 'Black VIP',
+    subtitle: 'Elite Royal Style',
+    asset: 'assets/frames/black_vip.png',
+    colors: [Color(0xFFEEEEEE), Color(0xFF424242), Color(0xFFFFD45C)],
+    symbol: Icons.stars,
+  ),
+  FrameInfo(
+    id: 'royal_wings',
+    name: 'Royal Wings',
     subtitle: 'Heavenly Wings',
+    asset: 'assets/frames/royal_wings.png',
     colors: [Color(0xFFFFFFFF), Color(0xFF80CBC4), Color(0xFFFFE0B2)],
     symbol: Icons.auto_awesome,
   ),
   FrameInfo(
-    id: 'love_infinity',
-    name: 'Love Infinity',
+    id: 'golden_lion',
+    name: 'Golden Lion',
+    subtitle: 'King Of Power',
+    asset: 'assets/frames/golden_lion.png',
+    colors: [Color(0xFFFFD180), Color(0xFFB77900), Color(0xFFFFE082)],
+    symbol: Icons.military_tech,
+  ),
+  FrameInfo(
+    id: 'crystal_heart',
+    name: 'Crystal Heart',
     subtitle: 'Royal Love',
+    asset: 'assets/frames/crystal_heart.png',
     colors: [Color(0xFFFF80AB), Color(0xFFC2185B), Color(0xFFFFD1DC)],
     symbol: Icons.favorite,
   ),
   FrameInfo(
-    id: 'phoenix_queen',
-    name: 'Phoenix Queen',
+    id: 'fire_phoenix',
+    name: 'Fire Phoenix',
     subtitle: 'Fire Wings',
+    asset: 'assets/frames/fire_phoenix.png',
     colors: [Color(0xFFFFD180), Color(0xFFE65100), Color(0xFFFF5252)],
     symbol: Icons.local_fire_department,
   ),
   FrameInfo(
-    id: 'galaxy_emperor',
-    name: 'Galaxy Emperor',
+    id: 'blue_sapphire',
+    name: 'Blue Sapphire',
+    subtitle: 'Royal Blue Crystal',
+    asset: 'assets/frames/blue_sapphire.png',
+    colors: [Color(0xFFB3E5FC), Color(0xFF1565C0), Color(0xFF80DEEA)],
+    symbol: Icons.diamond,
+  ),
+  FrameInfo(
+    id: 'pink_royal',
+    name: 'Pink Royal',
+    subtitle: 'Princess Edition',
+    asset: 'assets/frames/pink_royal.png',
+    colors: [Color(0xFFF8BBD0), Color(0xFFC2185B), Color(0xFFFF80AB)],
+    symbol: Icons.favorite,
+  ),
+  FrameInfo(
+    id: 'emerald_king',
+    name: 'Emerald King',
+    subtitle: 'Green Royal Power',
+    asset: 'assets/frames/emerald_king.png',
+    colors: [Color(0xFFA5D6A7), Color(0xFF087C49), Color(0xFF20D99A)],
+    symbol: Icons.workspace_premium,
+  ),
+  FrameInfo(
+    id: 'music_star',
+    name: 'Music Star',
+    subtitle: 'Music Legend',
+    asset: 'assets/frames/music_star.png',
+    colors: [Color(0xFFE1BEE7), Color(0xFF651FFF), Color(0xFFE040FB)],
+    symbol: Icons.music_note,
+  ),
+  FrameInfo(
+    id: 'silver_crown',
+    name: 'Silver Crown',
+    subtitle: 'Royal Silver',
+    asset: 'assets/frames/silver_crown.png',
+    colors: [Color(0xFFFFFFFF), Color(0xFF78909C), Color(0xFFCFD8DC)],
+    symbol: Icons.workspace_premium,
+  ),
+  FrameInfo(
+    id: 'galaxy_vip',
+    name: 'Galaxy VIP',
     subtitle: 'Universe Royal',
+    asset: 'assets/frames/galaxy_vip.png',
     colors: [Color(0xFFE1BEE7), Color(0xFF311B92), Color(0xFF7C4DFF)],
     symbol: Icons.nightlight_round,
   ),
   FrameInfo(
-    id: 'ice_princess',
-    name: 'Ice Princess',
+    id: 'ice_queen',
+    name: 'Ice Queen',
     subtitle: 'Frozen Crystal',
+    asset: 'assets/frames/ice_queen.png',
     colors: [Color(0xFFE1F5FE), Color(0xFF0288D1), Color(0xFFB3E5FC)],
     symbol: Icons.ac_unit,
-  ),
-  FrameInfo(
-    id: 'neon_legend',
-    name: 'Neon Legend',
-    subtitle: 'Cyber Light',
-    colors: [Color(0xFF80FFFF), Color(0xFF651FFF), Color(0xFFE040FB)],
-    symbol: Icons.bolt,
   ),
 ];
 
@@ -133,21 +192,13 @@ class VipFrameAvatar extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          CustomPaint(
-            size: Size(size + 34, size + 38),
-            painter: PremiumFramePainter(frame),
-          ),
           Container(
             width: size,
             height: size,
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: frame.colors,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
+              gradient: LinearGradient(colors: frame.colors),
               boxShadow: [
                 BoxShadow(
                   color: frame.colors[1].withOpacity(0.7),
@@ -165,273 +216,19 @@ class VipFrameAvatar extends StatelessWidget {
               child: ClipOval(child: child),
             ),
           ),
-          Positioned(
-            top: 0,
-            child: Container(
-              padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(colors: frame.colors),
-                border: Border.all(color: Colors.white, width: 1.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: frame.colors[1].withOpacity(0.7),
-                    blurRadius: 9,
-                  ),
-                ],
-              ),
-              child: Icon(
-                frame.symbol,
-                color: Colors.white,
-                size: size * 0.22,
-              ),
+
+          Positioned.fill(
+            child: Image.asset(
+              frame.asset,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) {
+                return const SizedBox.shrink();
+              },
             ),
           ),
         ],
       ),
     );
-  }
-}
-
-class PremiumFramePainter extends CustomPainter {
-  final FrameInfo frame;
-
-  PremiumFramePainter(this.frame);
-
-  void drawStar(Canvas canvas, Offset center, double radius, Color color) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-
-    final path = Path();
-
-    for (int i = 0; i < 10; i++) {
-      final angle = -1.5708 + i * 3.14159 / 5;
-      final r = i.isEven ? radius : radius * 0.35;
-      final point = Offset(
-        center.dx + r * _cos(angle),
-        center.dy + r * _sin(angle),
-      );
-
-      if (i == 0) {
-        path.moveTo(point.dx, point.dy);
-      } else {
-        path.lineTo(point.dx, point.dy);
-      }
-    }
-
-    path.close();
-    canvas.drawPath(path, paint);
-  }
-
-  double _cos(double value) {
-    return _trig(value, true);
-  }
-
-  double _sin(double value) {
-    return _trig(value, false);
-  }
-
-  double _trig(double value, bool cosine) {
-    // Small fixed-angle approximation for decorative points.
-    final shifted = cosine ? value + 1.5708 : value;
-    final x = shifted % 6.28318;
-    final sign = x > 3.14159 ? -1.0 : 1.0;
-    final y = x > 3.14159 ? x - 4.71239 : x - 1.5708;
-    return sign * (1 - y * y / 2 + y * y * y * y / 24);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width * 0.37;
-
-    final glow = Paint()
-      ..color = frame.colors[1].withOpacity(0.35)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 9
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7);
-
-    canvas.drawCircle(center, radius + 3, glow);
-
-    final outer = Paint()
-      ..shader = LinearGradient(
-        colors: frame.colors,
-      ).createShader(Rect.fromCircle(center: center, radius: radius + 10))
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 5;
-
-    canvas.drawCircle(center, radius + 7, outer);
-
-    final inner = Paint()
-      ..color = Colors.white.withOpacity(0.9)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-
-    canvas.drawCircle(center, radius + 12, inner);
-
-    final goldPaint = Paint()
-      ..color = frame.colors.first
-      ..style = PaintingStyle.fill;
-
-    final darkPaint = Paint()
-      ..color = frame.colors[1]
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5;
-
-    // Decorative crown.
-    final crown = Path()
-      ..moveTo(center.dx - 17, center.dy - radius - 2)
-      ..lineTo(center.dx - 14, center.dy - radius - 17)
-      ..lineTo(center.dx - 5, center.dy - radius - 9)
-      ..lineTo(center.dx, center.dy - radius - 23)
-      ..lineTo(center.dx + 6, center.dy - radius - 9)
-      ..lineTo(center.dx + 15, center.dy - radius - 17)
-      ..lineTo(center.dx + 18, center.dy - radius - 2)
-      ..close();
-
-    canvas.drawPath(crown, goldPaint);
-    canvas.drawPath(crown, darkPaint);
-
-    canvas.drawCircle(
-      Offset(center.dx, center.dy - radius - 17),
-      3,
-      Paint()..color = Colors.white,
-    );
-
-    // Side ornaments.
-    for (int side = -1; side <= 1; side += 2) {
-      final x = center.dx + side * (radius + 10);
-
-      final ornament = Path()
-        ..moveTo(x, center.dy - 17)
-        ..quadraticBezierTo(
-          x + side * 13,
-          center.dy,
-          x,
-          center.dy + 17,
-        )
-        ..quadraticBezierTo(
-          x - side * 8,
-          center.dy,
-          x,
-          center.dy - 17,
-        );
-
-      canvas.drawPath(ornament, goldPaint);
-      canvas.drawPath(ornament, darkPaint);
-    }
-
-    // Sparkles around the frame.
-    for (int i = 0; i < 8; i++) {
-      final angle = i * 0.785398;
-      final point = Offset(
-        center.dx + (radius + 15) * _cos(angle),
-        center.dy + (radius + 15) * _sin(angle),
-      );
-
-      drawStar(
-        canvas,
-        point,
-        i.isEven ? 5 : 3,
-        i.isEven ? Colors.white : frame.colors.last,
-      );
-    }
-
-    // Different decorative details for each frame.
-    if (frame.id == 'diamond_star' ||
-        frame.id == 'ice_princess') {
-      for (int i = 0; i < 4; i++) {
-        final x = center.dx - 23 + i * 15;
-        final y = center.dy + radius + 12;
-
-        final diamond = Path()
-          ..moveTo(x, y - 6)
-          ..lineTo(x + 6, y)
-          ..lineTo(x, y + 6)
-          ..lineTo(x - 6, y)
-          ..close();
-
-        canvas.drawPath(diamond, Paint()..color = Colors.white);
-      }
-    } else if (frame.id == 'love_infinity') {
-      drawStar(
-        canvas,
-        Offset(center.dx, center.dy + radius + 12),
-        8,
-        const Color(0xFFFF80AB),
-      );
-    } else if (frame.id == 'golden_dragon' ||
-        frame.id == 'phoenix_queen') {
-      final flamePaint = Paint()
-        ..color = frame.colors.last
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3;
-
-      for (int side = -1; side <= 1; side += 2) {
-        final path = Path()
-          ..moveTo(center.dx + side * (radius + 7), center.dy - 12)
-          ..quadraticBezierTo(
-            center.dx + side * (radius + 24),
-            center.dy,
-            center.dx + side * (radius + 8),
-            center.dy + 15,
-          );
-
-        canvas.drawPath(path, flamePaint);
-      }
-    } else if (frame.id == 'galaxy_emperor') {
-      final orbit = Paint()
-        ..color = frame.colors.last.withOpacity(0.8)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2;
-
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: center,
-          width: size.width - 5,
-          height: size.height * 0.72,
-        ),
-        orbit,
-      );
-    } else if (frame.id == 'neon_legend') {
-      final neon = Paint()
-        ..color = frame.colors.last
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2;
-
-      canvas.drawCircle(center, radius + 17, neon);
-    } else if (frame.id == 'angel_princess') {
-      final wingPaint = Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2;
-
-      for (int side = -1; side <= 1; side += 2) {
-        final wing = Path()
-          ..moveTo(center.dx + side * 20, center.dy - 10)
-          ..quadraticBezierTo(
-            center.dx + side * 39,
-            center.dy - 25,
-            center.dx + side * 24,
-            center.dy + 15,
-          );
-
-        canvas.drawPath(wing, wingPaint);
-      }
-    } else if (frame.id == 'royal_queen') {
-      drawStar(
-        canvas,
-        Offset(center.dx, center.dy + radius + 14),
-        7,
-        bagGold,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant PremiumFramePainter oldDelegate) {
-    return oldDelegate.frame.id != frame.id;
   }
 }
 
@@ -639,7 +436,10 @@ class _ItemBagScreenState extends State<ItemBagScreen> {
           Container(
             width: double.infinity,
             margin: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-            padding: const EdgeInsets.symmetric(vertical: 17, horizontal: 12),
+            padding: const EdgeInsets.symmetric(
+              vertical: 17,
+              horizontal: 12,
+            ),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: [
