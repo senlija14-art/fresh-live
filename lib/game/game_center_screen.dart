@@ -1,28 +1,31 @@
 
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+const Color gameDark = Color(0xFF001B12);
+const Color gameGreen = Color(0xFF063323);
+const Color gameBright = Color(0xFF20D99A);
+const Color gameGold = Color(0xFFFFD45C);
+
 class GameCenterScreen extends StatelessWidget {
   const GameCenterScreen({super.key});
-
-  static const Color dark = Color(0xFF001B12);
-  static const Color green = Color(0xFF008B45);
-  static const Color bright = Color(0xFF20D99A);
-  static const Color gold = Color(0xFFFFD45C);
 
   @override
   Widget build(BuildContext context) {
     final games = [
       _GameInfo(
         name: 'Greedy King',
-        subtitle: 'Choose a lucky number',
+        subtitle: 'Choose your lucky number',
         icon: Icons.workspace_premium,
-        color: gold,
+        color: gameGold,
         type: 'greedy',
       ),
       _GameInfo(
         name: 'Fruit Slot',
-        subtitle: 'Match fruits and win coins',
+        subtitle: 'Spin fruits and win coins',
         icon: Icons.local_florist,
         color: Colors.pinkAccent,
         type: 'fruit',
@@ -31,15 +34,15 @@ class GameCenterScreen extends StatelessWidget {
         name: '777 Game',
         subtitle: 'Try your luck for jackpot',
         icon: Icons.casino,
-        color: bright,
+        color: gameBright,
         type: '777',
       ),
     ];
 
     return Scaffold(
-      backgroundColor: dark,
+      backgroundColor: gameDark,
       appBar: AppBar(
-        backgroundColor: dark,
+        backgroundColor: gameDark,
         elevation: 0,
         centerTitle: true,
         title: const Text(
@@ -56,21 +59,21 @@ class GameCenterScreen extends StatelessWidget {
           const Text(
             'PLAY & WIN',
             style: TextStyle(
-              color: gold,
-              fontSize: 13,
+              color: gameGold,
+              fontSize: 14,
               fontWeight: FontWeight.bold,
               letterSpacing: 2,
             ),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 6),
           const Text(
             'Choose your favorite game',
             style: TextStyle(color: Colors.white70),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
           ...games.map(
             (game) => Padding(
-              padding: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.only(bottom: 15),
               child: _GameCard(game: game),
             ),
           ),
@@ -116,17 +119,17 @@ class _GameCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(17),
         decoration: BoxDecoration(
-          color: const Color(0xFF063323),
+          color: gameGreen,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: game.color.withOpacity(0.5),
+            color: game.color.withOpacity(0.6),
           ),
         ),
         child: Row(
           children: [
             Container(
-              width: 58,
-              height: 58,
+              width: 60,
+              height: 60,
               decoration: BoxDecoration(
                 color: game.color.withOpacity(0.15),
                 borderRadius: BorderRadius.circular(15),
@@ -134,7 +137,7 @@ class _GameCard extends StatelessWidget {
               child: Icon(
                 game.icon,
                 color: game.color,
-                size: 32,
+                size: 34,
               ),
             ),
             const SizedBox(width: 14),
@@ -163,8 +166,8 @@ class _GameCard extends StatelessWidget {
             ),
             const Icon(
               Icons.play_circle_fill,
-              color: Colors.white,
-              size: 30,
+              color: gameGold,
+              size: 32,
             ),
           ],
         ),
@@ -184,10 +187,7 @@ class _GamePlayScreen extends StatefulWidget {
 
 class _GamePlayScreenState extends State<_GamePlayScreen> {
   final SupabaseClient supabase = Supabase.instance.client;
-
-  static const Color dark = Color(0xFF001B12);
-  static const Color bright = Color(0xFF20D99A);
-  static const Color gold = Color(0xFFFFD45C);
+  final Random random = Random();
 
   int coins = 0;
   int bet = 100;
@@ -202,6 +202,26 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
   List<String> symbols = ['🍎', '🍋', '🍇'];
 
   final List<int> bets = [100, 500, 1000, 5000];
+
+  final List<String> fruits = [
+    '🍎',
+    '🍋',
+    '🍇',
+    '🍉',
+    '🍒',
+    '🍊',
+    '🥝',
+  ];
+
+  final List<String> numbers = [
+    '7',
+    '8',
+    '9',
+    '5',
+    '3',
+    '2',
+    '1',
+  ];
 
   @override
   void initState() {
@@ -234,7 +254,7 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
 
       setState(() {
         loading = false;
-        message = 'Could not load coin balance';
+        message = 'Could not load coin balance. Please refresh.';
       });
     }
   }
@@ -254,11 +274,37 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
 
     setState(() {
       playing = true;
-      message = 'Game is running...';
+      message = 'Game is spinning...';
       resultDisplay = '';
     });
 
     try {
+      // Visual spinning animation.
+      for (int i = 0; i < 12; i++) {
+        if (!mounted) return;
+
+        if (widget.game.type == 'fruit') {
+          setState(() {
+            symbols = List.generate(
+              3,
+              (_) => fruits[random.nextInt(fruits.length)],
+            );
+          });
+        } else if (widget.game.type == '777') {
+          setState(() {
+            symbols = List.generate(
+              3,
+              (_) => numbers[random.nextInt(numbers.length)],
+            );
+          });
+        }
+
+        await Future.delayed(
+          Duration(milliseconds: 100 + (i * 12)),
+        );
+      }
+
+      // Server decides the actual result and updates the balance.
       final response = await supabase.rpc(
         'play_coin_game',
         params: {
@@ -269,7 +315,17 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
         },
       );
 
-      final data = Map<String, dynamic>.from(response as Map);
+      if (response is! Map) {
+        throw Exception('Invalid game response');
+      }
+
+      final data = Map<String, dynamic>.from(response);
+
+      if (data['success'] == false) {
+        throw Exception(
+          data['message']?.toString() ?? 'Game could not be completed',
+        );
+      }
 
       final newBalance =
           (data['balance'] as num?)?.toInt() ?? coins;
@@ -277,7 +333,8 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
       final reward =
           (data['reward'] as num?)?.toInt() ?? 0;
 
-      final result = data['result']?.toString() ?? 'Game completed';
+      final result =
+          data['result']?.toString() ?? 'Game completed';
 
       final rawSymbols = data['symbols'];
 
@@ -289,28 +346,33 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
 
       setState(() {
         coins = newBalance;
-        symbols = newSymbols;
-        resultDisplay = newSymbols.join('   |   ');
+
+        if (newSymbols.isNotEmpty) {
+          symbols = newSymbols;
+          resultDisplay = newSymbols.join('     ');
+        }
+
         message = reward > 0
-            ? '$result (+$reward coins)'
+            ? '$result  (+$reward coins)'
             : result;
+
         playing = false;
       });
     } catch (e) {
       if (!mounted) return;
 
-      String errorMessage = e.toString();
-
-      if (errorMessage.contains('Not enough coins')) {
-        message = 'Not enough coins!';
-      } else if (errorMessage.contains('Please login')) {
-        message = 'Please login first';
-      } else {
-        message = 'Game failed. Please try again.';
-      }
+      final error = e.toString();
 
       setState(() {
         playing = false;
+
+        if (error.contains('Not enough coins')) {
+          message = 'Not enough coins!';
+        } else if (error.contains('Please login')) {
+          message = 'Please login first';
+        } else {
+          message = 'Game failed: $error';
+        }
       });
     }
   }
@@ -319,10 +381,10 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
     return Container(
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: const Color(0xFF063323),
+        color: gameGreen,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: gold.withOpacity(0.5),
+          color: gameGold.withOpacity(0.6),
         ),
       ),
       child: Row(
@@ -330,7 +392,11 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
         children: [
           const Row(
             children: [
-              Icon(Icons.monetization_on, color: gold),
+              Icon(
+                Icons.monetization_on,
+                color: gameGold,
+                size: 25,
+              ),
               SizedBox(width: 8),
               Text(
                 'My Coins',
@@ -341,8 +407,8 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
           Text(
             '$coins',
             style: const TextStyle(
-              color: gold,
-              fontSize: 21,
+              color: gameGold,
+              fontSize: 22,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -359,8 +425,8 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
           'Select Bet Amount',
           style: TextStyle(
             color: Colors.white,
-            fontWeight: FontWeight.bold,
             fontSize: 16,
+            fontWeight: FontWeight.bold,
           ),
         ),
         const SizedBox(height: 12),
@@ -382,9 +448,9 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
                         },
                   style: ElevatedButton.styleFrom(
                     backgroundColor:
-                        selected ? gold : const Color(0xFF063323),
+                        selected ? gameGold : gameGreen,
                     foregroundColor:
-                        selected ? dark : Colors.white,
+                        selected ? gameDark : Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                   child: FittedBox(
@@ -403,10 +469,19 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
     return Column(
       children: [
         const Text(
+          '👑 GREEDY KING 👑',
+          style: TextStyle(
+            color: gameGold,
+            fontSize: 23,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Text(
           'Choose Your Lucky Number',
           style: TextStyle(
             color: Colors.white,
-            fontSize: 17,
+            fontSize: 16,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -427,22 +502,32 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
                         selectedNumber = number;
                       });
                     },
-              child: Container(
-                width: 52,
-                height: 52,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                width: 55,
+                height: 55,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: selected ? gold : const Color(0xFF063323),
-                  borderRadius: BorderRadius.circular(13),
+                  color: selected ? gameGold : gameGreen,
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: selected ? gold : bright,
+                    color: selected ? gameGold : gameBright,
+                    width: 1.5,
                   ),
+                  boxShadow: selected
+                      ? [
+                          BoxShadow(
+                            color: gameGold.withOpacity(0.35),
+                            blurRadius: 12,
+                          ),
+                        ]
+                      : [],
                 ),
                 child: Text(
                   '$number',
                   style: TextStyle(
-                    color: selected ? dark : Colors.white,
-                    fontSize: 20,
+                    color: selected ? gameDark : Colors.white,
+                    fontSize: 21,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -450,10 +535,13 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
             );
           }),
         ),
-        const SizedBox(height: 15),
+        const SizedBox(height: 18),
         const Text(
           'Correct number wins 5x your bet!',
-          style: TextStyle(color: gold),
+          style: TextStyle(
+            color: gameGold,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ],
     );
@@ -463,51 +551,70 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
     return Column(
       children: [
         const Text(
-          'FRUIT SLOT',
+          '🍒 FRUIT SLOT 🍇',
           style: TextStyle(
-            color: gold,
-            fontSize: 22,
+            color: gameGold,
+            fontSize: 24,
             fontWeight: FontWeight.bold,
           ),
         ),
         const SizedBox(height: 22),
         Container(
           padding: const EdgeInsets.symmetric(
-            horizontal: 15,
-            vertical: 25,
+            horizontal: 10,
+            vertical: 24,
           ),
           decoration: BoxDecoration(
-            color: const Color(0xFF063323),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: gold, width: 2),
+            gradient: const LinearGradient(
+              colors: [
+                Color(0xFF164B32),
+                Color(0xFF052719),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: gameGold,
+              width: 2.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: gameGold.withOpacity(0.15),
+                blurRadius: 18,
+              ),
+            ],
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: symbols.map((symbol) {
-              return Container(
-                width: 75,
-                height: 75,
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                width: 78,
+                height: 85,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(
+                    color: gameGold,
+                    width: 2,
+                  ),
                 ),
                 child: Text(
                   symbol,
-                  style: const TextStyle(fontSize: 39),
+                  style: const TextStyle(fontSize: 43),
                 ),
               );
             }).toList(),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
         const Text(
           '3 matching fruits = 5x payout\n'
           '2 matching fruits = 2x payout',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: Colors.white70,
-            height: 1.6,
+            height: 1.7,
           ),
         ),
       ],
@@ -518,38 +625,50 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
     return Column(
       children: [
         const Text(
-          '777 JACKPOT',
+          '🎰 777 JACKPOT 🎰',
           style: TextStyle(
-            color: gold,
+            color: gameGold,
             fontSize: 24,
             fontWeight: FontWeight.bold,
           ),
         ),
         const SizedBox(height: 22),
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: const Color(0xFF063323),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: gold, width: 2),
+            gradient: const LinearGradient(
+              colors: [
+                Color(0xFF17452F),
+                Color(0xFF08271B),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: gameGold,
+              width: 2.5,
+            ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: symbols.map((number) {
-              return Container(
-                width: 70,
-                height: 80,
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                width: 75,
+                height: 85,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: Colors.black,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: gold),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: gameGold,
+                    width: 2,
+                  ),
                 ),
                 child: Text(
                   number,
                   style: const TextStyle(
-                    color: gold,
-                    fontSize: 38,
+                    color: gameGold,
+                    fontSize: 40,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -557,7 +676,7 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
             }).toList(),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
         const Text(
           '777 = 20x JACKPOT\n'
           'Three same numbers = 5x\n'
@@ -574,29 +693,48 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
 
   Widget _buildPlayButton() {
     return SizedBox(
-      height: 54,
+      height: 56,
+      width: double.infinity,
       child: ElevatedButton(
-        onPressed: playing ? null : _playGame,
+        onPressed: playing || loading ? null : _playGame,
         style: ElevatedButton.styleFrom(
-          backgroundColor: gold,
-          foregroundColor: dark,
+          backgroundColor: gameGold,
+          foregroundColor: gameDark,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(15),
+            borderRadius: BorderRadius.circular(16),
           ),
+          elevation: 5,
         ),
         child: playing
-            ? const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  color: dark,
-                  strokeWidth: 3,
-                ),
+            ? const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 23,
+                    height: 23,
+                    child: CircularProgressIndicator(
+                      color: gameDark,
+                      strokeWidth: 3,
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Text(
+                    'SPINNING...',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 17,
+                    ),
+                  ),
+                ],
               )
-            : const Text(
-                'PLAY NOW',
-                style: TextStyle(
-                  fontSize: 17,
+            : Text(
+                widget.game.type == 'fruit'
+                    ? 'SPIN NOW'
+                    : widget.game.type == '777'
+                        ? 'PLAY JACKPOT'
+                        : 'PLAY NOW',
+                style: const TextStyle(
+                  fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -604,12 +742,60 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
     );
   }
 
+  Widget _buildResult() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        color: gameGreen,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: gameBright.withOpacity(0.35),
+        ),
+      ),
+      child: Column(
+        children: [
+          const Text(
+            'GAME RESULT',
+            style: TextStyle(
+              color: gameGold,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1,
+            ),
+          ),
+          if (resultDisplay.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              resultDisplay,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: gameBright,
+                fontSize: 27,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: dark,
+      backgroundColor: gameDark,
       appBar: AppBar(
-        backgroundColor: dark,
+        backgroundColor: gameDark,
         elevation: 0,
         title: Text(
           widget.game.name,
@@ -622,7 +808,9 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
       ),
       body: loading
           ? const Center(
-              child: CircularProgressIndicator(color: bright),
+              child: CircularProgressIndicator(
+                color: gameBright,
+              ),
             )
           : ListView(
               padding: const EdgeInsets.all(18),
@@ -640,51 +828,17 @@ class _GamePlayScreenState extends State<_GamePlayScreen> {
                 const SizedBox(height: 22),
                 _buildPlayButton(),
                 const SizedBox(height: 20),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF063323),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    children: [
-                      const Text(
-                        'GAME RESULT',
-                        style: TextStyle(
-                          color: gold,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      if (resultDisplay.isNotEmpty)
-                        Text(
-                          resultDisplay,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: bright,
-                            fontSize: 25,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      const SizedBox(height: 8),
-                      Text(
-                        message,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 15),
+                _buildResult(),
+                const SizedBox(height: 12),
                 TextButton.icon(
                   onPressed: playing ? null : _loadCoins,
-                  icon: const Icon(Icons.refresh, color: bright),
+                  icon: const Icon(
+                    Icons.refresh,
+                    color: gameBright,
+                  ),
                   label: const Text(
                     'Refresh Coins',
-                    style: TextStyle(color: bright),
+                    style: TextStyle(color: gameBright),
                   ),
                 ),
               ],
