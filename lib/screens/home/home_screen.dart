@@ -5,6 +5,7 @@ import '../profile/profile_screen.dart';
 import '../message/message_screen.dart';
 import '../room/create_room_screen.dart';
 import '../room/room_screen.dart';
+import '../game/game_center_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -114,14 +115,8 @@ class _HomeScreenState extends State<HomeScreen> {
       final query = searchQuery.trim().toLowerCase();
 
       final searchMatch = query.isEmpty ||
-          room['name']
-              .toString()
-              .toLowerCase()
-              .contains(query) ||
-          room['roomID']
-              .toString()
-              .toLowerCase()
-              .contains(query);
+          room['name'].toString().toLowerCase().contains(query) ||
+          room['roomID'].toString().toLowerCase().contains(query);
 
       return countryMatch && tabMatch && searchMatch;
     }).toList();
@@ -328,7 +323,7 @@ class _HomeScreenState extends State<HomeScreen> {
         index: selectedBottom,
         children: [
           _buildHomePage(),
-          _buildSimplePage('Game', Icons.sports_esports),
+          const GameCenterScreen(),
           _buildSimplePage('Discover', Icons.explore),
           const MessageScreen(),
           const ProfileScreen(),
@@ -1213,7 +1208,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // GAME AND DISCOVER PAGES
+  // DISCOVER PAGE
 
   Widget _buildSimplePage(String title, IconData icon) {
     return Scaffold(
