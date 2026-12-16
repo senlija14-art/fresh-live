@@ -1,169 +1,152 @@
 
 import 'package:flutter/material.dart';
 
-class LevelBadgePair extends StatelessWidget {
-  final int sendingLevel;
-  final int receivingLevel;
-
-  const LevelBadgePair({
-    super.key,
-    required this.sendingLevel,
-    required this.receivingLevel,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _LevelBadge(
-          level: sendingLevel,
-          title: 'Sending Level',
-          colors: const [
-            Color(0xFFFFE58A),
-            Color(0xFFFFB800),
-            Color(0xFF9B5200),
-          ],
-        ),
-        const SizedBox(width: 12),
-        _LevelBadge(
-          level: receivingLevel,
-          title: 'Receiving Level',
-          colors: const [
-            Color(0xFFFFB5E8),
-            Color(0xFFD83DAD),
-            Color(0xFF762080),
-          ],
-        ),
-      ],
-    );
-  }
+enum LevelBadgeType {
+  sending,
+  receiving,
 }
 
-class _LevelBadge extends StatelessWidget {
+class LevelBadge extends StatelessWidget {
   final int level;
-  final String title;
-  final List<Color> colors;
+  final LevelBadgeType type;
+  final double width;
 
-  const _LevelBadge({
+  const LevelBadge({
+    super.key,
     required this.level,
-    required this.title,
-    required this.colors,
+    required this.type,
+    this.width = 155,
   });
+
+  static const List<Color> _sendingColors = [
+    Color(0xFFFFC400),
+    Color(0xFFFF00B8),
+    Color(0xFF244CFF),
+    Color(0xFF00D9E8),
+    Color(0xFF35D900),
+    Color(0xFF9B00FF),
+    Color(0xFFFF7900),
+    Color(0xFF00C58A),
+    Color(0xFFFF2424),
+    Color(0xFFFFB000),
+  ];
+
+  static const List<Color> _receivingColors = [
+    Color(0xFF00BFFF),
+    Color(0xFF247BFF),
+    Color(0xFF8B45FF),
+    Color(0xFF00D9D0),
+    Color(0xFF38C879),
+    Color(0xFFE34BFF),
+    Color(0xFF388BFF),
+    Color(0xFF00B9A6),
+    Color(0xFFFF4545),
+    Color(0xFF16CFFF),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final safeLevel = level.clamp(1, 100);
+    final safeLevel = level.clamp(0, 100);
+    final tier = safeLevel == 0 ? 0 : (safeLevel - 1) ~/ 10;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: 104,
-          height: 112,
-          child: CustomPaint(
-            painter: _BadgePainter(colors: colors),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.workspace_premium,
-                    color: Colors.white,
-                    size: 27,
+    final color = type == LevelBadgeType.sending
+        ? _sendingColors[tier]
+        : _receivingColors[tier];
+
+    final emblemColor = type == LevelBadgeType.sending
+        ? const Color(0xFFFFD45C)
+        : const Color(0xFFBDEEFF);
+
+    return SizedBox(
+      width: width,
+      height: 55,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 24,
+            right: 0,
+            top: 7,
+            bottom: 5,
+            child: Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                gradient: LinearGradient(
+                  colors: [
+                    color.withValues(alpha: 0.95),
+                    Color.lerp(color, Colors.black, 0.65)!,
+                    color.withValues(alpha: 0.85),
+                  ],
+                ),
+                border: Border.all(
+                  color: const Color(0xFFFFE9A0),
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.8),
+                    blurRadius: 9,
+                    spreadRadius: 1,
                   ),
-                  Text(
-                    'LV $safeLevel',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w900,
-                      shadows: [
-                        Shadow(
-                          color: Colors.black54,
-                          blurRadius: 4,
-                        ),
-                      ],
+                ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(left: 27, right: 5),
+                child: Text(
+                  'LV $safeLevel',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w900,
+                    shadows: [
+                      Shadow(
+                        color: Colors.black,
+                        blurRadius: 4,
+                        offset: Offset(1, 2),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          Positioned(
+            left: 0,
+            top: 0,
+            child: SizedBox(
+              width: 57,
+              height: 55,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(
+                    Icons.military_tech_rounded,
+                    size: 55,
+                    color: emblemColor,
+                    shadows: [
+                      Shadow(
+                        color: color,
+                        blurRadius: 12,
+                      ),
+                    ],
+                  ),
+                  Positioned(
+                    top: 13,
+                    child: Icon(
+                      Icons.star_rounded,
+                      size: 25,
+                      color: color,
                     ),
                   ),
                 ],
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
-  }
-}
-
-class _BadgePainter extends CustomPainter {
-  final List<Color> colors;
-
-  _BadgePainter({required this.colors});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final paint = Paint()
-      ..shader = LinearGradient(
-        colors: colors,
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-      ).createShader(Offset.zero & size);
-
-    final path = Path()
-      ..moveTo(center.dx, 2)
-      ..lineTo(size.width * 0.72, size.height * 0.18)
-      ..lineTo(size.width - 3, size.height * 0.36)
-      ..lineTo(size.width * 0.83, size.height * 0.72)
-      ..lineTo(center.dx, size.height - 3)
-      ..lineTo(size.width * 0.17, size.height * 0.72)
-      ..lineTo(3, size.height * 0.36)
-      ..lineTo(size.width * 0.28, size.height * 0.18)
-      ..close();
-
-    canvas.drawShadow(path, Colors.black, 5, true);
-    canvas.drawPath(path, paint);
-
-    final border = Paint()
-      ..color = Colors.white.withValues(alpha: 0.85)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-
-    canvas.drawPath(path, border);
-
-    final wingPaint = Paint()
-      ..color = colors.first.withValues(alpha: 0.9)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4
-      ..strokeCap = StrokeCap.round;
-
-    for (int i = 0; i < 3; i++) {
-      final y = size.height * (0.34 + i * 0.11);
-      canvas.drawLine(
-        Offset(size.width * 0.25, y),
-        Offset(size.width * 0.04, y - 8),
-        wingPaint,
-      );
-      canvas.drawLine(
-        Offset(size.width * 0.75, y),
-        Offset(size.width * 0.96, y - 8),
-        wingPaint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _BadgePainter oldDelegate) {
-    return oldDelegate.colors != colors;
   }
 }
