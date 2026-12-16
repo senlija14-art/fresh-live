@@ -42,6 +42,7 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _leaving = false;
   bool _roomLocked = false;
   bool _muted = false;
+  bool _speakerOn = true;
 
   int? _mySeat;
 
@@ -472,6 +473,29 @@ class _RoomScreenState extends State<RoomScreen> {
       );
     } catch (e) {
       if (mounted) showMessage('মাইক্রোফোন পরিবর্তন হয়নি: $e');
+    }
+  }
+
+  Future<void> _toggleSpeaker() async {
+    if (!_roomConnected || _connecting) {
+      showMessage('আগে রুমে সংযোগ করুন।');
+      return;
+    }
+
+    try {
+      final nextSpeakerState = !_speakerOn;
+      await ZegoService.instance.setSpeakerOn(nextSpeakerState);
+      if (!mounted) return;
+      setState(() {
+        _speakerOn = nextSpeakerState;
+      });
+      showMessage(
+        _speakerOn ? 'Speaker চালু হয়েছে।' : 'Speaker বন্ধ হয়েছে।',
+      );
+    } catch (e) {
+      if (mounted) {
+        showMessage('Speaker পরিবর্তন করা যায়নি: $e');
+      }
     }
   }
 
@@ -3176,9 +3200,9 @@ class _RoomScreenState extends State<RoomScreen> {
                     ),
                     Expanded(
                       child: bottomButton(
-                        Icons.volume_up,
+                        _speakerOn ? Icons.volume_up : Icons.volume_off,
                         'Speaker',
-                        () => _openMoreOptions(),
+                        _toggleSpeaker,
                       ),
                     ),
                     Expanded(
