@@ -1,26 +1,90 @@
 
 import 'package:flutter/material.dart';
 
-enum LevelBadgeType {
-  sending,
-  receiving,
+class LevelBadgePair extends StatelessWidget {
+  final int sendingLevel;
+  final int receivingLevel;
+
+  const LevelBadgePair({
+    super.key,
+    required this.sendingLevel,
+    required this.receivingLevel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _LevelColumn(
+            title: 'Sending Level',
+            level: sendingLevel,
+            sending: true,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _LevelColumn(
+            title: 'Receiving Level',
+            level: receivingLevel,
+            sending: false,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LevelColumn extends StatelessWidget {
+  final String title;
+  final int level;
+  final bool sending;
+
+  const _LevelColumn({
+    required this.title,
+    required this.level,
+    required this.sending,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: sending
+                ? const Color(0xFFFFD45C)
+                : const Color(0xFF65DFFF),
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 7),
+        LevelBadge(
+          level: level,
+          sending: sending,
+        ),
+      ],
+    );
+  }
 }
 
 class LevelBadge extends StatelessWidget {
   final int level;
-  final LevelBadgeType type;
-  final double width;
+  final bool sending;
 
   const LevelBadge({
     super.key,
     required this.level,
-    required this.type,
-    this.width = 155,
+    required this.sending,
   });
 
-  static const List<Color> _sendingColors = [
+  static const List<Color> sendingColors = [
     Color(0xFFFFC400),
-    Color(0xFFFF00B8),
+    Color(0xFFFF16B8),
     Color(0xFF244CFF),
     Color(0xFF00D9E8),
     Color(0xFF35D900),
@@ -31,7 +95,7 @@ class LevelBadge extends StatelessWidget {
     Color(0xFFFFB000),
   ];
 
-  static const List<Color> _receivingColors = [
+  static const List<Color> receivingColors = [
     Color(0xFF00BFFF),
     Color(0xFF247BFF),
     Color(0xFF8B45FF),
@@ -49,22 +113,22 @@ class LevelBadge extends StatelessWidget {
     final safeLevel = level.clamp(0, 100);
     final tier = safeLevel == 0 ? 0 : (safeLevel - 1) ~/ 10;
 
-    final color = type == LevelBadgeType.sending
-        ? _sendingColors[tier]
-        : _receivingColors[tier];
+    final color = sending
+        ? sendingColors[tier]
+        : receivingColors[tier];
 
-    final emblemColor = type == LevelBadgeType.sending
+    final emblemColor = sending
         ? const Color(0xFFFFD45C)
         : const Color(0xFFBDEEFF);
 
     return SizedBox(
-      width: width,
-      height: 55,
+      width: double.infinity,
+      height: 54,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           Positioned(
-            left: 24,
+            left: 22,
             right: 0,
             top: 7,
             bottom: 5,
@@ -74,9 +138,9 @@ class LevelBadge extends StatelessWidget {
                 borderRadius: BorderRadius.circular(28),
                 gradient: LinearGradient(
                   colors: [
-                    color.withValues(alpha: 0.95),
-                    Color.lerp(color, Colors.black, 0.65)!,
-                    color.withValues(alpha: 0.85),
+                    color,
+                    Color.lerp(color, Colors.black, 0.72)!,
+                    color,
                   ],
                 ),
                 border: Border.all(
@@ -85,28 +149,33 @@ class LevelBadge extends StatelessWidget {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: color.withValues(alpha: 0.8),
+                    color: color.withOpacity(0.75),
                     blurRadius: 9,
                     spreadRadius: 1,
                   ),
                 ],
               ),
               child: Padding(
-                padding: const EdgeInsets.only(left: 27, right: 5),
-                child: Text(
-                  'LV $safeLevel',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.w900,
-                    shadows: [
-                      Shadow(
-                        color: Colors.black,
-                        blurRadius: 4,
-                        offset: Offset(1, 2),
-                      ),
-                    ],
+                padding: const EdgeInsets.only(
+                  left: 25,
+                  right: 3,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'LV $safeLevel',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                      shadows: [
+                        Shadow(
+                          color: Colors.black,
+                          blurRadius: 4,
+                          offset: Offset(1, 2),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -117,14 +186,14 @@ class LevelBadge extends StatelessWidget {
             left: 0,
             top: 0,
             child: SizedBox(
-              width: 57,
-              height: 55,
+              width: 55,
+              height: 54,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   Icon(
                     Icons.military_tech_rounded,
-                    size: 55,
+                    size: 54,
                     color: emblemColor,
                     shadows: [
                       Shadow(
@@ -133,13 +202,10 @@ class LevelBadge extends StatelessWidget {
                       ),
                     ],
                   ),
-                  Positioned(
-                    top: 13,
-                    child: Icon(
-                      Icons.star_rounded,
-                      size: 25,
-                      color: color,
-                    ),
+                  Icon(
+                    Icons.star_rounded,
+                    size: 24,
+                    color: color,
                   ),
                 ],
               ),
