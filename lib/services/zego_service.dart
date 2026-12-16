@@ -26,9 +26,8 @@ class ZegoService {
   bool _joined = false;
   bool _publishing = false;
   bool _localSpeaking = false;
-
-  // Room Admin-এর বাধ্যতামূলক Mute অবস্থা
   bool _roomForcedMuted = false;
+  bool _speakerOn = true;
 
   String? _roomID;
   String? _localStreamID;
@@ -41,6 +40,7 @@ class ZegoService {
   bool get isJoined => _joined;
   bool get isPublishing => _publishing;
   bool get isRoomForcedMuted => _roomForcedMuted;
+  bool get isSpeakerOn => _speakerOn;
 
   void _updateSpeaking() {
     final streams = <String>{};
@@ -93,9 +93,11 @@ class ZegoService {
 
     await ZegoExpressEngine.instance.enableCamera(false);
 
-    // Room Admin Mute থাকলে অন্যদের অডিও শুনতে পারবে না
     await ZegoExpressEngine.instance
         .muteAllPlayStreamAudio(_roomForcedMuted);
+
+    await ZegoExpressEngine.instance
+        .setAudioRouteToSpeaker(_speakerOn);
 
     ZegoExpressEngine.onCapturedSoundLevelUpdate =
         (double level) {
@@ -122,18 +124,27 @@ class ZegoService {
     _engineCreated = true;
   }
 
-  // Room Admin-এর Mute এবং Unmute
-  // Mute হলে নিজের মাইক এবং অন্যদের অডিও দুটোই বন্ধ হবে।
+  Future<void> setSpeakerOn(bool enabled) async {
+    _speakerOn = enabled;
+
+    if (!_engineCreated) return;
+
+    await ZegoExpressEngine.instance
+        .setAudioRouteToSpeaker(enabled);
+  }
+
+  Future<void> toggleSpeaker() async {
+    await setSpeakerOn(!_speakerOn);
+  }
+
   Future<void> setRoomForcedMuted(bool muted) async {
     _roomForcedMuted = muted;
 
     if (!_engineCreated) return;
 
-    // অন্যদের কথা শোনা বন্ধ/চালু
     await ZegoExpressEngine.instance
         .muteAllPlayStreamAudio(muted);
 
-    // নিজের কথা বলা বন্ধ/চালু
     if (_publishing) {
       await ZegoExpressEngine.instance
           .mutePublishStreamAudio(muted);
@@ -251,7 +262,6 @@ class ZegoService {
       _localStreamID!,
     );
 
-    // Room Admin Mute থাকলে মাইক বন্ধই থাকবে
     await ZegoExpressEngine.instance
         .mutePublishStreamAudio(_roomForcedMuted);
 
@@ -277,9 +287,6 @@ class ZegoService {
     _updateSpeaking();
   }
 
-  // নিজের সাধারণ Mute:
-  // শুধু নিজের মাইক্রোফোন বন্ধ হবে।
-  // অন্যদের কথা শোনা চালু থাকবে।
   Future<void> setMicrophoneMuted(bool muted) async {
     if (!_publishing) return;
 
