@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../game/fruit_wheel_multiplayer_screen.dart';
 import '../../services/zego_service.dart';
 import '../../services/room_data_service.dart';
 import '../../widgets/level_badge.dart';
@@ -1958,6 +1959,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> _openGames() async {
     final games = [
+      {'name': 'Fruit Wheel', 'type': 'fruit_wheel', 'icon': Icons.casino},
       {'name': 'Ludo', 'type': 'ludo', 'icon': Icons.casino},
       {'name': 'Quiz', 'type': 'quiz', 'icon': Icons.quiz},
       {'name': 'Lucky Wheel', 'type': 'lucky_wheel', 'icon': Icons.cyclone},
@@ -2005,6 +2007,19 @@ class _RoomScreenState extends State<RoomScreen> {
                     return InkWell(
                       onTap: () {
                         Navigator.pop(sheetContext);
+
+                        if (game['type'] == 'fruit_wheel') {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => FruitWheelMultiplayerScreen(
+                                roomId: _roomID,
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+
                         _createOrJoinGame(
                           game['type'] as String,
                           game['name'] as String,
