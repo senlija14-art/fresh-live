@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../game/fruit_wheel_multiplayer_screen.dart';
+import '../../game/greedy_multiplayer_screen.dart';
 import '../../services/zego_service.dart';
 import '../../services/room_data_service.dart';
 import '../../widgets/level_badge.dart';
@@ -1958,14 +1958,6 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _openGames() async {
-    final games = [
-      {'name': 'Fruit Wheel', 'type': 'fruit_wheel', 'icon': Icons.casino},
-      {'name': 'Ludo', 'type': 'ludo', 'icon': Icons.casino},
-      {'name': 'Quiz', 'type': 'quiz', 'icon': Icons.quiz},
-      {'name': 'Lucky Wheel', 'type': 'lucky_wheel', 'icon': Icons.cyclone},
-      {'name': 'Guess Number', 'type': 'guess_number', 'icon': Icons.numbers},
-    ];
-
     showModalBottomSheet(
       context: context,
       backgroundColor: mainGreen,
@@ -1990,67 +1982,45 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: games.length,
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 2.2,
-                  ),
-                  itemBuilder: (context, index) {
-                    final game = games[index];
-
-                    return InkWell(
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-
-                        if (game['type'] == 'fruit_wheel') {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => FruitWheelMultiplayerScreen(
-                                roomId: _roomID,
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-
-                        _createOrJoinGame(
-                          game['type'] as String,
-                          game['name'] as String,
-                        );
-                      },
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: darkGreen,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: brightGreen),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              game['icon'] as IconData,
-                              color: brightGreen,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              game['name'] as String,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
+                InkWell(
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => GreedyMultiplayerScreen(
+                          roomId: _roomID,
                         ),
                       ),
                     );
                   },
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 16,
+                    ),
+                    decoration: BoxDecoration(
+                      color: darkGreen,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: brightGreen),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.casino, color: brightGreen),
+                        SizedBox(width: 10),
+                        Text(
+                          'Greedy',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
