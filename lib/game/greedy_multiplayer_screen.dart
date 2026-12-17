@@ -46,8 +46,8 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
 
   bool _loading = true;
   bool _busy = false;
-  bool _finishingRound = false;
-  DateTime? _lastFinishAttempt;
+  bool _startingRound = false;
+  DateTime? _lastAutoStartAttempt;
   String? _selectedFood;
   String? _error;
   int _betAmount = 50;
@@ -56,7 +56,6 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
   int _todayProfit = 0;
 
   String? get _uid => _db.auth.currentUser?.id;
-  bool get _isHost => _uid != null && _room?['host_id']?.toString() == _uid;
   String get _status => _room?['status']?.toString() ?? 'waiting';
   int get _round => (_room?['round_no'] as num?)?.toInt() ?? 0;
   String? get _result => _room?['result_key']?.toString();
@@ -93,6 +92,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
       await _refreshData();
       _subscribe();
       _startTicker();
+      await _tryAutoStartRound();
     } catch (e) {
       _error = _cleanError(e);
     }
@@ -184,9 +184,9 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
     try {
       await _refreshData();
       if (mounted) setState(() {});
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = 'ডেটা আপডেট হয়নি: ${_cleanError(e)}');
+    } catch (_) {
+      // Realtime can send multiple events close together; the next event
+      // or the countdown refresh will update the screen.
     }
   }
 
@@ -198,6 +198,8 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
       setState(() {});
       if (_status == 'betting' && _secondsLeft <= 0 && !_busy) {
         await _finishRound();
+      } else if (_status != 'betting') {
+        await _tryAutoStartRound();
       }
     });
   }
@@ -213,15 +215,38 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
     _secondsLeft = deadline.difference(DateTime.now()).inSeconds.clamp(0, 20).toInt();
   }
 
-  Future<void> _startRound() async {
-    await _perform(() async {
+  // Any signed-in player can request the next shared round.
+  // The SQL row lock ensures only one client creates a new round.
+  Future<void> _tryAutoStartRound() async {
+    if (!mounted || _uid == null || _status == 'betting' || _startingRound) {
+      return;
+    }
+
+    final now = DateTime.now();
+    if (_lastAutoStartAttempt != null &&
+        now.difference(_lastAutoStartAttempt!) <
+            const Duration(seconds: 2)) {
+      return;
+    }
+
+    _lastAutoStartAttempt = now;
+    _startingRound = true;
+    try {
       await _db.rpc(
         'greedy_start_round',
         params: {'p_room_id': widget.roomId},
       );
-      _selectedFood = null;
       await _refreshData();
-    });
+      if (mounted) setState(() {});
+    } catch (e) {
+      // The previous result may still be in its display period.
+      // The ticker retries automatically.
+      if (mounted && _room == null) {
+        setState(() => _error = _cleanError(e));
+      }
+    } finally {
+      _startingRound = false;
+    }
   }
 
   Future<void> _placeBet() async {
@@ -239,50 +264,17 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
     });
   }
 
-  Future<void> _finishRound({bool force = false}) async {
-    if (_status != 'betting' || _busy || _finishingRound || _secondsLeft > 0) {
-      return;
-    }
-
-    final now = DateTime.now();
-    if (!force &&
-        _lastFinishAttempt != null &&
-        now.difference(_lastFinishAttempt!) < const Duration(seconds: 5)) {
-      return;
-    }
-
-    _finishingRound = true;
-    _lastFinishAttempt = now;
-    if (mounted) {
-      setState(() {
-        _error = null;
-      });
-    }
-
+  Future<void> _finishRound() async {
+    if (_status != 'betting' || _busy) return;
     try {
       await _db.rpc(
         'greedy_finish_round',
         params: {'p_room_id': widget.roomId},
       );
       await _refreshData();
-      if (_status == 'betting') {
-        throw StateError(
-          'রাউন্ডের ফলাফল Supabase-এ সেভ হয়নি। SQL function ও room status পরীক্ষা করুন।',
-        );
-      }
-      if (mounted) {
-        setState(() {
-          _error = null;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = 'রাউন্ড শেষ করা যায়নি: ${_cleanError(e)}';
-        });
-      }
-    } finally {
-      _finishingRound = false;
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Other players may call the same finish RPC at the same time.
     }
   }
 
@@ -396,52 +388,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
                         ),
                       ],
                       const SizedBox(height: 12),
-                      if (_status == 'betting' && _secondsLeft <= 0 && _error != null)
-                        SizedBox(
-                          height: 48,
-                          child: OutlinedButton.icon(
-                            onPressed: _finishingRound || _busy
-                                ? null
-                                : () => _finishRound(force: true),
-                            icon: const Icon(Icons.refresh),
-                            label: Text(
-                              _finishingRound ? 'PLEASE WAIT...' : 'RETRY ROUND RESULT',
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: _deepGreen,
-                              side: const BorderSide(color: _deepGreen, width: 2),
-                            ),
-                          ),
-                        ),
-                      if (_isHost && _status != 'betting')
-                        SizedBox(
-                          height: 54,
-                          child: ElevatedButton(
-                            onPressed: _busy ? null : _startRound,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: _red,
-                              foregroundColor: Colors.white,
-                              shape: const StadiumBorder(),
-                              elevation: 5,
-                            ),
-                            child: Text(
-                              _busy ? 'PLEASE WAIT...' : 'START NEXT ROUND',
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                        )
-                      else if (!_isHost && _status != 'betting')
-                        const Text(
-                          'Host will start the next round.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: _deepGreen,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+
                     ],
                   ),
                 ),
@@ -518,7 +465,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
         ? 'PLACE YOUR BET'
         : _status == 'result'
             ? 'ROUND RESULT'
-            : 'WAITING FOR HOST';
+            : 'WAITING FOR NEXT ROUND';
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
@@ -533,9 +480,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
             ),
           ),
           Text(
-            _status == 'betting'
-                ? (_secondsLeft > 0 ? '$_secondsLeft seconds' : 'Waiting for result...')
-                : 'Select time',
+            _status == 'betting' ? '$_secondsLeft seconds' : 'Select time',
             style: const TextStyle(
               color: _red,
               fontSize: 15,
@@ -675,7 +620,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
         ? '${_secondsLeft}s'
         : _status == 'result'
             ? (_result == 'no_win' ? 'NO WIN' : 'RESULT')
-            : 'WAITING';
+            : 'NEXT';
     return Container(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -962,8 +907,8 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
         title: const Text('Greedy Game Rules'),
         content: const Text(
           'Choose a wager amount, select one food circle, then press READY / PLACE BET. '
-          'Only the room game host can start the next round. '
-          'The round result and coin payouts are processed by Supabase.',
+          'Rounds start automatically for everyone in the room. '
+          'The shared result and coin payouts are processed securely by Supabase.',
         ),
         actions: [
           TextButton(
