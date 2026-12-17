@@ -5,7 +5,7 @@ import '../profile/profile_screen.dart';
 import '../message/message_screen.dart';
 import '../room/create_room_screen.dart';
 import '../room/room_screen.dart';
-import '../game/game_center_screen.dart';
+import '../../game/game_center_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
