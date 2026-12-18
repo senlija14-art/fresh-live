@@ -17,8 +17,7 @@ class GreedyMultiplayerScreen extends StatefulWidget {
       _GreedyMultiplayerScreenState();
 }
 
-class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
-    with SingleTickerProviderStateMixin {
+class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
   final SupabaseClient _db = Supabase.instance.client;
 
   static const Color _green = Color(0xFF087B36);
@@ -41,13 +40,12 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
   static const List<int> _amounts = [1, 10, 50, 100, 500];
 
   Map<String, dynamic>? _room;
-  Map<String, dynamic>? _myBet;
   RealtimeChannel? _channel;
   Timer? _ticker;
-  late final AnimationController _wheelController;
-  Animation<double>? _wheelAnimation;
 
   final Map<String, int> _roundBetTotals = {};
+  List<Map<String, dynamic>> _topPlayers = [];
+  List<Map<String, dynamic>> _roundWinners = [];
   final List<Map<String, dynamic>> _winnerHistory = [];
 
   bool _loading = true;
@@ -57,12 +55,15 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
   DateTime? _lastAutoStartAttempt;
   String? _selectedFood;
   String? _error;
+
   int _betAmount = 50;
   int _secondsLeft = 0;
   int _coins = 0;
   int _todayProfit = 0;
-  int _lastAnimatedRound = -1;
-  double _wheelRotation = 0;
+  int _myBetCount = 0;
+  int _myTotalBet = 0;
+  int _myTotalPayout = 0;
+  int _lastHistoryRound = -1;
 
   String? get _uid => _db.auth.currentUser?.id;
   String get _status => _room?['status']?.toString() ?? 'waiting';
@@ -72,14 +73,6 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
   @override
   void initState() {
     super.initState();
-    _wheelController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 4200),
-    )..addListener(() {
-        if (_wheelAnimation != null && mounted) {
-          setState(() => _wheelRotation = _wheelAnimation!.value);
-        }
-      });
     _initialize();
   }
 
@@ -118,10 +111,6 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
     final uid = _uid;
     if (uid == null) return;
 
-    final oldRound = _round;
-    final oldStatus = _status;
-    final oldResult = _result;
-
     final roomRow = await _db
         .from('greedy_game_rooms')
         .select()
@@ -136,37 +125,93 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
         .maybeSingle();
     _coins = (profile?['coin_balance'] as num?)?.toInt() ?? 0;
 
-    if (_round > 0) {
-      final bet = await _db
-          .from('greedy_game_bets')
-          .select('option_key,coin_amount,payout')
-          .eq('room_id', widget.roomId)
-          .eq('round_no', _round)
-          .eq('user_id', uid)
-          .maybeSingle();
-      _myBet = bet == null ? null : Map<String, dynamic>.from(bet);
-    } else {
-      _myBet = null;
-    }
-
+    _myBetCount = 0;
+    _myTotalBet = 0;
+    _myTotalPayout = 0;
     _roundBetTotals.clear();
-    if (_round > 0) {
-      try {
-        final allBets = await _db
-            .from('greedy_game_bets')
-            .select('option_key,coin_amount')
-            .eq('room_id', widget.roomId)
-            .eq('round_no', _round);
+    _topPlayers = [];
+    _roundWinners = [];
 
-        for (final row in (allBets as List)) {
-          final key = row['option_key']?.toString();
-          final amount = (row['coin_amount'] as num?)?.toInt() ?? 0;
-          if (key != null && key != 'no_win' && amount > 0) {
-            _roundBetTotals[key] = (_roundBetTotals[key] ?? 0) + amount;
+    if (_round > 0) {
+      final allBets = await _db
+          .from('greedy_game_bets')
+          .select('user_id,option_key,coin_amount,payout')
+          .eq('room_id', widget.roomId)
+          .eq('round_no', _round);
+
+      final rows = allBets as List;
+      final counts = <String, int>{};
+      final payouts = <String, int>{};
+
+      for (final raw in rows) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        final id = row['user_id']?.toString();
+        final key = row['option_key']?.toString();
+        final amount = (row['coin_amount'] as num?)?.toInt() ?? 0;
+        final payout = (row['payout'] as num?)?.toInt() ?? 0;
+
+        if (key != null && amount > 0) {
+          _roundBetTotals[key] = (_roundBetTotals[key] ?? 0) + amount;
+        }
+        if (id == null || id.isEmpty) continue;
+        counts[id] = (counts[id] ?? 0) + 1;
+        payouts[id] = (payouts[id] ?? 0) + payout;
+
+        if (id == uid) {
+          _myBetCount++;
+          _myTotalBet += amount;
+          _myTotalPayout += payout;
+        }
+      }
+
+      if (counts.isNotEmpty) {
+        final ids = counts.keys.toList();
+        final profileRows = await _db
+            .from('profiles')
+            .select('user_id,display_name')
+            .inFilter('user_id', ids);
+        final publicIdRows = await _db
+            .from('user_public_ids')
+            .select('user_id,public_id')
+            .inFilter('user_id', ids);
+
+        final names = <String, String>{};
+        for (final raw in (profileRows as List)) {
+          final row = Map<String, dynamic>.from(raw as Map);
+          final id = row['user_id']?.toString();
+          if (id == null) continue;
+          final name = row['display_name']?.toString().trim() ?? '';
+          names[id] = name.isEmpty ? 'Fresh Live User' : name;
+        }
+
+        final publicIds = <String, String>{};
+        for (final raw in (publicIdRows as List)) {
+          final row = Map<String, dynamic>.from(raw as Map);
+          final id = row['user_id']?.toString();
+          if (id != null) {
+            publicIds[id] = row['public_id']?.toString() ?? 'N/A';
           }
         }
-      } catch (_) {
-        // Bet totals need a SELECT policy for authenticated room players.
+
+        final ranked = counts.keys.map((id) => <String, dynamic>{
+          'user_id': id,
+          'name': names[id] ?? 'Fresh Live User',
+          'public_id': publicIds[id] ?? 'N/A',
+          'bet_count': counts[id] ?? 0,
+          'payout': payouts[id] ?? 0,
+        }).toList()
+          ..sort((a, b) =>
+              (b['bet_count'] as int).compareTo(a['bet_count'] as int));
+
+        _topPlayers = ranked.take(3).toList();
+
+        if (_status == 'result' && _result != null && _result != 'no_win') {
+          _roundWinners = ranked
+              .where((player) => (player['payout'] as int) > 0)
+              .toList()
+            ..sort((a, b) =>
+                (b['payout'] as int).compareTo(a['payout'] as int));
+        }
       }
     }
 
@@ -187,42 +232,22 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
     );
 
     _updateSeconds();
-
-    if (_status == 'result' &&
-        _result != null &&
-        _result != 'no_win' &&
-        (_lastAnimatedRound != _round ||
-            oldRound != _round ||
-            oldStatus != 'result' ||
-            oldResult != _result)) {
-      _animateToWinner(_result!);
-    }
+    _recordWinnerHistory();
   }
 
-  void _animateToWinner(String key) {
-    if (_lastAnimatedRound == _round) return;
-    final index = _foods.indexWhere((food) => food['key'] == key);
-    if (index < 0) return;
+  void _recordWinnerHistory() {
+    if (_status != 'result' || _result == null || _result == 'no_win') return;
+    if (_lastHistoryRound == _round) return;
+    final food = _foodByKey(_result);
+    if (food == null) return;
 
-    _lastAnimatedRound = _round;
-    final segment = 2 * math.pi / _foods.length;
-    final target = -(index * segment);
-    final current = _wheelRotation;
-    final normalizedTarget = target - (current % (2 * math.pi));
-    final end = current + (8 * 2 * math.pi) + normalizedTarget;
-
-    _wheelAnimation = Tween<double>(
-      begin: current,
-      end: end,
-    ).animate(
-      CurvedAnimation(
-        parent: _wheelController,
-        curve: Curves.easeOutCubic,
-      ),
-    );
-    _wheelController
-      ..reset()
-      ..forward();
+    _lastHistoryRound = _round;
+    _winnerHistory.insert(0, {
+      'round': _round,
+      'name': food['name'],
+      'emoji': food['emoji'],
+    });
+    if (_winnerHistory.length > 10) _winnerHistory.removeLast();
   }
 
   void _subscribe() {
@@ -258,7 +283,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
       await _refreshData();
       if (mounted) setState(() {});
     } catch (_) {
-      // A later realtime event or ticker refresh will retry.
+      // The next realtime event or ticker refresh retries the query.
     }
   }
 
@@ -318,10 +343,10 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
   }
 
   Future<void> _placeBet(String foodKey) async {
-    if (_status != 'betting' ||
-        _secondsLeft <= 0 ||
-        _myBet != null ||
-        _busy) {
+    if (_status != 'betting' || _secondsLeft <= 0 || _busy) return;
+
+    if (_betAmount > _coins) {
+      setState(() => _error = 'আপনার কাছে পর্যাপ্ত কয়েন নেই।');
       return;
     }
 
@@ -359,17 +384,10 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
       await _refreshData();
       if (mounted) setState(() {});
     } catch (_) {
-      // Other clients may finish the same round simultaneously.
+      // Another player may have finished this shared round already.
     } finally {
       _finishingRound = false;
     }
-  }
-
-  String _foodLabel(String? key) {
-    if (key == 'no_win') return 'No Win';
-    final food = _foodByKey(key);
-    if (food == null) return 'Waiting for result';
-    return '${food['emoji']} ${food['name']}';
   }
 
   Map<String, dynamic>? _foodByKey(String? key) {
@@ -382,7 +400,6 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
   @override
   void dispose() {
     _ticker?.cancel();
-    _wheelController.dispose();
     final channel = _channel;
     if (channel != null) {
       _db.removeChannel(channel);
@@ -440,7 +457,11 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
                       _coinsPanel(),
                       const SizedBox(height: 12),
                       _winnersPanel(),
-                      if (_myBet != null) ...[
+                      const SizedBox(height: 10),
+                      _topPlayersPanel(),
+                      const SizedBox(height: 10),
+                      _roundWinnersPanel(),
+                      if (_myBetCount > 0) ...[
                         const SizedBox(height: 10),
                         _myBetPanel(),
                       ],
@@ -530,7 +551,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
         : _status == 'result'
             ? 'ROUND RESULT'
             : 'WAITING FOR NEXT ROUND';
-    return Container(
+    return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         children: [
@@ -544,7 +565,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
             ),
           ),
           Text(
-            _status == 'betting' ? '$_secondsLeft seconds' : 'Select time',
+            _status == 'betting' ? '$_secondsLeft seconds' : 'Next round soon',
             style: const TextStyle(
               color: _red,
               fontSize: 15,
@@ -572,29 +593,16 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                AnimatedBuilder(
-                  animation: _wheelController,
-                  builder: (context, child) {
-                    return Transform.rotate(
-                      angle: _wheelRotation,
-                      child: child,
-                    );
-                  },
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: CustomPaint(painter: _WheelLinesPainter()),
-                      ),
-                      for (var i = 0; i < _foods.length; i++)
-                        _positionFood(
-                          index: i,
-                          center: center,
-                          radius: radius,
-                          nodeSize: nodeSize,
-                        ),
-                    ],
-                  ),
+                Positioned.fill(
+                  child: CustomPaint(painter: _WheelLinesPainter()),
                 ),
+                for (var i = 0; i < _foods.length; i++)
+                  _positionFood(
+                    index: i,
+                    center: center,
+                    radius: radius,
+                    nodeSize: nodeSize,
+                  ),
                 Positioned(
                   left: center - centerSize / 2,
                   top: center - centerSize / 2,
@@ -641,10 +649,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
       width: nodeSize,
       height: nodeSize,
       child: GestureDetector(
-        onTap: _status == 'betting' &&
-                _secondsLeft > 0 &&
-                _myBet == null &&
-                !_busy
+        onTap: _status == 'betting' && _secondsLeft > 0 && !_busy
             ? () => _placeBet(key)
             : null,
         child: AnimatedContainer(
@@ -724,6 +729,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
         : _status == 'result'
             ? (_result == 'no_win' ? 'NO WIN' : 'RESULT')
             : 'NEXT';
+
     return Container(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -793,10 +799,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
                   child: GestureDetector(
-                    onTap: _status == 'betting' &&
-                            _secondsLeft > 0 &&
-                            _myBet == null &&
-                            !_busy
+                    onTap: _status == 'betting' && _secondsLeft > 0 && !_busy
                         ? () => setState(() => _betAmount = amount)
                         : null,
                     child: AnimatedContainer(
@@ -844,11 +847,9 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
           ),
           const SizedBox(height: 8),
           Text(
-            _myBet != null
-                ? 'BET PLACED'
-                : _busy
-                    ? 'PLEASE WAIT...'
-                    : 'Tap any food circle to place bet',
+            _busy
+                ? 'PLEASE WAIT...'
+                : 'Tap any food circle to place another bet',
             style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w900,
@@ -924,25 +925,6 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
   }
 
   Widget _winnersPanel() {
-    final food = _foodByKey(_result);
-    final isResult = _status == 'result';
-
-    if (isResult &&
-        _winnerHistory.isEmpty ||
-        (isResult &&
-            _winnerHistory.isNotEmpty &&
-            _winnerHistory.first['round'] != _round)) {
-      if (food != null) {
-        _winnerHistory.insert(0, {
-          'round': _round,
-          'key': food['key'],
-          'name': food['name'],
-          'emoji': food['emoji'],
-        });
-        if (_winnerHistory.length > 10) _winnerHistory.removeLast();
-      }
-    }
-
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
@@ -953,7 +935,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
       child: Column(
         children: [
           const Text(
-            'WINNERS THIS ROUND',
+            'WINNERS HISTORY',
             style: TextStyle(
               color: _deepGreen,
               fontSize: 18,
@@ -1020,10 +1002,144 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
     );
   }
 
+  Widget _topPlayersPanel() {
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE8F5FF),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _blue, width: 3),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'TOP 3 PLAYERS (MOST BETS)',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: _deepGreen,
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (_topPlayers.isEmpty)
+            const Text('No bets yet', textAlign: TextAlign.center)
+          else
+            ..._topPlayers.asMap().entries.map((entry) {
+              final player = entry.value;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 15,
+                      backgroundColor: _green,
+                      child: Text(
+                        '${entry.key + 1}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${player['name']}  •  ID: ${player['public_id']}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _deepGreen,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${player['bet_count']} bets',
+                      style: const TextStyle(
+                        color: _blue,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Widget _roundWinnersPanel() {
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7C9),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _green, width: 3),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'THIS ROUND WINNERS & PAYOUTS',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: _deepGreen,
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (_status != 'result')
+            const Text(
+              'Winner details will appear after the round.',
+              textAlign: TextAlign.center,
+            )
+          else if (_result == 'no_win' || _roundWinners.isEmpty)
+            const Text(
+              'No winning bets in this round.',
+              textAlign: TextAlign.center,
+            )
+          else
+            ..._roundWinners.map((player) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.emoji_events,
+                        color: Color(0xFFFFB900),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          '${player['name']}  •  ID: ${player['public_id']}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: _deepGreen,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '+${player['payout']}',
+                        style: const TextStyle(
+                          color: _green,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ],
+                  ),
+                )),
+        ],
+      ),
+    );
+  }
+
   Widget _myBetPanel() {
-    final key = _myBet?['option_key']?.toString();
-    final amount = (_myBet?['coin_amount'] as num?)?.toInt() ?? 0;
-    final payout = (_myBet?['payout'] as num?)?.toInt() ?? 0;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1032,7 +1148,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
         border: Border.all(color: _green, width: 2),
       ),
       child: Text(
-        'YOUR BET: ${_foodLabel(key)}  •  $amount coins  •  Payout: $payout',
+        'YOUR BETS: $_myBetCount times  •  Total: $_myTotalBet coins  •  Payout: $_myTotalPayout',
         textAlign: TextAlign.center,
         style: const TextStyle(
           color: _deepGreen,
@@ -1048,9 +1164,10 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
       builder: (context) => AlertDialog(
         title: const Text('Greedy Game Rules'),
         content: const Text(
-          'Choose a wager amount, then tap one food circle to place your bet. '
-          'Rounds start automatically for everyone in the room. '
-          'The shared result and coin payouts are processed by Supabase.',
+          'Choose a wager amount, then tap any food circle. '
+          'You can place multiple bets on any of the eight foods during the '
+          'betting period. Rounds start automatically for everyone in the '
+          'room. Supabase processes the shared result and coin payouts.',
         ),
         actions: [
           TextButton(
