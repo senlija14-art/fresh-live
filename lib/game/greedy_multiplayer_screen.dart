@@ -17,7 +17,8 @@ class GreedyMultiplayerScreen extends StatefulWidget {
       _GreedyMultiplayerScreenState();
 }
 
-class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
+class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
+    with SingleTickerProviderStateMixin {
   final SupabaseClient _db = Supabase.instance.client;
 
   static const Color _green = Color(0xFF087B36);
@@ -43,10 +44,16 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
   Map<String, dynamic>? _myBet;
   RealtimeChannel? _channel;
   Timer? _ticker;
+  late final AnimationController _wheelController;
+  Animation<double>? _wheelAnimation;
+
+  final Map<String, int> _roundBetTotals = {};
+  final List<Map<String, dynamic>> _winnerHistory = [];
 
   bool _loading = true;
   bool _busy = false;
   bool _startingRound = false;
+  bool _finishingRound = false;
   DateTime? _lastAutoStartAttempt;
   String? _selectedFood;
   String? _error;
@@ -54,23 +61,30 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
   int _secondsLeft = 0;
   int _coins = 0;
   int _todayProfit = 0;
+  int _lastAnimatedRound = -1;
+  double _wheelRotation = 0;
 
   String? get _uid => _db.auth.currentUser?.id;
   String get _status => _room?['status']?.toString() ?? 'waiting';
   int get _round => (_room?['round_no'] as num?)?.toInt() ?? 0;
   String? get _result => _room?['result_key']?.toString();
-  bool get _canBet =>
-      _status == 'betting' &&
-      _secondsLeft > 0 &&
-      _myBet == null &&
-      !_busy &&
-      _selectedFood != null;
 
   @override
   void initState() {
     super.initState();
+    _wheelController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 4200),
+    )..addListener(() {
+        if (_wheelAnimation != null && mounted) {
+          setState(() => _wheelRotation = _wheelAnimation!.value);
+        }
+      });
     _initialize();
   }
+
+  String _cleanError(Object error) =>
+      error.toString().replaceFirst('Exception: ', '');
 
   Future<void> _initialize() async {
     if (_uid == null) {
@@ -100,12 +114,13 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
-  String _cleanError(Object error) =>
-      error.toString().replaceFirst('Exception: ', '');
-
   Future<void> _refreshData() async {
     final uid = _uid;
     if (uid == null) return;
+
+    final oldRound = _round;
+    final oldStatus = _status;
+    final oldResult = _result;
 
     final roomRow = await _db
         .from('greedy_game_rooms')
@@ -134,6 +149,27 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
       _myBet = null;
     }
 
+    _roundBetTotals.clear();
+    if (_round > 0) {
+      try {
+        final allBets = await _db
+            .from('greedy_game_bets')
+            .select('option_key,coin_amount')
+            .eq('room_id', widget.roomId)
+            .eq('round_no', _round);
+
+        for (final row in (allBets as List)) {
+          final key = row['option_key']?.toString();
+          final amount = (row['coin_amount'] as num?)?.toInt() ?? 0;
+          if (key != null && key != 'no_win' && amount > 0) {
+            _roundBetTotals[key] = (_roundBetTotals[key] ?? 0) + amount;
+          }
+        }
+      } catch (_) {
+        // Bet totals need a SELECT policy for authenticated room players.
+      }
+    }
+
     final now = DateTime.now();
     final midnight = DateTime(now.year, now.month, now.day);
     final profits = await _db
@@ -141,6 +177,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
         .select('payout,coin_amount')
         .eq('user_id', uid)
         .gte('created_at', midnight.toUtc().toIso8601String());
+
     _todayProfit = (profits as List).fold<int>(
       0,
       (sum, row) =>
@@ -150,6 +187,42 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
     );
 
     _updateSeconds();
+
+    if (_status == 'result' &&
+        _result != null &&
+        _result != 'no_win' &&
+        (_lastAnimatedRound != _round ||
+            oldRound != _round ||
+            oldStatus != 'result' ||
+            oldResult != _result)) {
+      _animateToWinner(_result!);
+    }
+  }
+
+  void _animateToWinner(String key) {
+    if (_lastAnimatedRound == _round) return;
+    final index = _foods.indexWhere((food) => food['key'] == key);
+    if (index < 0) return;
+
+    _lastAnimatedRound = _round;
+    final segment = 2 * math.pi / _foods.length;
+    final target = -(index * segment);
+    final current = _wheelRotation;
+    final normalizedTarget = target - (current % (2 * math.pi));
+    final end = current + (8 * 2 * math.pi) + normalizedTarget;
+
+    _wheelAnimation = Tween<double>(
+      begin: current,
+      end: end,
+    ).animate(
+      CurvedAnimation(
+        parent: _wheelController,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+    _wheelController
+      ..reset()
+      ..forward();
   }
 
   void _subscribe() {
@@ -185,8 +258,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
       await _refreshData();
       if (mounted) setState(() {});
     } catch (_) {
-      // Realtime can send multiple events close together; the next event
-      // or the countdown refresh will update the screen.
+      // A later realtime event or ticker refresh will retry.
     }
   }
 
@@ -195,8 +267,8 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) async {
       if (!mounted) return;
       _updateSeconds();
-      setState(() {});
-      if (_status == 'betting' && _secondsLeft <= 0 && !_busy) {
+      if (mounted) setState(() {});
+      if (_status == 'betting' && _secondsLeft <= 0 && !_finishingRound) {
         await _finishRound();
       } else if (_status != 'betting') {
         await _tryAutoStartRound();
@@ -212,11 +284,10 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
       _secondsLeft = 0;
       return;
     }
-    _secondsLeft = deadline.difference(DateTime.now()).inSeconds.clamp(0, 20).toInt();
+    _secondsLeft =
+        deadline.difference(DateTime.now()).inSeconds.clamp(0, 20).toInt();
   }
 
-  // Any signed-in player can request the next shared round.
-  // The SQL row lock ensures only one client creates a new round.
   Future<void> _tryAutoStartRound() async {
     if (!mounted || _uid == null || _status == 'betting' || _startingRound) {
       return;
@@ -224,8 +295,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
 
     final now = DateTime.now();
     if (_lastAutoStartAttempt != null &&
-        now.difference(_lastAutoStartAttempt!) <
-            const Duration(seconds: 2)) {
+        now.difference(_lastAutoStartAttempt!) < const Duration(seconds: 2)) {
       return;
     }
 
@@ -239,8 +309,6 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
       await _refreshData();
       if (mounted) setState(() {});
     } catch (e) {
-      // The previous result may still be in its display period.
-      // The ticker retries automatically.
       if (mounted && _room == null) {
         setState(() => _error = _cleanError(e));
       }
@@ -249,23 +317,40 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
     }
   }
 
-  Future<void> _placeBet() async {
-    if (_selectedFood == null) return;
-    await _perform(() async {
+  Future<void> _placeBet(String foodKey) async {
+    if (_status != 'betting' ||
+        _secondsLeft <= 0 ||
+        _myBet != null ||
+        _busy) {
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _selectedFood = foodKey;
+      _error = null;
+    });
+
+    try {
       await _db.rpc(
         'greedy_place_bet',
         params: {
           'p_room_id': widget.roomId,
-          'p_option_key': _selectedFood,
+          'p_option_key': foodKey,
           'p_coin_amount': _betAmount,
         },
       );
       await _refreshData();
-    });
+    } catch (e) {
+      _error = _cleanError(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _finishRound() async {
-    if (_status != 'betting' || _busy) return;
+    if (_status != 'betting' || _finishingRound) return;
+    _finishingRound = true;
     try {
       await _db.rpc(
         'greedy_finish_round',
@@ -274,33 +359,17 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
       await _refreshData();
       if (mounted) setState(() {});
     } catch (_) {
-      // Other players may call the same finish RPC at the same time.
-    }
-  }
-
-  Future<void> _perform(Future<void> Function() action) async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await action();
-    } catch (e) {
-      _error = _cleanError(e);
+      // Other clients may finish the same round simultaneously.
     } finally {
-      if (mounted) setState(() => _busy = false);
+      _finishingRound = false;
     }
   }
 
   String _foodLabel(String? key) {
     if (key == 'no_win') return 'No Win';
-    for (final food in _foods) {
-      if (food['key'] == key) {
-        return '${food['emoji']} ${food['name']}';
-      }
-    }
-    return 'Waiting for result';
+    final food = _foodByKey(key);
+    if (food == null) return 'Waiting for result';
+    return '${food['emoji']} ${food['name']}';
   }
 
   Map<String, dynamic>? _foodByKey(String? key) {
@@ -313,6 +382,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _wheelController.dispose();
     final channel = _channel;
     if (channel != null) {
       _db.removeChannel(channel);
@@ -334,15 +404,13 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
         ),
         actions: [
           IconButton(
-            onPressed: () => _showInfo(),
+            onPressed: _showInfo,
             icon: const Icon(Icons.info_outline, size: 30),
           ),
         ],
       ),
       body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(color: _deepGreen),
-            )
+          ? const Center(child: CircularProgressIndicator(color: _deepGreen))
           : _error != null && _room == null
               ? Center(
                   child: Padding(
@@ -371,7 +439,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
                       const SizedBox(height: 12),
                       _coinsPanel(),
                       const SizedBox(height: 12),
-                      _lastResultPanel(),
+                      _winnersPanel(),
                       if (_myBet != null) ...[
                         const SizedBox(height: 10),
                         _myBetPanel(),
@@ -388,7 +456,6 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
                         ),
                       ],
                       const SizedBox(height: 12),
-
                     ],
                   ),
                 ),
@@ -428,10 +495,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
                   'Room: ${widget.roomId}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                  ),
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
               ],
             ),
@@ -508,24 +572,45 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                Positioned.fill(
-                  child: CustomPaint(
-                    painter: _WheelLinesPainter(),
+                AnimatedBuilder(
+                  animation: _wheelController,
+                  builder: (context, child) {
+                    return Transform.rotate(
+                      angle: _wheelRotation,
+                      child: child,
+                    );
+                  },
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: CustomPaint(painter: _WheelLinesPainter()),
+                      ),
+                      for (var i = 0; i < _foods.length; i++)
+                        _positionFood(
+                          index: i,
+                          center: center,
+                          radius: radius,
+                          nodeSize: nodeSize,
+                        ),
+                    ],
                   ),
                 ),
-                for (var i = 0; i < _foods.length; i++)
-                  _positionFood(
-                    index: i,
-                    center: center,
-                    radius: radius,
-                    nodeSize: nodeSize,
-                  ),
                 Positioned(
                   left: center - centerSize / 2,
                   top: center - centerSize / 2,
                   width: centerSize,
                   height: centerSize,
                   child: _centerTimer(),
+                ),
+                Positioned(
+                  top: 0,
+                  left: center - 15,
+                  child: const Icon(
+                    Icons.arrow_drop_down,
+                    color: Color(0xFFFF1744),
+                    size: 42,
+                    shadows: [Shadow(color: Colors.black45, blurRadius: 4)],
+                  ),
                 ),
               ],
             ),
@@ -545,8 +630,10 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
     final dx = center + math.cos(angle) * radius - nodeSize / 2;
     final dy = center + math.sin(angle) * radius - nodeSize / 2;
     final food = _foods[index];
-    final selected = _selectedFood == food['key'];
-    final result = _result == food['key'];
+    final key = food['key'] as String;
+    final selected = _selectedFood == key;
+    final result = _result == key;
+    final total = _roundBetTotals[key] ?? 0;
 
     return Positioned(
       left: dx,
@@ -554,8 +641,11 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
       width: nodeSize,
       height: nodeSize,
       child: GestureDetector(
-        onTap: _status == 'betting' && _secondsLeft > 0 && _myBet == null
-            ? () => setState(() => _selectedFood = food['key'] as String)
+        onTap: _status == 'betting' &&
+                _secondsLeft > 0 &&
+                _myBet == null &&
+                !_busy
+            ? () => _placeBet(key)
             : null,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
@@ -588,7 +678,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
               ),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 3),
+                padding: const EdgeInsets.symmetric(vertical: 2),
                 decoration: const BoxDecoration(
                   color: Color(0xFF13BDEB),
                   borderRadius: BorderRadius.vertical(
@@ -602,9 +692,22 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
                     maxLines: 1,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 11,
+                      fontSize: 10,
                       fontWeight: FontWeight.w900,
                     ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '🪙 $total',
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: _deepGreen,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
               ),
@@ -674,7 +777,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
       child: Column(
         children: [
           const Text(
-            'Choose the amount of wager > choose food',
+            'Choose wager amount, then tap a food',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white,
@@ -692,7 +795,8 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
                   child: GestureDetector(
                     onTap: _status == 'betting' &&
                             _secondsLeft > 0 &&
-                            _myBet == null
+                            _myBet == null &&
+                            !_busy
                         ? () => setState(() => _betAmount = amount)
                         : null,
                     child: AnimatedContainer(
@@ -738,29 +842,17 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
               );
             }).toList(),
           ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton(
-              onPressed: _canBet ? _placeBet : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _red,
-                disabledBackgroundColor: Colors.white38,
-                foregroundColor: Colors.white,
-                shape: const StadiumBorder(),
-              ),
-              child: Text(
-                _myBet != null
-                    ? 'BET PLACED'
-                    : _busy
-                        ? 'PLEASE WAIT...'
-                        : 'READY / PLACE BET',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
+          const SizedBox(height: 8),
+          Text(
+            _myBet != null
+                ? 'BET PLACED'
+                : _busy
+                    ? 'PLEASE WAIT...'
+                    : 'Tap any food circle to place bet',
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w900,
+              fontSize: 13,
             ),
           ),
         ],
@@ -831,48 +923,98 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
     );
   }
 
-  Widget _lastResultPanel() {
+  Widget _winnersPanel() {
     final food = _foodByKey(_result);
+    final isResult = _status == 'result';
+
+    if (isResult &&
+        _winnerHistory.isEmpty ||
+        (isResult &&
+            _winnerHistory.isNotEmpty &&
+            _winnerHistory.first['round'] != _round)) {
+      if (food != null) {
+        _winnerHistory.insert(0, {
+          'round': _round,
+          'key': food['key'],
+          'name': food['name'],
+          'emoji': food['emoji'],
+        });
+        if (_winnerHistory.length > 10) _winnerHistory.removeLast();
+      }
+    }
+
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: const Color(0xFFFFF7C9),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _green, width: 2),
+        border: Border.all(color: _green, width: 3),
       ),
-      child: Row(
+      child: Column(
         children: [
-          const Icon(Icons.emoji_events, color: Color(0xFFFFB900), size: 45),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'LAST RESULT',
-                  style: TextStyle(
-                    color: _deepGreen,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                Text(
-                  food == null ? _foodLabel(_result) : '${food['emoji']} ${food['name']}',
-                  style: const TextStyle(
-                    color: _red,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                Text(
-                  'Round $_round',
-                  style: const TextStyle(
-                    color: _deepGreen,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
+          const Text(
+            'WINNERS THIS ROUND',
+            style: TextStyle(
+              color: _deepGreen,
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
             ),
           ),
+          const SizedBox(height: 8),
+          if (_winnerHistory.isEmpty)
+            const Text(
+              'Waiting for winners...',
+              style: TextStyle(
+                color: _deepGreen,
+                fontWeight: FontWeight.bold,
+              ),
+            )
+          else
+            ..._winnerHistory.asMap().entries.map((entry) {
+              final item = entry.value;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        color: _red,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '${entry.key + 1}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '${item['emoji']} ${item['name']}',
+                        style: const TextStyle(
+                          color: _deepGreen,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'ROUND ${item['round']}',
+                      style: const TextStyle(
+                        color: _red,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );
@@ -906,9 +1048,9 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Greedy Game Rules'),
         content: const Text(
-          'Choose a wager amount, select one food circle, then press READY / PLACE BET. '
+          'Choose a wager amount, then tap one food circle to place your bet. '
           'Rounds start automatically for everyone in the room. '
-          'The shared result and coin payouts are processed securely by Supabase.',
+          'The shared result and coin payouts are processed by Supabase.',
         ),
         actions: [
           TextButton(
