@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -23,6 +22,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   static const Color gold = Color(0xFFFFD45C);
   static const Color background = Color(0xFFF3FAF5);
 
+  // App owner account used by the owner-only animated frame.
+  static const String ownerEmail = 'taigarbd1990@gmail.com';
+
   String name = 'Fresh Live User';
   String bio = 'Welcome to Fresh Live';
   String country = 'Bangladesh';
@@ -32,6 +34,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String userID = 'Loading...';
 
   String selectedFrame = '';
+  String ownerFrameUrl = '';
+  bool isAppOwner = false;
 
   bool loading = true;
 
@@ -60,6 +64,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (user == null) {
         if (mounted) setState(() => loading = false);
         return;
+      }
+
+      final owner = (user.email ?? '').toLowerCase() == ownerEmail;
+
+      // Read the uploaded owner frame separately so a missing settings row
+      // never prevents the normal profile from loading.
+      String loadedOwnerFrameUrl = '';
+      if (owner) {
+        try {
+          final setting = await supabase
+              .from('app_settings')
+              .select('value')
+              .eq('key', 'owner_frame_url')
+              .maybeSingle();
+
+          loadedOwnerFrameUrl =
+              (setting?['value'] ?? '').toString().trim();
+        } catch (e) {
+          debugPrint('Owner frame loading error: $e');
+        }
       }
 
       final publicIdRow = await supabase
@@ -116,6 +140,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
 
       setState(() {
+        isAppOwner = owner;
+        ownerFrameUrl = loadedOwnerFrameUrl;
         name = (profile?['display_name'] ?? name).toString();
         photoUrl = (profile?['photo_url'] ?? '').toString();
         selectedFrame = (profile?['selected_frame'] ?? '').toString();
@@ -238,6 +264,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
       SnackBar(
         content: Text('$title পরের ধাপে যুক্ত হবে'),
         backgroundColor: darkGreen,
+      ),
+    );
+  }
+
+  Widget _profileAvatar() {
+    return SizedBox(
+      width: 98,
+      height: 98,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: gold, width: 2),
+            ),
+            child: CircleAvatar(
+              radius: 39,
+              backgroundColor: gold,
+              backgroundImage:
+                  photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+              child: photoUrl.isEmpty
+                  ? const Icon(
+                      Icons.person,
+                      size: 48,
+                      color: darkGreen,
+                    )
+                  : null,
+            ),
+          ),
+          if (isAppOwner && ownerFrameUrl.isNotEmpty)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Image.network(
+                  ownerFrameUrl,
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                  errorBuilder: (context, error, stackTrace) {
+                    debugPrint('Owner frame image error: $error');
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -367,26 +439,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: gold, width: 2),
-                ),
-                child: CircleAvatar(
-                  radius: 39,
-                  backgroundColor: gold,
-                  backgroundImage:
-                      photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-                  child: photoUrl.isEmpty
-                      ? const Icon(
-                          Icons.person,
-                          size: 48,
-                          color: darkGreen,
-                        )
-                      : null,
-                ),
-              ),
+              _profileAvatar(),
               const SizedBox(width: 13),
               Expanded(
                 child: Column(
