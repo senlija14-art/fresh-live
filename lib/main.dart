@@ -83,13 +83,11 @@ class OwnerHomeScreen extends StatelessWidget {
 
       final XFile? pickedImage = await picker.pickImage(
         source: ImageSource.gallery,
-        imageQuality: 85,
       );
 
       if (pickedImage == null) return;
 
       final Uint8List bytes = await pickedImage.readAsBytes();
-
       final supabase = Supabase.instance.client;
 
       final fileName =
@@ -129,6 +127,81 @@ class OwnerHomeScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _changeOwnerFrame(BuildContext context) async {
+    try {
+      // Keep the original file bytes so an animated GIF is not recompressed.
+      final picker = ImagePicker();
+      final XFile? pickedFile = await picker.pickImage(
+        source: ImageSource.gallery,
+      );
+
+      if (pickedFile == null) return;
+
+      final Uint8List bytes = await pickedFile.readAsBytes();
+      final originalName = pickedFile.name.toLowerCase();
+
+      String extension;
+      String contentType;
+
+      if (originalName.endsWith('.gif')) {
+        extension = 'gif';
+        contentType = 'image/gif';
+      } else if (originalName.endsWith('.png')) {
+        extension = 'png';
+        contentType = 'image/png';
+      } else if (originalName.endsWith('.webp')) {
+        extension = 'webp';
+        contentType = 'image/webp';
+      } else if (originalName.endsWith('.jpg') ||
+          originalName.endsWith('.jpeg')) {
+        extension = 'jpg';
+        contentType = 'image/jpeg';
+      } else {
+        throw Exception('শুধু GIF, PNG, JPG অথবা WEBP ফ্রেম নির্বাচন করুন।');
+      }
+
+      final supabase = Supabase.instance.client;
+      final fileName = 'app_owner_frame.$extension';
+
+      await supabase.storage.from('owner-frame').uploadBinary(
+            fileName,
+            bytes,
+            fileOptions: FileOptions(
+              contentType: contentType,
+              upsert: true,
+            ),
+          );
+
+      final frameUrl = supabase.storage
+          .from('owner-frame')
+          .getPublicUrl(fileName);
+
+      await supabase.from('app_settings').upsert({
+        'key': 'owner_frame_url',
+        'value': frameUrl,
+        'updated_at': DateTime.now().toIso8601String(),
+      });
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'APP OWNER ফ্রেম আপলোড হয়েছে। প্রোফাইলে দেখানোর জন্য '
+            'ফ্রেমটি Avatar UI-তে যুক্ত করতে হবে।',
+          ),
+          duration: Duration(seconds: 5),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Owner Frame আপলোড করা যায়নি: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -138,13 +211,28 @@ class OwnerHomeScreen extends StatelessWidget {
           Positioned(
             right: 16,
             bottom: 90,
-            child: FloatingActionButton.extended(
-              heroTag: 'change_login_background',
-              backgroundColor: const Color(0xFF20D99A),
-              foregroundColor: Colors.black,
-              onPressed: () => _changeLoginBackground(context),
-              icon: const Icon(Icons.image),
-              label: const Text('লগইন ছবি পরিবর্তন'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FloatingActionButton.extended(
+                  heroTag: 'change_owner_frame',
+                  backgroundColor: const Color(0xFFFFD45C),
+                  foregroundColor: Colors.black,
+                  onPressed: () => _changeOwnerFrame(context),
+                  icon: const Icon(Icons.auto_awesome),
+                  label: const Text('OWNER FRAME'),
+                ),
+                const SizedBox(height: 12),
+                FloatingActionButton.extended(
+                  heroTag: 'change_login_background',
+                  backgroundColor: const Color(0xFF20D99A),
+                  foregroundColor: Colors.black,
+                  onPressed: () => _changeLoginBackground(context),
+                  icon: const Icon(Icons.image),
+                  label: const Text('লগইন ছবি পরিবর্তন'),
+                ),
+              ],
             ),
           ),
         ],
@@ -274,8 +362,7 @@ class _GoogleLoginScreenState extends State<GoogleLoginScreen> {
                       width: double.infinity,
                       height: 55,
                       child: ElevatedButton.icon(
-                        onPressed:
-                            signingIn ? null : _googleLogin,
+                        onPressed: signingIn ? null : _googleLogin,
                         icon: signingIn
                             ? const SizedBox(
                                 width: 20,
