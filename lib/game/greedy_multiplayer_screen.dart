@@ -202,13 +202,112 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> with 
   ]));
   Widget topIcon(IconData icon,VoidCallback tap)=>IconButton(onPressed:tap,color:Colors.white,icon:Icon(icon,size:26));
 
-  Widget wheel(double width,bool compact){final size=math.min(width,compact?350.0:390.0);final node=size*0.285;final hub=size*0.39;final radius=size*0.345;final c=size/2;return Center(child:SizedBox(width:size,height:size,child:Stack(children:[
-    Positioned.fill(child:CustomPaint(painter:WheelPainter())),
-    for(int i=0;i<foods.length;i++)Positioned(left:c+math.cos(-math.pi/2+i*math.pi/4)*radius-node/2,top:c+math.sin(-math.pi/2+i*math.pi/4)*radius-node/2,width:node,height:node,child:GestureDetector(onTap:()=>placeBet(foods[i]['key']),child:foodNode(foods[i],result==foods[i]['key']))),
-    Positioned(left:c-hub/2,top:c-hub/2,width:hub,height:hub,child:centerHub()),
-    Positioned.fill(child:AnimatedBuilder(animation:spin,builder:(context,child)=>Transform.rotate(angle:spinAnimation?.value??rotation,child:Align(alignment:Alignment.topCenter,child:child)),child:const Icon(Icons.navigation,color:Color(0xFFFF173F),size:35)))
-  ])));}
-  Widget foodNode(Map<String,dynamic> f,bool won)=>Container(padding:const EdgeInsets.all(4),decoration:BoxDecoration(color:Colors.white,shape:BoxShape.circle,border:Border.all(color:won?Colors.red:const Color(0xFFB6A36B),width:won?5:3),boxShadow:[BoxShadow(color:won?Colors.redAccent:Colors.black38,blurRadius:won?14:5)]),child:Column(children:[Expanded(child:Center(child:FittedBox(child:Text(f['emoji'],style:const TextStyle(fontSize:46))))),Container(width:double.infinity,padding:const EdgeInsets.symmetric(vertical:3),decoration:const BoxDecoration(color:Color(0xFFDDF8E5),borderRadius:BorderRadius.vertical(bottom:Radius.circular(70))),child:FittedBox(child:Text('${f['multiplier']}x',style:const TextStyle(color:Colors.black,fontSize:18,fontWeight:FontWeight.w900))))]));
+  Widget wheel(double width,bool compact){
+    final size=math.min(width,compact?360.0:390.0);
+    final node=size*0.25;
+    final hub=size*0.35;
+    final radius=size*0.36;
+    final c=size/2;
+    return Center(
+      child:SizedBox(
+        width:size,
+        height:size,
+        child:Stack(
+          clipBehavior:Clip.none,
+          children:[
+            Positioned.fill(child:CustomPaint(painter:WheelPainter())),
+            for(int i=0;i<foods.length;i++)
+              Positioned(
+                left:c+math.cos(-math.pi/2+i*math.pi/4)*radius-node/2,
+                top:c+math.sin(-math.pi/2+i*math.pi/4)*radius-node/2,
+                width:node,
+                height:node,
+                child:GestureDetector(
+                  behavior:HitTestBehavior.opaque,
+                  onTap:()=>placeBet(foods[i]['key']),
+                  child:foodNode(foods[i],result==foods[i]['key'],node),
+                ),
+              ),
+            Positioned(
+              left:c-hub/2,
+              top:c-hub/2,
+              width:hub,
+              height:hub,
+              child:centerHub(),
+            ),
+            Positioned.fill(
+              child:AnimatedBuilder(
+                animation:spin,
+                builder:(context,child)=>Transform.rotate(
+                  angle:spinAnimation?.value??rotation,
+                  child:Align(alignment:Alignment.topCenter,child:child),
+                ),
+                child:const Icon(Icons.navigation,color:Color(0xFFFF173F),size:29),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget foodNode(Map<String,dynamic> f,bool won,double nodeSize){
+    return Container(
+      clipBehavior:Clip.antiAlias,
+      padding:const EdgeInsets.all(3),
+      decoration:BoxDecoration(
+        color:Colors.white,
+        shape:BoxShape.circle,
+        border:Border.all(
+          color:won?const Color(0xFFFF243E):const Color(0xFFB6A36B),
+          width:won?4:3,
+        ),
+        boxShadow:[
+          BoxShadow(
+            color:won?Colors.redAccent:Colors.black38,
+            blurRadius:won?12:4,
+            spreadRadius:won?1:0,
+          ),
+        ],
+      ),
+      child:Column(
+        children:[
+          Expanded(
+            flex:7,
+            child:Center(
+              child:FittedBox(
+                fit:BoxFit.scaleDown,
+                child:Text(
+                  f['emoji'].toString(),
+                  style:TextStyle(fontSize:nodeSize*0.43),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            width:double.infinity,
+            height:nodeSize*0.30,
+            child:DecoratedBox(
+              decoration:const BoxDecoration(color:Color(0xFFDDF8E5)),
+              child:Center(
+                child:FittedBox(
+                  fit:BoxFit.scaleDown,
+                  child:Text(
+                    '${f['multiplier']}x',
+                    style:TextStyle(
+                      color:Colors.black,
+                      fontSize:nodeSize*0.235,
+                      fontWeight:FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
   Widget centerHub()=>Container(decoration:BoxDecoration(shape:BoxShape.circle,gradient:const RadialGradient(colors:[Color(0xFFFF7541),Color(0xFFD91B26)]),border:Border.all(color:gold,width:7),boxShadow:const [BoxShadow(color:Colors.black45,blurRadius:9)]),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text('Round:$round',style:const TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w900)),const Text('Select Time',style:TextStyle(color:gold,fontSize:13,fontWeight:FontWeight.w900)),Text(status=='betting'?'${seconds}s':status=='result'?'WIN':'NEXT',style:const TextStyle(color:gold,fontSize:27,fontWeight:FontWeight.w900))]));
   Widget foodLabel(String e,String t)=>Column(children:[Text(e,style:const TextStyle(fontSize:28)),Container(padding:const EdgeInsets.symmetric(horizontal:18,vertical:3),decoration:BoxDecoration(color:const Color(0xFFFFEBA5),borderRadius:BorderRadius.circular(8),border:Border.all(color:const Color(0xFF8A3D20),width:2)),child:Text(t,style:const TextStyle(color:Colors.black,fontWeight:FontWeight.w900)))]);
   Widget wagerPanel() {
