@@ -1,21 +1,27 @@
 import 'dart:async';
-import 'dart:math';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/greedy_game_service.dart';
 
-/// Fresh Live - Greedy Game screen.
+/// Fresh Live - Greedy Game
 ///
-/// This file recreates the layout shown in the user's reference image:
-/// 8 circular food slots around a central 20-second round timer,
-/// Salad/Pizza side labels, four bet buttons, reward bar, result history,
-/// and today's reward ranking.
+/// Uses the existing Supabase objects from the supplied project:
+/// greedy_game_rooms, greedy_game_bets, profiles, user_public_ids
+/// RPCs: greedy_join, greedy_start_round, greedy_finish_round,
+/// greedy_place_bet.
 ///
-/// The game state in this screen is local/demo state. Connect the methods
-/// marked with TODO to your Supabase multiplayer game RPC/realtime tables
-/// before using it as a live multiplayer game.
-
+/// IMPORTANT: Keep the option_key values below in sync with the payout rules
+/// inside your Supabase greedy_place_bet / greedy_finish_round functions.
 class GreedyMultiplayerScreen extends StatefulWidget {
-  const GreedyMultiplayerScreen({super.key});
+  final String roomId;
+
+  const GreedyMultiplayerScreen({
+    super.key,
+    required this.roomId,
+  });
 
   @override
   State<GreedyMultiplayerScreen> createState() =>
@@ -23,368 +29,630 @@ class GreedyMultiplayerScreen extends StatefulWidget {
 }
 
 class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
-    with TickerProviderStateMixin {
-  static const Color _background = Color(0xFF100D13);
-  static const Color _mint = Color(0xFFDDF4D9);
-  static const Color _mintBorder = Color(0xFFB9D9B7);
-  static const Color _orange = Color(0xFFFFA62B);
-  static const Color _darkText = Color(0xFF39291D);
+    with SingleTickerProviderStateMixin {
+  final SupabaseClient db = Supabase.instance.client;
+  final GreedyGameService gameService = GreedyGameService();
 
-  static const List<_FoodOption> _foods = [
-    _FoodOption(id: 'tomato', emoji: '🍅', multiplier: 5),
-    _FoodOption(id: 'hotdog', emoji: '🌭', multiplier: 10),
-    _FoodOption(id: 'skewer', emoji: '🍖🍖', multiplier: 15),
-    _FoodOption(id: 'chicken', emoji: '🍗', multiplier: 25),
-    _FoodOption(id: 'steak', emoji: '🥩', multiplier: 45),
-    _FoodOption(id: 'carrot', emoji: '🥕', multiplier: 5),
-    _FoodOption(id: 'corn', emoji: '🌽', multiplier: 5),
-    _FoodOption(id: 'leaf', emoji: '🥬', multiplier: 5),
+  static const Color gold = Color(0xFFFFD43B);
+  static const Color mint = Color(0xFFDDF9E8);
+  static const Color panel = Color(0xFF211426);
+  static const Color pink = Color(0xFFE94BB5);
+  static const Color purple = Color(0xFF7655F5);
+
+  // The 25x slot is a roasted chicken drumstick, as approved.
+  // Keep these option keys aligned with the Supabase payout configuration.
+  static const List<Map<String, dynamic>> foods = [
+    // Clockwise from the top, matching the approved reference image.
+    {'key': 'coffee', 'name': 'Hot Dog', 'emoji': '🌭', 'multiplier': 10},
+    {'key': 'salad', 'name': 'Kebab', 'emoji': '🍖🍖', 'multiplier': 15},
+    {'key': 'burger', 'name': 'Chicken Drumstick', 'emoji': '🍗', 'multiplier': 25},
+    {'key': 'sushi', 'name': 'Steak', 'emoji': '🥩', 'multiplier': 45},
+    {'key': 'chicken', 'name': 'Carrot', 'emoji': '🥕', 'multiplier': 5},
+    {'key': 'cake', 'name': 'Corn', 'emoji': '🌽', 'multiplier': 5},
+    {'key': 'donut', 'name': 'Leafy Vegetable', 'emoji': '🥬', 'multiplier': 5},
+    {'key': 'pizza', 'name': 'Tomato', 'emoji': '🍅', 'multiplier': 5},
   ];
 
-  static const List<int> _betAmounts = [1000, 5000, 10000, 50000];
+  static const List<int> betAmounts = [1000, 5000, 10000, 50000];
 
-  final Random _random = Random();
-  final List<_ResultItem> _history = [
-    const _ResultItem('hotdog', '🌭'),
-    const _ResultItem('carrot', '🥕'),
-    const _ResultItem('corn', '🌽'),
-    const _ResultItem('hotdog', '🌭'),
-    const _ResultItem('steak', '🥩'),
-    const _ResultItem('corn', '🍖'),
-    const _ResultItem('hotdog', '🌭'),
-    const _ResultItem('leaf', '🥬'),
-  ];
+  Map<String, dynamic>? room;
+  RealtimeChannel? channel;
+  Timer? ticker;
+  late final AnimationController pointerController;
 
-  Timer? _timer;
-  int _seconds = 20;
-  int _round = 119;
-  int _selectedAmount = 1000;
-  String? _selectedFood;
-  int _todayReward = 0;
-  int _coins = 700;
-  bool _roundFinished = false;
-  bool _soundOn = true;
-  bool _isBettingOpen = true;
-  final Map<String, int> _bets = {};
+  int coins = 0;
+  int selectedAmount = 1000;
+  int secondsLeft = 0;
+  int todayReward = 0;
+  bool loading = true;
+  bool placingBet = false;
+  bool finishingRound = false;
+  bool soundOn = true;
+  String? message;
+
+  Map<String, int> totals = {};
+  List<Map<String, dynamic>> resultHistory = [];
+  List<Map<String, dynamic>> winners = [];
+  List<Map<String, dynamic>> rankings = [];
+
+  String? get userId => db.auth.currentUser?.id;
+  int get roundNo => (room?['round_no'] as num?)?.toInt() ?? 0;
+  String get gameStatus => room?['status']?.toString() ?? 'waiting';
+  String? get resultKey => room?['result_key']?.toString();
+
+  Map<String, dynamic> foodFor(String? key) => foods.firstWhere(
+        (item) => item['key'] == key,
+        orElse: () => foods.first,
+      );
 
   @override
   void initState() {
     super.initState();
-    _startRoundTimer();
+    pointerController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    )..repeat();
+    _initialize();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    ticker?.cancel();
+    pointerController.dispose();
+    if (channel != null) {
+      db.removeChannel(channel!);
+    }
     super.dispose();
   }
 
-  void _startRoundTimer() {
-    _timer?.cancel();
-    _seconds = 20;
-    _roundFinished = false;
-    _isBettingOpen = true;
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+  String _error(Object error) =>
+      error.toString().replaceFirst('Exception: ', '').split(', code:').first;
+
+  Future<void> _initialize() async {
+    if (userId == null) {
+      if (mounted) {
+        setState(() {
+          loading = false;
+          message = 'Please log in to play Fresh Live.';
+        });
+      }
+      return;
+    }
+
+    try {
+      final joined = await gameService.joinRoom(widget.roomId);
+      if (joined is Map) {
+        room = Map<String, dynamic>.from(joined);
+      }
+      await _refresh();
+      _subscribe();
+      _startTicker();
+      await _startRoundIfNeeded();
+    } catch (error) {
+      message = _error(error);
+    }
+
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> _refresh() async {
+    if (userId == null) return;
+
+    final roomData = await db
+        .from('greedy_game_rooms')
+        .select()
+        .eq('room_id', widget.roomId)
+        .single();
+    room = Map<String, dynamic>.from(roomData);
+
+    final profile = await db
+        .from('profiles')
+        .select('coin_balance')
+        .eq('user_id', userId!)
+        .maybeSingle();
+    coins = (profile?['coin_balance'] as num?)?.toInt() ?? 0;
+
+    final rawBets = await db
+        .from('greedy_game_bets')
+        .select('user_id,option_key,coin_amount,payout')
+        .eq('room_id', widget.roomId)
+        .eq('round_no', roundNo);
+
+    totals = {};
+    final userIds = <String>{};
+    for (final row in rawBets as List) {
+      final bet = Map<String, dynamic>.from(row as Map);
+      final key = bet['option_key'].toString();
+      final amount = (bet['coin_amount'] as num?)?.toInt() ?? 0;
+      totals[key] = (totals[key] ?? 0) + amount;
+      userIds.add(bet['user_id'].toString());
+    }
+
+    winners = [];
+    if (gameStatus == 'result' && resultKey != null) {
+      final winnerRows = (rawBets as List)
+          .map((row) => Map<String, dynamic>.from(row as Map))
+          .where((bet) =>
+              bet['option_key'].toString() == resultKey &&
+              ((bet['payout'] as num?)?.toInt() ?? 0) > 0)
+          .toList();
+
+      if (winnerRows.isNotEmpty) {
+        final ids = winnerRows.map((e) => e['user_id'].toString()).toSet().toList();
+        final profileRows = await db
+            .from('profiles')
+            .select('user_id,display_name,photo_url')
+            .inFilter('user_id', ids);
+        final publicRows = await db
+            .from('user_public_ids')
+            .select('user_id,public_id')
+            .inFilter('user_id', ids);
+
+        final profileMap = <String, Map<String, dynamic>>{};
+        final publicMap = <String, String>{};
+        for (final row in profileRows as List) {
+          final p = Map<String, dynamic>.from(row as Map);
+          profileMap[p['user_id'].toString()] = p;
+        }
+        for (final row in publicRows as List) {
+          final p = Map<String, dynamic>.from(row as Map);
+          publicMap[p['user_id'].toString()] = p['public_id'].toString();
+        }
+
+        for (final bet in winnerRows) {
+          final id = bet['user_id'].toString();
+          final p = profileMap[id] ?? {};
+          final f = foodFor(resultKey);
+          winners.add({
+            'name': p['display_name'] ?? 'Fresh Live User',
+            'photo': p['photo_url'] ?? '',
+            'id': publicMap[id] ?? 'N/A',
+            'emoji': f['emoji'],
+            'multiplier': f['multiplier'],
+            'payout': (bet['payout'] as num?)?.toInt() ?? 0,
+          });
+        }
+        winners.sort((a, b) =>
+            (b['payout'] as int).compareTo(a['payout'] as int));
+      }
+    }
+
+    await _loadDailyRanking();
+    await _loadHistory();
+
+    _updateSeconds();
+    if (gameStatus == 'betting') {
+      if (!pointerController.isAnimating) pointerController.repeat();
+    } else {
+      pointerController.stop();
+    }
+  }
+
+  Future<void> _loadDailyRanking() async {
+    // Daily totals are calculated from today's bets. If your project uses a
+    // separate reward ledger, replace this query with that ledger.
+    final now = DateTime.now();
+    final startUtc =
+        DateTime(now.year, now.month, now.day).toUtc().toIso8601String();
+    final rows = await db
+        .from('greedy_game_bets')
+        .select('user_id,coin_amount,payout')
+        .gte('created_at', startUtc);
+
+    final stats = <String, Map<String, int>>{};
+    todayReward = 0;
+    for (final row in rows as List) {
+      final b = Map<String, dynamic>.from(row as Map);
+      final id = b['user_id'].toString();
+      final item = stats.putIfAbsent(id, () => {'bet': 0, 'payout': 0});
+      item['bet'] = item['bet']! + ((b['coin_amount'] as num?)?.toInt() ?? 0);
+      item['payout'] = item['payout']! + ((b['payout'] as num?)?.toInt() ?? 0);
+      todayReward += (b['payout'] as num?)?.toInt() ?? 0;
+    }
+
+    rankings = [];
+    if (stats.isEmpty) return;
+
+    final ids = stats.keys.toList();
+    final profiles = await db
+        .from('profiles')
+        .select('user_id,display_name,photo_url')
+        .inFilter('user_id', ids);
+    final publicIds = await db
+        .from('user_public_ids')
+        .select('user_id,public_id')
+        .inFilter('user_id', ids);
+
+    final pMap = <String, Map<String, dynamic>>{};
+    final idMap = <String, String>{};
+    for (final row in profiles as List) {
+      final p = Map<String, dynamic>.from(row as Map);
+      pMap[p['user_id'].toString()] = p;
+    }
+    for (final row in publicIds as List) {
+      final p = Map<String, dynamic>.from(row as Map);
+      idMap[p['user_id'].toString()] = p['public_id'].toString();
+    }
+
+    rankings = ids.map((id) {
+      final p = pMap[id] ?? {};
+      return {
+        'name': p['display_name'] ?? 'Fresh Live User',
+        'photo': p['photo_url'] ?? '',
+        'id': idMap[id] ?? 'N/A',
+        'profit': stats[id]!['payout']! - stats[id]!['bet']!,
+      };
+    }).toList()
+      ..sort((a, b) =>
+          (b['profit'] as int).compareTo(a['profit'] as int));
+    if (rankings.length > 10) rankings = rankings.take(10).toList();
+  }
+
+  Future<void> _loadHistory() async {
+    final rows = await db
+        .from('greedy_game_bets')
+        .select('option_key,round_no,payout,created_at')
+        .eq('room_id', widget.roomId)
+        .gt('payout', 0)
+        .order('created_at', ascending: false)
+        .limit(30);
+
+    resultHistory = (rows as List).map((row) {
+      final b = Map<String, dynamic>.from(row as Map);
+      final f = foodFor(b['option_key']?.toString());
+      return {
+        'emoji': f['emoji'],
+        'round': b['round_no'],
+      };
+    }).toList();
+  }
+
+  void _subscribe() {
+    channel = db.channel('fresh-greedy-${widget.roomId}')
+      ..onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'greedy_game_rooms',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'room_id',
+          value: widget.roomId,
+        ),
+        callback: (_) => _refreshRealtime(),
+      )
+      ..onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'greedy_game_bets',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'room_id',
+          value: widget.roomId,
+        ),
+        callback: (_) => _refreshRealtime(),
+      )
+      ..subscribe();
+  }
+
+  Future<void> _refreshRealtime() async {
+    try {
+      await _refresh();
+      if (mounted) setState(() {});
+    } catch (_) {
+      // A realtime event may arrive while a round is being updated.
+    }
+  }
+
+  void _startTicker() {
+    ticker?.cancel();
+    ticker = Timer.periodic(const Duration(seconds: 1), (_) async {
       if (!mounted) return;
-      if (_seconds > 0) {
-        setState(() => _seconds--);
-      } else {
-        timer.cancel();
-        _finishRound();
+      _updateSeconds();
+      setState(() {});
+      if (gameStatus == 'betting' && secondsLeft <= 0 && !finishingRound) {
+        await _finishRound();
+      } else if (gameStatus != 'betting') {
+        await _startRoundIfNeeded();
       }
     });
   }
 
-  void _finishRound() {
-    if (!mounted || _roundFinished) return;
+  void _updateSeconds() {
+    final deadline =
+        DateTime.tryParse(room?['bet_deadline']?.toString() ?? '');
+    secondsLeft = gameStatus == 'betting' && deadline != null
+        ? deadline.difference(DateTime.now()).inSeconds.clamp(0, 20).toInt()
+        : 0;
+  }
+
+  Future<void> _startRoundIfNeeded() async {
+    if (userId == null || gameStatus == 'betting') return;
+    try {
+      await gameService.startRound(widget.roomId);
+      await _refresh();
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Another player/server process may already have started the round.
+    }
+  }
+
+  Future<void> _finishRound() async {
+    if (finishingRound || gameStatus != 'betting') return;
+    finishingRound = true;
+    try {
+      await gameService.finishRound(widget.roomId);
+      await _refresh();
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) setState(() => message = _error(error));
+    } finally {
+      finishingRound = false;
+    }
+  }
+
+  Future<void> _placeBet(String key) async {
+    if (placingBet || gameStatus != 'betting' || secondsLeft <= 0) return;
+    if (selectedAmount > coins) {
+      setState(() => message = 'Not enough coins.');
+      return;
+    }
+
     setState(() {
-      _roundFinished = true;
-      _isBettingOpen = false;
-      final result = _foods[_random.nextInt(_foods.length)];
-      _history.insert(0, _ResultItem(result.id, result.emoji));
-      if (_history.length > 8) _history.removeLast();
-
-      final winningBet = _bets[result.id] ?? 0;
-      if (winningBet > 0) {
-        final reward = winningBet * result.multiplier;
-        _todayReward += reward;
-        _coins += reward;
-      }
+      placingBet = true;
+      message = null;
     });
 
-    // TODO: Send the result to the server and subscribe to the authoritative
-    // multiplayer round result using your Supabase game service.
-    Future.delayed(const Duration(seconds: 3), () {
-      if (!mounted) return;
-      setState(() {
-        _round++;
-        _bets.clear();
-        _selectedFood = null;
-      });
-      _startRoundTimer();
-    });
-  }
-
-  void _selectFood(_FoodOption food) {
-    if (!_isBettingOpen) {
-      _showMessage('এই রাউন্ডের বেট নেওয়া বন্ধ হয়েছে');
-      return;
+    if (soundOn) {
+      unawaited(SystemSound.play(SystemSoundType.click));
     }
-    setState(() => _selectedFood = food.id);
-  }
 
-  void _placeBet() {
-    if (!_isBettingOpen) {
-      _showMessage('বেট নেওয়ার সময় শেষ');
-      return;
+    try {
+      await gameService.placeBet(
+        roomId: widget.roomId,
+        optionKey: key,
+        coinAmount: selectedAmount,
+      );
+      await _refresh();
+    } catch (error) {
+      message = _error(error);
+    } finally {
+      if (mounted) setState(() => placingBet = false);
     }
-    if (_selectedFood == null) {
-      _showMessage('আগে একটি খাবার নির্বাচন করো');
-      return;
+  }
+
+  String _coinsText(int value) {
+    if (value >= 1000000) {
+      return '${(value / 1000000).toStringAsFixed(1)}M';
     }
-    setState(() {
-      _bets[_selectedFood!] = (_bets[_selectedFood!] ?? 0) + _selectedAmount;
-    });
-    _showMessage('${_formatAmount(_selectedAmount)} বেট যোগ হয়েছে');
-    // TODO: Call your Supabase place-bet RPC here.
-  }
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(milliseconds: 1300),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  String _formatAmount(int value) {
-    if (value >= 1000) return '${value ~/ 1000}K';
-    return value.toString();
+    if (value >= 1000) {
+      return '${(value / 1000).toStringAsFixed(value % 1000 == 0 ? 0 : 1)}K';
+    }
+    return '$value';
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _background,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            return SingleChildScrollView(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: 620,
-                    minHeight: constraints.maxHeight,
+      backgroundColor: const Color(0xFF100B12),
+      body: loading
+          ? const Center(child: CircularProgressIndicator(color: gold))
+          : room == null
+              ? Center(
+                  child: Text(
+                    message ?? 'Could not load game room.',
+                    style: const TextStyle(color: Colors.white),
+                    textAlign: TextAlign.center,
                   ),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: width < 380 ? 8 : 13,
-                      vertical: 8,
-                    ),
-                    child: Column(
-                      children: [
-                        _buildTopBar(),
-                        const SizedBox(height: 7),
-                        _buildGameStage(width),
-                        const SizedBox(height: 7),
-                        _buildBetPanel(),
-                        const SizedBox(height: 7),
-                        _buildRewardBar(),
-                        const SizedBox(height: 6),
-                        _buildResultHistory(),
-                        const SizedBox(height: 6),
-                        _buildRankingPanel(),
-                        const SizedBox(height: 8),
-                      ],
-                    ),
+                )
+              : SafeArea(
+                  child: Stack(
+                    children: [
+                      const Positioned.fill(child: _PurplePetalBackground()),
+                      Column(
+                        children: [
+                          _topBar(),
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                return SingleChildScrollView(
+                                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: 520,
+                                        minHeight: constraints.maxHeight,
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          _wheel(),
+                                          const SizedBox(height: 3),
+                                          _saladPizzaLabels(),
+                                          const SizedBox(height: 7),
+                                          _betPanel(),
+                                          const SizedBox(height: 7),
+                                          _rewardBar(),
+                                          const SizedBox(height: 5),
+                                          _resultBar(),
+                                          const SizedBox(height: 5),
+                                          _rankBar(),
+                                          if (winners.isNotEmpty) ...[
+                                            const SizedBox(height: 7),
+                                            _winnerPanel(),
+                                          ],
+                                          if (message != null) ...[
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              message!,
+                                              style: const TextStyle(
+                                                color: Colors.yellow,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                              textAlign: TextAlign.center,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            );
-          },
-        ),
-      ),
     );
   }
 
-  Widget _buildTopBar() {
-    return Row(
-      children: [
-        _topCircle(
-          icon: Icons.power_settings_new,
-          color: const Color(0xFFE85A73),
-          onTap: () => Navigator.maybePop(context),
-        ),
-        const SizedBox(width: 8),
-        _topCircle(
-          icon: _soundOn ? Icons.music_note : Icons.music_off,
-          color: const Color(0xFFF3A34A),
-          onTap: () => setState(() => _soundOn = !_soundOn),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Container(
-            height: 43,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8F8F8),
-              borderRadius: BorderRadius.circular(25),
-              border: Border.all(color: const Color(0xFFFFA34A), width: 3),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text('🪙', style: TextStyle(fontSize: 20)),
-                const SizedBox(width: 7),
-                Text(
-                  _coins.toString(),
-                  style: const TextStyle(
-                    color: Color(0xFF171717),
-                    fontWeight: FontWeight.w900,
-                    fontSize: 19,
+  Widget _topBar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+      child: Row(
+        children: [
+          _roundIcon(Icons.power_settings_new, () => Navigator.maybePop(context)),
+          _roundIcon(
+            soundOn ? Icons.music_note : Icons.music_off,
+            () => setState(() => soundOn = !soundOn),
+          ),
+          Expanded(
+            child: Container(
+              height: 43,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(color: gold, width: 2),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.monetization_on, color: Color(0xFFE8A900), size: 29),
+                  const SizedBox(width: 5),
+                  Text(
+                    _coinsText(coins),
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        _topCircle(
-          icon: Icons.person,
-          color: const Color(0xFFE6B94A),
-          onTap: () => _showMessage('Player profile'),
-        ),
-        const SizedBox(width: 8),
-        _topCircle(
-          icon: Icons.help,
-          color: const Color(0xFFE6B94A),
-          onTap: _showHelp,
-        ),
-      ],
-    );
-  }
-
-  Widget _topCircle({
-    required IconData icon,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(30),
-      child: Container(
-        width: 39,
-        height: 39,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFF7C3548), width: 3),
-          boxShadow: const [
-            BoxShadow(color: Colors.black54, blurRadius: 5, offset: Offset(1, 2))
-          ],
-        ),
-        child: Icon(icon, color: const Color(0xFF17140C), size: 23),
+          _roundIcon(Icons.person, _showProfile),
+          _roundIcon(Icons.help_outline, _showHelp),
+        ],
       ),
     );
   }
 
-  Widget _buildGameStage(double screenWidth) {
-    final stageHeight = (screenWidth * 1.02).clamp(360.0, 540.0).toDouble();
-    return SizedBox(
-      height: stageHeight,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final w = box.maxWidth;
-          final h = box.maxHeight;
-          final center = Offset(w / 2, h * .51);
-          final radiusX = w * .365;
-          final radiusY = h * .325;
-          final positions = <Offset>[
-            Offset(center.dx - radiusX * .67, center.dy - radiusY * .78),
-            Offset(center.dx, center.dy - radiusY * 1.22),
-            Offset(center.dx + radiusX * .67, center.dy - radiusY * .78),
-            Offset(center.dx + radiusX, center.dy),
-            Offset(center.dx + radiusX * .67, center.dy + radiusY * .78),
-            Offset(center.dx, center.dy + radiusY * 1.20),
-            Offset(center.dx - radiusX * .67, center.dy + radiusY * .78),
-            Offset(center.dx - radiusX, center.dy),
-          ];
-          final slotSize = (w * .205).clamp(70.0, 116.0).toDouble();
-          return Stack(
+  Widget _roundIcon(IconData icon, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(30),
+        child: Container(
+          width: 43,
+          height: 43,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(
+              colors: [Color(0xFFFFE66A), Color(0xFFEF704B)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            border: Border.all(color: const Color(0xFF5A1728), width: 3),
+            boxShadow: const [
+              BoxShadow(color: Colors.black54, blurRadius: 4, offset: Offset(1, 2)),
+            ],
+          ),
+          child: Icon(icon, color: const Color(0xFF25121B), size: 24),
+        ),
+      ),
+    );
+  }
+
+  Widget _wheel() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = math.min(constraints.maxWidth, 390.0);
+        final node = size * .235;
+        final hub = size * .34;
+        final radius = size * .365;
+        final center = size / 2;
+
+        return SizedBox(
+          width: size,
+          height: size,
+          child: Stack(
             clipBehavior: Clip.none,
             children: [
-              Positioned.fill(
-                child: CustomPaint(painter: _StagePainter()),
+              Positioned.fill(child: CustomPaint(painter: _WheelFramePainter())),
+              for (int i = 0; i < foods.length; i++)
+                Positioned(
+                  left: center +
+                      math.cos(-math.pi / 2 + i * math.pi / 4) * radius -
+                      node / 2,
+                  top: center +
+                      math.sin(-math.pi / 2 + i * math.pi / 4) * radius -
+                      node / 2,
+                  width: node,
+                  height: node,
+                  child: _foodCircle(foods[i], node),
+                ),
+              Positioned(
+                left: center - hub / 2,
+                top: center - hub / 2,
+                width: hub,
+                height: hub,
+                child: _centerHub(),
               ),
-              // Lines from the central wheel to the eight food circles.
-              for (int i = 0; i < positions.length; i++)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _SpokePainter(
-                        start: center,
-                        end: positions[i],
-                      ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AnimatedBuilder(
+                    animation: pointerController,
+                    builder: (context, child) => Transform.rotate(
+                      angle: pointerController.value * math.pi * 2,
+                      child: Align(alignment: Alignment.topCenter, child: child),
+                    ),
+                    child: const Icon(
+                      Icons.navigation,
+                      color: Color(0xFFFF294A),
+                      size: 22,
                     ),
                   ),
                 ),
-              for (int i = 0; i < _foods.length; i++)
-                Positioned(
-                  left: positions[i].dx - slotSize / 2,
-                  top: positions[i].dy - slotSize / 2,
-                  width: slotSize,
-                  height: slotSize,
-                  child: _buildFoodSlot(_foods[i], slotSize),
-                ),
-              Positioned(
-                left: center.dx - slotSize * .93 / 2,
-                top: center.dy - slotSize * .93 / 2,
-                width: slotSize * .93,
-                height: slotSize * .93,
-                child: _buildCenterWheel(),
-              ),
-              Positioned(
-                left: 8,
-                bottom: 1,
-                child: _sideFoodLabel('🥗', 'Salad'),
-              ),
-              Positioned(
-                right: 8,
-                bottom: 1,
-                child: _sideFoodLabel('🍕', 'Pizza'),
               ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildFoodSlot(_FoodOption food, double size) {
-    final selected = _selectedFood == food.id;
-    final isRed = food.id == 'leaf';
+  Widget _foodCircle(Map<String, dynamic> food, double size) {
+    final key = food['key'].toString();
+    final isWinner = gameStatus == 'result' && resultKey == key;
     return GestureDetector(
-      onTap: () => _selectFood(food),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+      onTap: placingBet ? null : () => _placeBet(key),
+      child: Container(
+        padding: EdgeInsets.all(size * .035),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFFE8B8) : _mint,
           shape: BoxShape.circle,
+          color: const Color(0xFFFFFEF9),
           border: Border.all(
-            color: selected
-                ? const Color(0xFFFF9B21)
-                : (isRed ? const Color(0xFFE46B63) : _mintBorder),
-            width: selected ? 5 : 3,
+            color: isWinner ? const Color(0xFFFF294B) : const Color(0xFFB6E6C7),
+            width: isWinner ? 4 : 3,
           ),
           boxShadow: [
             BoxShadow(
-              color: selected
-                  ? const Color(0xFFFFB32E).withOpacity(.7)
-                  : Colors.black54,
-              blurRadius: selected ? 13 : 5,
-              spreadRadius: selected ? 2 : 0,
+              color: isWinner ? Colors.redAccent : Colors.black87,
+              blurRadius: isWinner ? 12 : 4,
+              spreadRadius: isWinner ? 1 : 0,
             ),
           ],
         ),
@@ -393,118 +661,123 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
             Expanded(
               flex: 3,
               child: Center(
-                child: Text(
-                  food.emoji,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: size * .39),
+                child: FittedBox(
+                  child: Text(
+                    food['emoji'].toString(),
+                    style: TextStyle(fontSize: size * (key == 'salad' ? .27 : .35)),
+                  ),
                 ),
               ),
             ),
-            Container(height: 2, color: const Color(0xFFB8C9B2)),
+            Container(height: 1.7, color: const Color(0xFF665B51)),
             Expanded(
               flex: 2,
               child: Center(
                 child: Text(
-                  '${food.multiplier}x',
+                  '${food['multiplier']}x',
                   style: TextStyle(
-                    color: _darkText,
-                    fontSize: size * .25,
+                    color: const Color(0xFF17120E),
+                    fontSize: size * .20,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
               ),
             ),
+            Text(
+              '🪙 ${_coinsText(totals[key] ?? 0)}',
+              style: TextStyle(
+                color: const Color(0xFF07552D),
+                fontSize: size * .095,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildCenterWheel() {
+  Widget _centerHub() {
     return Container(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        gradient: const LinearGradient(
-          colors: [Color(0xFFFFC34E), Color(0xFFEF6A2B), Color(0xFFB83D39)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+        gradient: const RadialGradient(
+          colors: [Color(0xFFFFA53A), Color(0xFFD94A35)],
         ),
-        border: Border.all(color: const Color(0xFFFFD36C), width: 5),
+        border: Border.all(color: gold, width: 5),
         boxShadow: const [
-          BoxShadow(color: Colors.black87, blurRadius: 12, spreadRadius: 2)
+          BoxShadow(color: Colors.black87, blurRadius: 8),
         ],
       ),
-      child: Container(
-        margin: const EdgeInsets.all(7),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: const Color(0xFFD65C3B),
-          border: Border.all(color: const Color(0xFFFFD36C), width: 2),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text('🥬🥕🌽', style: TextStyle(fontSize: 23)),
-            Text(
-              'Round: $_round',
-              textAlign: TextAlign.center,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Text(
+            '🥬 🥕 🌽',
+            style: TextStyle(fontSize: 18),
+          ),
+          FittedBox(
+            child: Text(
+              'Round:$roundNo',
               style: const TextStyle(
                 color: Colors.white,
-                fontWeight: FontWeight.w900,
                 fontSize: 17,
+                fontWeight: FontWeight.w900,
                 shadows: [Shadow(color: Colors.black, blurRadius: 3)],
               ),
             ),
-            const Text(
-              'Select Time',
-              style: TextStyle(
-                color: Color(0xFFFFE56B),
-                fontWeight: FontWeight.w800,
-                fontSize: 12,
-              ),
+          ),
+          const Text(
+            'Select Time',
+            style: TextStyle(
+              color: gold,
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
             ),
-            Text(
-              _roundFinished ? 'WAIT' : '${_seconds}s',
-              style: const TextStyle(
-                color: Color(0xFFFFEB32),
-                fontWeight: FontWeight.w900,
-                fontSize: 29,
-                shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
-              ),
+          ),
+          Text(
+            gameStatus == 'betting'
+                ? '${secondsLeft}s'
+                : gameStatus == 'result'
+                    ? 'WIN'
+                    : 'NEXT',
+            style: const TextStyle(
+              color: gold,
+              fontSize: 28,
+              fontWeight: FontWeight.w900,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _sideFoodLabel(String emoji, String label) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+  Widget _saladPizzaLabels() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
+        _foodStand('🥗', 'Salad'),
+        _foodStand('🍕', 'Pizza'),
+      ],
+    );
+  }
+
+  Widget _foodStand(String emoji, String label) {
+    return Column(
+      children: [
+        Text(emoji, style: const TextStyle(fontSize: 31)),
         Container(
-          width: 54,
-          height: 49,
-          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
           decoration: BoxDecoration(
-            color: const Color(0xFFFFE9B5),
-            shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFFB97736), width: 2),
-          ),
-          child: Text(emoji, style: const TextStyle(fontSize: 27)),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF3A47C),
-            border: Border.all(color: const Color(0xFF9E4939), width: 1),
+            color: const Color(0xFFFFEBAA),
+            border: Border.all(color: const Color(0xFF7C3C22), width: 2),
+            borderRadius: BorderRadius.circular(7),
           ),
           child: Text(
             label,
             style: const TextStyle(
               color: Colors.black,
               fontWeight: FontWeight.w900,
-              fontSize: 12,
             ),
           ),
         ),
@@ -512,62 +785,104 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
     );
   }
 
-  Widget _buildBetPanel() {
+  Widget _betPanel() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 9),
+      padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFFFFE89B), Color(0xFFB5F0D8)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+          colors: [Color(0xFFFFF4B3), Color(0xFFB5FFF1)],
         ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFF6B5740), width: 2),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFF6C3B25), width: 3),
       ),
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
-              _StepLabel(number: '1', text: 'Select Amount'),
-              SizedBox(width: 16),
-              _StepLabel(number: '2', text: 'Select Food'),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              for (int i = 0; i < _betAmounts.length; i++) ...[
-                Expanded(
-                  child: _betButton(_betAmounts[i], i),
+              Text(
+                '① Select Amount',
+                style: TextStyle(
+                  color: Colors.black,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
                 ),
-                if (i != _betAmounts.length - 1) const SizedBox(width: 7),
-              ],
+              ),
+              Text(
+                '② Select Food',
+                style: TextStyle(
+                  color: Colors.black,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 7),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: _placeBet,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF3D9D54),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  side: const BorderSide(color: Color(0xFF226A38), width: 2),
+          Row(
+            children: betAmounts.map((amount) {
+              final active = selectedAmount == amount;
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: InkWell(
+                    onTap: gameStatus == 'betting' && secondsLeft > 0
+                        ? () => setState(() => selectedAmount = amount)
+                        : null,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      height: 77,
+                      decoration: BoxDecoration(
+                        color: active ? const Color(0xFF09B9E9) : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: active
+                              ? const Color(0xFF39E83C)
+                              : const Color(0xFF5D3928),
+                          width: active ? 3.5 : 2.2,
+                        ),
+                        boxShadow: active
+                            ? const [
+                                BoxShadow(color: Color(0xFF42FF3C), blurRadius: 7),
+                              ]
+                            : null,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.monetization_on,
+                            color: Color(0xFFE9A900),
+                            size: 34,
+                          ),
+                          Text(
+                            '${amount ~/ 1000}K',
+                            style: const TextStyle(
+                              color: Color(0xFFFFD52A),
+                              fontSize: 21,
+                              fontWeight: FontWeight.w900,
+                              shadows: [
+                                Shadow(color: Colors.black, blurRadius: 2),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              child: Text(
-                _selectedFood == null
-                    ? 'SELECT FOOD TO BET'
-                    : 'BET ${_formatAmount(_selectedAmount)} ON ${_selectedFood!.toUpperCase()}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 13,
-                ),
-              ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            gameStatus == 'betting'
+                ? 'Select Amount  •  Select Food'
+                : 'Waiting for the next round',
+            style: const TextStyle(
+              color: Color(0xFF07552D),
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
@@ -575,65 +890,16 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
     );
   }
 
-  Widget _betButton(int amount, int index) {
-    final selected = _selectedAmount == amount;
-    final colors = [
-      const [Color(0xFF27B6F4), Color(0xFF0874C4)],
-      const [Color(0xFFFFF3E9), Color(0xFFF0D6C7)],
-      const [Color(0xFFFFF3E9), Color(0xFFF0D6C7)],
-      const [Color(0xFFFFF3E9), Color(0xFFF0D6C7)],
-    ][index];
-    return InkWell(
-      onTap: () => setState(() => _selectedAmount = amount),
-      borderRadius: BorderRadius.circular(9),
-      child: Container(
-        height: 78,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: selected
-                ? [const Color(0xFF37C7FF), const Color(0xFF0879C8)]
-                : colors,
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(
-            color: selected ? const Color(0xFF174B8D) : const Color(0xFF6E5142),
-            width: 2,
-          ),
-          boxShadow: const [
-            BoxShadow(color: Colors.black26, blurRadius: 3, offset: Offset(1, 2))
-          ],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text('🪙', style: TextStyle(fontSize: 27)),
-            Text(
-              _formatAmount(amount),
-              style: TextStyle(
-                color: selected ? const Color(0xFFFFD34C) : const Color(0xFFB47A16),
-                fontWeight: FontWeight.w900,
-                fontSize: 18,
-                shadows: const [Shadow(color: Colors.black26, blurRadius: 2)],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRewardBar() {
+  Widget _rewardBar() {
     return Container(
-      height: 53,
-      padding: const EdgeInsets.symmetric(horizontal: 15),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFFFFB77E), Color(0xFF8B5DBB)],
+          colors: [Color(0xFFFFB77D), Color(0xFFE36A91), Color(0xFF765CF6)],
         ),
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: const Color(0xFF49305C), width: 2),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: Colors.black, width: 3),
       ),
       child: Row(
         children: [
@@ -641,121 +907,213 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
             child: Text(
               "Today's Reward",
               style: TextStyle(
-                color: Color(0xFF241B1C),
-                fontWeight: FontWeight.w900,
+                color: Colors.black,
                 fontSize: 17,
+                fontWeight: FontWeight.w900,
               ),
             ),
           ),
-          const Text('🪙', style: TextStyle(fontSize: 26)),
+          const Icon(Icons.monetization_on, color: Color(0xFFFFC928), size: 32),
           const SizedBox(width: 8),
           Text(
-            _todayReward.toString(),
+            _coinsText(todayReward),
             style: const TextStyle(
               color: Colors.black,
+              fontSize: 19,
               fontWeight: FontWeight.w900,
-              fontSize: 18,
             ),
           ),
-          const SizedBox(width: 18),
+          const SizedBox(width: 12),
         ],
       ),
     );
   }
 
-  Widget _buildResultHistory() {
+  Widget _resultBar() {
     return Container(
-      height: 66,
-      padding: const EdgeInsets.symmetric(horizontal: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF39343B),
-        border: Border.all(color: const Color(0xFF514653)),
+        color: const Color(0xFF302A30),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: Colors.black, width: 2),
       ),
       child: Row(
         children: [
-          const SizedBox(
-            width: 54,
-            child: Text(
-              'Result',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w900,
-                fontSize: 13,
+          const Text(
+            'Result',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: resultHistory.take(8).toList().reversed.map((item) {
+                  return Container(
+                    width: 48,
+                    height: 48,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFB9D9C5), width: 2),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      item['emoji'].toString(),
+                      style: const TextStyle(fontSize: 25),
+                    ),
+                  );
+                }).toList(),
               ),
             ),
           ),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (final item in _history.take(8))
-                  Container(
-                    width: 39,
-                    height: 39,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF3D8),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: const Color(0xFF211C1A), width: 2),
-                    ),
-                    child: Text(
-                      item.emoji,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 23),
-                    ),
-                  ),
-              ],
-            ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildRankingPanel() {
+  Widget _rankBar() {
+    final leader = rankings.isNotEmpty ? rankings.first : null;
+    final photo = leader?['photo']?.toString() ?? '';
     return Container(
-      height: 76,
-      padding: const EdgeInsets.symmetric(horizontal: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
-        color: const Color(0xFF39343B),
-        border: Border.all(color: const Color(0xFF514653)),
+        color: const Color(0xFF302A30),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: Colors.black, width: 2),
       ),
       child: Row(
         children: [
-          const SizedBox(
-            width: 120,
+          const Expanded(
+            flex: 2,
             child: Text(
               "Today's Reward\nRank",
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Colors.white,
-                fontWeight: FontWeight.w900,
                 fontSize: 14,
+                fontWeight: FontWeight.w900,
               ),
             ),
           ),
-          const Text('🏅', style: TextStyle(fontSize: 43)),
-          const SizedBox(width: 8),
-          const Expanded(
+          CircleAvatar(
+            radius: 25,
+            backgroundColor: const Color(0xFFFFD65A),
+            backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
+            child: photo.isEmpty
+                ? const Icon(Icons.emoji_events, color: Colors.white, size: 30)
+                : null,
+          ),
+          const SizedBox(width: 9),
+          const Icon(Icons.monetization_on, color: Color(0xFFFFC928), size: 28),
+          const SizedBox(width: 4),
+          Expanded(
+            flex: 2,
             child: Text(
-              'Fresh Live Player',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: Colors.white70,
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
+              leader == null ? '0' : _coinsText((leader['profit'] as num).toInt()),
+              style: const TextStyle(
+                color: gold,
+                fontSize: 19,
+                fontWeight: FontWeight.w900,
               ),
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          const Text('🪙', style: TextStyle(fontSize: 21)),
-          Text(
-            _todayReward == 0 ? '9,750,000' : _todayReward.toString(),
-            style: const TextStyle(
-              color: Colors.white,
+        ],
+      ),
+    );
+  }
+
+  Widget _winnerPanel() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF211426),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: gold, width: 1.5),
+      ),
+      child: Column(
+        children: [
+          const Text(
+            '🏆 Round Winners',
+            style: TextStyle(
+              color: gold,
               fontWeight: FontWeight.w900,
-              fontSize: 16,
+              fontSize: 15,
             ),
+          ),
+          const SizedBox(height: 7),
+          SizedBox(
+            height: 112,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: winners.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (context, index) {
+                final winner = winners[index];
+                final photo = winner['photo']?.toString() ?? '';
+                return Container(
+                  width: 110,
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF38223D),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: gold),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      CircleAvatar(
+                        radius: 20,
+                        backgroundImage:
+                            photo.isNotEmpty ? NetworkImage(photo) : null,
+                        child: photo.isEmpty ? const Icon(Icons.person) : null,
+                      ),
+                      Text(
+                        winner['name'].toString(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(
+                        '${winner['emoji']}  ${_coinsText((winner['payout'] as num).toInt())}',
+                        style: const TextStyle(
+                          color: gold,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showProfile() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('My Profile'),
+        content: Text('Coin balance: ${_coinsText(coins)}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('CLOSE'),
           ),
         ],
       ),
@@ -765,16 +1123,48 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
   void _showHelp() {
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Greedy Game'),
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Greedy Game Rules'),
         content: const Text(
-          'একটি খাবার নির্বাচন করো, বেটের পরিমাণ নির্বাচন করো, তারপর BET চাপো। '
-          'রাউন্ড শেষ হলে ফলাফল দেখানো হবে।',
+          'Choose one coin amount, then tap a food circle before the 20-second timer ends. '
+          'The server decides the winning food and calculates payouts. '
+          'Only place bets with coins you can afford to lose.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('ঠিক আছে'),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showRank() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text("Today's Reward Rank"),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: rankings.length,
+            itemBuilder: (context, index) {
+              final item = rankings[index];
+              return ListTile(
+                leading: CircleAvatar(child: Text('${index + 1}')),
+                title: Text(item['name'].toString()),
+                subtitle: Text('ID ${item['id']}'),
+                trailing: Text(_coinsText((item['profit'] as num).toInt())),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('CLOSE'),
           ),
         ],
       ),
@@ -782,63 +1172,105 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
   }
 }
 
-class _FoodOption {
-  final String id;
-  final String emoji;
-  final int multiplier;
-
-  const _FoodOption({
-    required this.id,
-    required this.emoji,
-    required this.multiplier,
-  });
-}
-
-class _ResultItem {
-  final String id;
-  final String emoji;
-
-  const _ResultItem(this.id, this.emoji);
-}
-
-class _StepLabel extends StatelessWidget {
-  final String number;
-  final String text;
-
-  const _StepLabel({required this.number, required this.text});
+class _PurplePetalBackground extends StatelessWidget {
+  const _PurplePetalBackground();
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 23,
-          height: 23,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFD44F),
-            shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFF9E7621), width: 2),
-          ),
-          child: Text(
-            number,
-            style: const TextStyle(
-              color: Color(0xFF49300D),
-              fontWeight: FontWeight.w900,
-            ),
-          ),
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: Alignment.center,
+          radius: 1.15,
+          colors: [
+            Color(0xFF25102D),
+            Color(0xFF100817),
+            Color(0xFF050308),
+          ],
         ),
-        const SizedBox(width: 5),
-        Text(
-          text,
-          style: const TextStyle(
-            color: Color(0xFF352719),
-            fontWeight: FontWeight.w900,
-            fontSize: 13,
-          ),
-        ),
-      ],
+      ),
+      child: CustomPaint(
+        painter: _PetalPainter(),
+        child: SizedBox.expand(),
+      ),
     );
   }
+}
+
+class _PetalPainter extends CustomPainter {
+  const _PetalPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = const Color(0xFFE91BC1).withOpacity(.62);
+    final points = <Offset>[
+      Offset(size.width * .08, size.height * .15),
+      Offset(size.width * .86, size.height * .09),
+      Offset(size.width * .92, size.height * .38),
+      Offset(size.width * .06, size.height * .48),
+      Offset(size.width * .89, size.height * .72),
+      Offset(size.width * .12, size.height * .86),
+      Offset(size.width * .75, size.height * .94),
+    ];
+    for (final point in points) {
+      canvas.save();
+      canvas.translate(point.dx, point.dy);
+      canvas.rotate(-.55);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset.zero, width: 13, height: 27),
+        paint,
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _WheelFramePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width * .365;
+
+    final spoke = Paint()
+      ..shader = const LinearGradient(
+        colors: [Color(0xFFFFF16A), Color(0xFFFF8B13), Color(0xFFFFD52A)],
+      ).createShader(Rect.fromCircle(center: center, radius: radius))
+      ..strokeWidth = 8
+      ..strokeCap = StrokeCap.round;
+
+    for (int i = 0; i < 8; i++) {
+      final angle = -math.pi / 2 + i * math.pi / 4;
+      final end = Offset(
+        center.dx + math.cos(angle) * radius,
+        center.dy + math.sin(angle) * radius,
+      );
+      canvas.drawLine(center, end, spoke);
+    }
+
+    final ring = Paint()
+      ..color = const Color(0xFFFFD33D)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7;
+    canvas.drawCircle(center, size.width * .19, ring);
+
+    final stand = Paint()
+      ..color = const Color(0xFFFFA20B)
+      ..style = PaintingStyle.fill;
+    final path = Path()
+      ..moveTo(center.dx - size.width * .10, center.dy + size.width * .16)
+      ..lineTo(center.dx - size.width * .34, size.height * .98)
+      ..lineTo(center.dx - size.width * .23, size.height * .98)
+      ..lineTo(center.dx, center.dy + size.width * .25)
+      ..lineTo(center.dx + size.width * .23, size.height * .98)
+      ..lineTo(center.dx + size.width * .34, size.height * .98)
+      ..lineTo(center.dx + size.width * .10, center.dy + size.width * .16)
+      ..close();
+    canvas.drawPath(path, stand);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
