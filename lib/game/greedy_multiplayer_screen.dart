@@ -186,7 +186,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen> with 
         Text('Greedy',style:TextStyle(color:gold,fontSize:compact?34:40,fontWeight:FontWeight.w900,shadows:const [Shadow(color:Colors.black87,blurRadius:8,offset:Offset(2,3))])),
         const Text('GAME',style:TextStyle(color:Colors.white,fontSize:22,height:0.8,fontWeight:FontWeight.w900)),
         Text('ROUND $round  •  ${widget.roomId}',style:const TextStyle(color:Colors.white,fontSize:10,fontWeight:FontWeight.w800)),
-        Text(status=='betting'?'$seconds seconds':status=='result'?'WINNER: ${food(result??'').name}':'NEXT ROUND',style:const TextStyle(color:Color(0xFFFF3049),fontSize:17,fontWeight:FontWeight.w900)),
+        Text(status=='betting'?'$seconds seconds':status=='result'?'WINNER: ${food(result??'')['name']}':'NEXT ROUND',style:const TextStyle(color:Color(0xFFFF3049),fontSize:17,fontWeight:FontWeight.w900)),
         wheel(c.maxWidth,compact),
         Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[foodLabel('🥗','Salad'),foodLabel('🍕','Pizza')]),
         const SizedBox(height:7),wagerPanel(),const SizedBox(height:7),rewardBar(),const SizedBox(height:5),resultStrip(),const SizedBox(height:5),rankBar(),const SizedBox(height:7),winnersPanel(),
