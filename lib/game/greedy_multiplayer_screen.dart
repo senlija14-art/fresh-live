@@ -21,7 +21,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
   static const foods = <Map<String, dynamic>>[
     {'key': 'coffee', 'name': 'Hot Dog', 'emoji': '🌭', 'multiplier': 10},
     {'key': 'salad', 'name': 'Kebab Skewers', 'emoji': '🍢', 'multiplier': 15},
-    {'key': 'burger', 'name': 'Chicken Drumstick', 'emoji': '🍗', 'multiplier': 25},
+    {'key': 'burger', 'name': 'Orange', 'emoji': '🍊', 'multiplier': 25},
     {'key': 'sushi', 'name': 'Steak', 'emoji': '🥩', 'multiplier': 45},
     {'key': 'chicken', 'name': 'Carrot', 'emoji': '🥕', 'multiplier': 5},
     {'key': 'cake', 'name': 'Corn', 'emoji': '🌽', 'multiplier': 5},
@@ -160,24 +160,42 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
         final key = b['option_key'].toString();
         final p = profiles[id] ?? {};
         betsByFood.putIfAbsent(key, () => []);
-        betsByFood[key]!.add({
-          'name': p['display_name'] ?? 'Fresh Live User',
-          'id': publicIds[id] ?? 'N/A',
-          'photo': p['photo_url'] ?? '',
-          'amount': (b['coin_amount'] as num).toInt(),
-        });
+        final amount = (b['coin_amount'] as num).toInt();
+        final existingIndex = betsByFood[key]!
+            .indexWhere((entry) => entry['user_id'] == id);
+        if (existingIndex >= 0) {
+          betsByFood[key]![existingIndex]['amount'] =
+              (betsByFood[key]![existingIndex]['amount'] as int) + amount;
+        } else {
+          betsByFood[key]!.add({
+            'user_id': id,
+            'name': p['display_name'] ?? 'Fresh Live User',
+            'id': publicIds[id] ?? 'N/A',
+            'photo': p['photo_url'] ?? '',
+            'amount': amount,
+          });
+        }
       }
       if (status == 'result') {
         for (final id in ids) {
           final paid = payoutByUser[id] ?? 0;
           if (paid <= 0) continue;
           final p = profiles[id] ?? {};
+          final winningKey = result ?? foods.last['key'].toString();
+          final winningFood = food(winningKey);
+          final winningBet = bets
+              .where((b) => b['user_id'].toString() == id &&
+                  b['option_key'].toString() == winningKey)
+              .fold<int>(0, (sum, b) =>
+                  sum + (b['coin_amount'] as num).toInt());
           winners.add({
             'name': p['display_name'] ?? 'Fresh Live User',
             'photo': p['photo_url'] ?? '',
             'id': publicIds[id] ?? 'N/A',
-            'food': (foodsByUser[id] ?? {}).map((k) => food(k)['name']).join(', '),
-            'bet': betByUser[id] ?? 0,
+            'food': winningFood['name'],
+            'emoji': winningFood['emoji'],
+            'multiplier': winningFood['multiplier'],
+            'bet': winningBet,
             'payout': paid,
           });
         }
@@ -457,10 +475,14 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
                             child: LayoutBuilder(
                               builder: (context, constraints) {
                                 final compact = constraints.maxHeight < 760;
-                                return SingleChildScrollView(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(12, 3, 12, 18),
-                                  child: Column(
+                                return FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.topCenter,
+                                  child: SizedBox(
+                                    width: constraints.maxWidth,
+                                    child: Padding(
+                                      padding: const EdgeInsets.fromLTRB(12, 3, 12, 8),
+                                      child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Text(
@@ -528,6 +550,8 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
                                                   fontWeight: FontWeight.bold)),
                                         ),
                                     ],
+                                      ),
+                                    ),
                                   ),
                                 );
                               },
@@ -586,10 +610,10 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
       );
 
   Widget wheel(double width, bool compact) {
-    final size = math.min(width - 8, compact ? 310.0 : 330.0);
-    final node = size * 0.235;
-    final hub = size * 0.34;
-    final radius = size * 0.375;
+    final size = math.min(width - 8, compact ? 300.0 : 326.0);
+    final node = size * 0.215;
+    final hub = size * 0.315;
+    final radius = size * 0.365;
     final center = size / 2;
     return Center(
       child: SizedBox(
@@ -647,83 +671,99 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
   Widget foodNode(Map<String, dynamic> f, bool won, double nodeSize) {
     final key = f['key'].toString();
     final total = betTotals[key] ?? 0;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Container(
-          clipBehavior: Clip.antiAlias,
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            border: Border.all(
-                color: won ? const Color(0xFFFF243E) : const Color(0xFFB6A36B),
-                width: won ? 3.5 : 2.5),
-            boxShadow: [
-              BoxShadow(
-                color: won ? Colors.redAccent : Colors.black38,
-                blurRadius: won ? 10 : 3,
-                spreadRadius: won ? 1 : 0,
-              )
-            ],
-          ),
-          child: Column(
-            children: [
-              Expanded(
-                flex: 7,
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(f['emoji'].toString(),
-                        style: TextStyle(fontSize: nodeSize * 0.39)),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: double.infinity,
-                height: nodeSize * 0.29,
-                child: DecoratedBox(
-                  decoration:
-                      const BoxDecoration(color: Color(0xFFDDF8E5)),
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('${f['multiplier']}x',
-                          style: TextStyle(
-                              color: Colors.black,
-                              fontSize: nodeSize * 0.205,
-                              fontWeight: FontWeight.w900)),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+    final entries = betsByFood[key] ?? const <Map<String, dynamic>>[];
+    final visible = entries.take(2).toList();
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      padding: EdgeInsets.all(nodeSize * 0.025),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFEF7),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: won ? const Color(0xFFFF243E) : const Color(0xFFFFD65A),
+          width: won ? 3.5 : 2.5,
         ),
-        if (total > 0)
-          Positioned(
-            top: nodeSize * 0.30,
-            left: 1,
-            right: 1,
+        boxShadow: [
+          BoxShadow(
+            color: won ? Colors.redAccent : Colors.black38,
+            blurRadius: won ? 10 : 3,
+            spreadRadius: won ? 1 : 0,
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Expanded(
+            flex: 4,
             child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF111111),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: gold, width: 1.2),
-                ),
-                child: Text('🪙 ${compactCoins(total)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: nodeSize * 0.115,
-                        fontWeight: FontWeight.w900)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(f['emoji'].toString(),
+                    style: TextStyle(fontSize: nodeSize * 0.30)),
               ),
             ),
           ),
-      ],
+          Text(
+            '${f['multiplier']}x',
+            maxLines: 1,
+            style: TextStyle(
+              color: Colors.black,
+              fontSize: nodeSize * 0.17,
+              height: 1,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '🪙 ${compactCoins(total)}',
+              maxLines: 1,
+              style: TextStyle(
+                color: const Color(0xFF07522B),
+                fontSize: nodeSize * 0.115,
+                height: 1.1,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: nodeSize * 0.19,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (final b in visible)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 1),
+                    child: CircleAvatar(
+                      radius: nodeSize * 0.055,
+                      backgroundColor: const Color(0xFF07522B),
+                      backgroundImage: (b['photo']?.toString().isNotEmpty ?? false)
+                          ? NetworkImage(b['photo'].toString())
+                          : null,
+                      child: (b['photo']?.toString().isNotEmpty ?? false)
+                          ? null
+                          : Icon(Icons.person,
+                              size: nodeSize * 0.075, color: Colors.white),
+                    ),
+                  ),
+                Text(
+                  entries.isEmpty
+                      ? '0'
+                      : entries.length > 2
+                          ? '+${entries.length - 2}'
+                          : '+${entries.length}',
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontSize: nodeSize * 0.10,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1053,52 +1093,114 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
 
   Widget winnersPanel() => Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(9),
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: const Color(0xFF004A24),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: gold, width: 2),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFF79FF24), width: 2.5),
+          boxShadow: const [
+            BoxShadow(color: Color(0xFF37FF16), blurRadius: 10),
+          ],
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('ROUND WINNERS',
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF087D25),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: const Text(
+                '🏆 Round Winners',
                 style: TextStyle(
-                    color: gold, fontWeight: FontWeight.w900, fontSize: 15)),
+                  color: gold,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            const SizedBox(height: 7),
             if (winners.isEmpty)
-              const Text('Winner details appear after a winning round.',
-                  style: TextStyle(color: Colors.white, fontSize: 11)),
-            ...winners.map((w) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 16,
-                        backgroundImage: (w['photo'] as String).isNotEmpty
-                            ? NetworkImage(w['photo'])
-                            : null,
-                        child: (w['photo'] as String).isEmpty
-                            ? const Icon(Icons.person, size: 17)
-                            : null,
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  'Winners will appear here after the round ends.',
+                  style: TextStyle(color: Colors.white, fontSize: 11),
+                ),
+              )
+            else
+              SizedBox(
+                height: 130,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: winners.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  itemBuilder: (context, index) {
+                    final w = winners[index];
+                    final photo = w['photo']?.toString() ?? '';
+                    return Container(
+                      width: 116,
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF075A25),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF8CFF35), width: 1.2),
                       ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: Text(
-                            '${w['name']} • ID ${w['id']} • ${w['food']} • Bet ${w['bet']}',
-                            maxLines: 2,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          CircleAvatar(
+                            radius: 22,
+                            backgroundColor: Colors.white,
+                            backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
+                            child: photo.isEmpty
+                                ? const Icon(Icons.person, color: Colors.black54)
+                                : null,
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            w['name'].toString(),
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700)),
+                              color: gold,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          Text(
+                            'ID: ${w['id']}',
+                            maxLines: 1,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            '${w['emoji']} × ${w['multiplier']}x',
+                            maxLines: 1,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            'Won: ${compactCoins((w['payout'] as num).toInt())}',
+                            maxLines: 1,
+                            style: const TextStyle(
+                              color: Color(0xFF8CFF35),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
                       ),
-                      Text('+${w['payout']}',
-                          style: const TextStyle(
-                              color: Color(0xFF7DFF25),
-                              fontWeight: FontWeight.w900)),
-                    ],
-                  ),
-                )),
+                    );
+                  },
+                ),
+              ),
           ],
         ),
       );
