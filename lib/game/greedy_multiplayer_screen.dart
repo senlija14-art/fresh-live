@@ -39,6 +39,10 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
   static const Color pink = Color(0xFFE94BB5);
   static const Color purple = Color(0xFF7655F5);
 
+  // Only this authenticated Supabase user receives unlimited game coins.
+  static const String appOwnerId =
+      'fb3d8359-75e7-4571-a3dd-27c47f87e8ed';
+
   // The 25x slot is a roasted chicken drumstick, as approved.
   // Keep these option keys aligned with the Supabase payout configuration.
   static const List<Map<String, dynamic>> foods = [
@@ -76,6 +80,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
   List<Map<String, dynamic>> rankings = [];
 
   String? get userId => db.auth.currentUser?.id;
+  bool get isAppOwner => userId == appOwnerId;
   int get roundNo => (room?['round_no'] as num?)?.toInt() ?? 0;
   String get gameStatus => room?['status']?.toString() ?? 'waiting';
   String? get resultKey => room?['result_key']?.toString();
@@ -392,7 +397,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
 
   Future<void> _placeBet(String key) async {
     if (placingBet || gameStatus != 'betting' || secondsLeft <= 0) return;
-    if (selectedAmount > coins) {
+    if (!isAppOwner && selectedAmount > coins) {
       setState(() => message = 'Not enough coins.');
       return;
     }
@@ -531,7 +536,7 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
                   const Icon(Icons.monetization_on, color: Color(0xFFE8A900), size: 29),
                   const SizedBox(width: 5),
                   Text(
-                    _coinsText(coins),
+                    isAppOwner ? '∞ Unlimited' : _coinsText(coins),
                     style: const TextStyle(
                       color: Colors.black,
                       fontSize: 21,
@@ -1109,7 +1114,9 @@ class _GreedyMultiplayerScreenState extends State<GreedyMultiplayerScreen>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('My Profile'),
-        content: Text('Coin balance: ${_coinsText(coins)}'),
+        content: Text(
+          isAppOwner ? 'Coin balance: ∞ Unlimited' : 'Coin balance: ${_coinsText(coins)}',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
