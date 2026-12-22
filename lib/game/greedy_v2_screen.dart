@@ -19,19 +19,21 @@ class _GreedyV2ScreenState extends State<GreedyV2Screen> {
   static const Color _green = Color(0xFF063D16);
   static const List<int> _amounts = [1000, 5000, 10000, 50000];
   static const List<_Food> _foods = [
+    // Clockwise from the top, matching the supplied wheel image.
     _Food('hotdog', '🌭', 'Hotdog', 10),
-    _Food('tomato', '🍅', 'Tomato', 5),
-    _Food('pizza', '🍕', 'Pizza', 15),
-    _Food('sushi', '🍣', 'Sushi', 25),
-    _Food('meat', '🥩', 'Meat', 45),
-    _Food('carrot', '🥕', 'Carrot', 5),
+    _Food('pizza', '🍢', 'Kebab', 15, '25K'),
+    _Food('sushi', '🍗', 'Roasted Chicken', 25, '10K'),
+    _Food('meat', '🥩', 'Steak', 45),
+    _Food('carrot', '🥕', 'Carrot', 5, '5K'),
     _Food('corn', '🌽', 'Corn', 5),
     _Food('salad', '🥬', 'Salad', 5),
+    _Food('tomato', '🍅', 'Tomato', 5),
   ];
 
   final SupabaseClient _db = Supabase.instance.client;
   Timer? _ticker;
   bool _busy = false;
+  bool _startingRound = false;
   bool _musicOn = true;
   bool _soundOn = true;
   String? _error;
@@ -98,26 +100,31 @@ class _GreedyV2ScreenState extends State<GreedyV2Screen> {
       _roundNo = (row['round_no'] as num).toInt();
       _roundStatus = row['status'].toString();
       _resultKey = row['result_key']?.toString();
-      _secondsLeft = remaining.clamp(0, 20);
+      _secondsLeft = remaining.clamp(0, 20).toInt();
     });
   }
 
   Future<void> _startRound() async {
-    if (_busy) return;
+    // Prevent the one-second ticker from starting the same round repeatedly.
+    if (_busy || _startingRound) return;
+    _startingRound = true;
     try {
       final result = await _db.rpc('greedy_v2_start_round', params: {'p_room_id': widget.roomId});
-      final row = Map<String, dynamic>.from(result as Map);
-      final end = DateTime.tryParse(row['ends_at'].toString());
+      if (result is! Map) throw Exception('Round response is invalid.');
+      final row = Map<String, dynamic>.from(result);
+      final end = DateTime.tryParse(row['ends_at']?.toString() ?? '');
       if (!mounted) return;
       setState(() {
-        _roundNo = (row['round_no'] as num).toInt();
-        _roundStatus = row['status'].toString();
+        _roundNo = (row['round_no'] as num?)?.toInt() ?? _roundNo;
+        _roundStatus = row['status']?.toString() ?? 'betting';
         _resultKey = row['result_key']?.toString();
-        _secondsLeft = end == null ? 20 : end.difference(DateTime.now().toUtc()).inSeconds.clamp(0, 20);
+        _secondsLeft = end == null ? 20 : end.difference(DateTime.now().toUtc()).inSeconds.clamp(0, 20).toInt();
         _selectedFood = null;
       });
     } catch (e) {
       if (mounted) setState(() => _error = _friendly(e));
+    } finally {
+      _startingRound = false;
     }
   }
 
@@ -264,15 +271,15 @@ class _GreedyV2ScreenState extends State<GreedyV2Screen> {
   }
 
   Widget _topBar() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
     child: Row(
       children: [
         _roundIcon(Icons.power_settings_new, () => Navigator.maybePop(context)),
-        const SizedBox(width: 7),
+        const SizedBox(width: 4),
         _roundIcon(_musicOn ? Icons.music_note : Icons.music_off, () => setState(() => _musicOn = !_musicOn)),
         const Spacer(),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(30), border: Border.all(color: Colors.orange, width: 3)),
           child: Row(children: [
             const Icon(Icons.monetization_on, color: Colors.orange),
@@ -282,9 +289,9 @@ class _GreedyV2ScreenState extends State<GreedyV2Screen> {
         ),
         const Spacer(),
         _roundIcon(Icons.person, () => _show('Player profile')),
-        const SizedBox(width: 7),
+        const SizedBox(width: 4),
         _roundIcon(Icons.help, () => _show('একটি খাবার নির্বাচন করুন, বাজির পরিমাণ বাছুন, তারপর Bet চাপুন।')),
-        const SizedBox(width: 7),
+        const SizedBox(width: 4),
         _roundIcon(Icons.emoji_events, () => _show('আজকের Reward Rank নিচে দেখুন।')),
       ],
     ),
@@ -294,42 +301,87 @@ class _GreedyV2ScreenState extends State<GreedyV2Screen> {
     onTap: onTap,
     borderRadius: BorderRadius.circular(40),
     child: Container(
-      width: 43, height: 43,
+      width: 37, height: 37,
       decoration: BoxDecoration(color: const Color(0xFFFFD72E), shape: BoxShape.circle, border: Border.all(color: const Color(0xFF9B1800), width: 3), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 4, offset: Offset(1, 3))]),
-      child: Icon(icon, color: Colors.black, size: 24),
+      child: Icon(icon, color: Colors.black, size: 21),
     ),
   );
 
   Widget _wheel() => LayoutBuilder(builder: (context, constraints) {
-    final width = constraints.maxWidth;
-    final size = width.clamp(300.0, 430.0);
+    final size = constraints.maxWidth.clamp(300.0, 430.0).toDouble();
+    final slot = size * .255;
+    final radius = size * .315;
+    final center = size / 2;
     return SizedBox(
-      width: size, height: size * 1.02,
+      width: size,
+      height: size * 1.10,
       child: Stack(
-        alignment: Alignment.center,
+        clipBehavior: Clip.none,
         children: [
+          // Golden spokes are painted behind all eight food circles.
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _WheelSpokesPainter(center: Offset(center, center * .92), radius: radius),
+            ),
+          ),
           for (int i = 0; i < _foods.length; i++)
             Positioned(
-              left: size / 2 - 53 + (size * 0.32) * _cos(i * 45 - 90),
-              top: size / 2 - 53 + (size * 0.32) * _sin(i * 45 - 90),
+              left: center - slot / 2 + radius * _cos(i * 45 - 90),
+              top: center * .92 - slot / 2 + radius * _sin(i * 45 - 90),
               child: _foodCircle(_foods[i], size),
             ),
-          Container(
-            width: size * .43, height: size * .43,
-            decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [Color(0xFFFFE45C), Color(0xFFFF6B00), Color(0xFFDF1717)]), border: Border.all(color: Colors.yellow, width: 4), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10)]),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              const Text('🥗🥕🌽', style: TextStyle(fontSize: 28)),
-              Text('Round: $_roundNo', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18, shadows: [Shadow(color: Colors.black, blurRadius: 4)])),
-              const Text('Select Time', style: TextStyle(color: Colors.yellow, fontWeight: FontWeight.w900)),
-              Text(_roundStatus == 'betting' ? '${_secondsLeft}s' : (_roundStatus == 'result' ? 'RESULT' : 'READY'), style: const TextStyle(color: Colors.yellow, fontWeight: FontWeight.w900, fontSize: 27)),
-              if (_resultKey != null && _roundStatus == 'result')
-                Text('Winner: ${_food(_resultKey)?.emoji ?? ''}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            ]),
+          // Central round timer sits above the spokes, just like the reference.
+          Positioned(
+            left: center - size * .215,
+            top: center * .92 - size * .215,
+            child: Container(
+              width: size * .43,
+              height: size * .43,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFFFFE45C), Color(0xFFFF8A00), Color(0xFFE31B16)],
+                ),
+                border: Border.all(color: const Color(0xFFFFE66B), width: 5),
+                boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(1, 4))],
+              ),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                const Text('🥬🥕🌽', style: TextStyle(fontSize: 27)),
+                Text('Round: $_roundNo', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 17, shadows: [Shadow(color: Colors.black, blurRadius: 4)])),
+                const Text('Select Time', style: TextStyle(color: Color(0xFFFFF36B), fontWeight: FontWeight.w900, fontSize: 13)),
+                Text(_roundStatus == 'betting' ? '${_secondsLeft}s' : (_roundStatus == 'result' ? 'RESULT' : 'READY'), style: const TextStyle(color: Color(0xFFFFFF00), fontWeight: FontWeight.w900, fontSize: 27, shadows: [Shadow(color: Colors.red, blurRadius: 5)])),
+                if (_resultKey != null && _roundStatus == 'result')
+                  Text('Winner: ${_food(_resultKey)?.emoji ?? ''}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11)),
+              ]),
+            ),
+          ),
+          Positioned(
+            left: 10,
+            bottom: 0,
+            child: _sideFoodLabel('🥗', 'Salad'),
+          ),
+          Positioned(
+            right: 10,
+            bottom: 0,
+            child: _sideFoodLabel('🍕', 'Pizza'),
           ),
         ],
       ),
     );
   });
+
+  Widget _sideFoodLabel(String emoji, String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF2B8),
+      border: Border.all(color: const Color(0xFF613313), width: 2),
+      borderRadius: BorderRadius.circular(8),
+      boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 3)],
+    ),
+    child: Text('$emoji  $label', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 12)),
+  );
 
   double _cos(int degrees) => math.cos(degrees * math.pi / 180);
   double _sin(int degrees) => math.sin(degrees * math.pi / 180);
@@ -340,17 +392,29 @@ class _GreedyV2ScreenState extends State<GreedyV2Screen> {
     return GestureDetector(
       onTap: _roundStatus == 'betting' ? () => setState(() => _selectedFood = food.key) : null,
       child: Container(
-        width: wheelSize * .255, height: wheelSize * .255,
+        width: wheelSize * .255,
+        height: wheelSize * .255,
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFFF9FFF5), shape: BoxShape.circle,
-          border: Border.all(color: winner || selected ? Colors.red : const Color(0xFF52321B), width: selected || winner ? 5 : 3),
+          color: const Color(0xFFFAFFF8),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: winner || selected ? const Color(0xFFE51D25) : const Color(0xFF56391D),
+            width: selected || winner ? 5 : 3,
+          ),
           boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 5, offset: Offset(1, 3))],
         ),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text(food.emoji, style: const TextStyle(fontSize: 31)),
-          const Divider(color: Colors.brown, height: 7, thickness: 1.5),
-          Text('${food.multiplier}x', style: const TextStyle(color: Color(0xFF271608), fontWeight: FontWeight.w900, fontSize: 23)),
-          if (selected) const Text('SELECTED', style: TextStyle(color: Colors.red, fontSize: 8, fontWeight: FontWeight.w900)),
+          Text(food.emoji, style: const TextStyle(fontSize: 29)),
+          if (food.bonus != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(12)),
+              child: Text('🟡 ${food.bonus}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 10)),
+            ),
+          const Divider(color: Color(0xFF6D4A2C), height: 6, thickness: 1.4),
+          Text('${food.multiplier}x', style: const TextStyle(color: Color(0xFF271608), fontWeight: FontWeight.w900, fontSize: 22)),
+          if (selected) const Text('SELECTED', style: TextStyle(color: Colors.red, fontSize: 7, fontWeight: FontWeight.w900)),
         ]),
       ),
     );
@@ -358,7 +422,7 @@ class _GreedyV2ScreenState extends State<GreedyV2Screen> {
 
   Widget _betPanel() => Container(
     padding: const EdgeInsets.all(9),
-    decoration: BoxDecoration(color: const Color(0xFFFFF1A4), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.brown, width: 3)),
+    decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFFFF2A8), Color(0xFFB8F5DE)]), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF58351C), width: 3)),
     child: Column(children: [
       const Text('① Select Amount          ② Select Food', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 16)),
       const SizedBox(height: 8),
@@ -379,7 +443,7 @@ class _GreedyV2ScreenState extends State<GreedyV2Screen> {
       const SizedBox(height: 8),
       SizedBox(width: double.infinity, child: ElevatedButton(
         onPressed: _busy || _roundStatus != 'betting' ? null : _placeBet,
-        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDF2D12), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12)),
+        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF078D2A), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), side: const BorderSide(color: Color(0xFFFFD84A), width: 2)),
         child: Text(_busy ? 'PLEASE WAIT...' : 'BET ${_selectedAmount ~/ 1000}K ON ${_food(_selectedFood)?.name.toUpperCase() ?? 'SELECT FOOD'}', style: const TextStyle(fontWeight: FontWeight.w900)),
       )),
     ]),
@@ -428,7 +492,7 @@ class _GreedyV2ScreenState extends State<GreedyV2Screen> {
 
   Widget _panel(String title, Widget child) => Container(
     width: double.infinity, padding: const EdgeInsets.all(9),
-    decoration: BoxDecoration(color: const Color(0xFF145B42), border: Border.all(color: const Color(0xFF062A1C), width: 3), borderRadius: BorderRadius.circular(8)),
+    decoration: BoxDecoration(color: const Color(0xFF174D3A), border: Border.all(color: const Color(0xFF062A1C), width: 3), borderRadius: BorderRadius.circular(8)),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
       const SizedBox(height: 5),
@@ -438,9 +502,41 @@ class _GreedyV2ScreenState extends State<GreedyV2Screen> {
 }
 
 class _Food {
-  const _Food(this.key, this.emoji, this.name, this.multiplier);
+  const _Food(this.key, this.emoji, this.name, this.multiplier, [this.bonus]);
   final String key;
   final String emoji;
   final String name;
   final int multiplier;
+  final String? bonus;
+}
+
+class _WheelSpokesPainter extends CustomPainter {
+  const _WheelSpokesPainter({required this.center, required this.radius});
+
+  final Offset center;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final spoke = Paint()
+      ..color = const Color(0xFFFFB52E)
+      ..strokeWidth = 8
+      ..strokeCap = StrokeCap.round;
+    final highlight = Paint()
+      ..color = const Color(0xFFFFE47A)
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 8; i++) {
+      final angle = (i * 45 - 90) * math.pi / 180;
+      final end = Offset(center.dx + radius * math.cos(angle), center.dy + radius * math.sin(angle));
+      canvas.drawLine(center, end, spoke);
+      canvas.drawLine(center, end, highlight);
+    }
+    final hub = Paint()..color = const Color(0xFFFFD34A);
+    canvas.drawCircle(center, 13, hub);
+  }
+
+  @override
+  bool shouldRepaint(covariant _WheelSpokesPainter oldDelegate) =>
+      oldDelegate.center != center || oldDelegate.radius != radius;
 }
