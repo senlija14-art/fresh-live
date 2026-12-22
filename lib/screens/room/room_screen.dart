@@ -2952,7 +2952,16 @@ class _RoomScreenState extends State<RoomScreen> {
                       final profile = _seatProfiles[seatNumber];
                       final occupantId = profile?['user_id']?.toString();
                       final name = (profile?['display_name'] ?? '').toString();
-                      final photoUrl = (profile?['photo_url'] ?? '').toString();
+                      final occupantIsMe = occupantId != null &&
+                          occupantId == RoomDataService.instance.currentUserId;
+                      // The current user's profile was already loaded successfully
+                      // for the room header. Use it as a fallback if the seat
+                      // profile query returns an empty photo_url.
+                      final seatPhotoUrl =
+                          (profile?['photo_url'] ?? '').toString().trim();
+                      final photoUrl = seatPhotoUrl.isNotEmpty
+                          ? seatPhotoUrl
+                          : (occupantIsMe ? _displayPhotoUrl.trim() : '');
                       final frameId = (profile?['selected_frame'] ?? '').toString();
 
                       return GestureDetector(
@@ -3002,15 +3011,44 @@ class _RoomScreenState extends State<RoomScreen> {
                                             ? Image.network(
                                                 photoUrl,
                                                 fit: BoxFit.cover,
+                                                width: 47,
+                                                height: 47,
+                                                loadingBuilder: (context, child, progress) {
+                                                  if (progress == null) return child;
+                                                  return Container(
+                                                    color: mainGreen,
+                                                    alignment: Alignment.center,
+                                                    child: const SizedBox(
+                                                      width: 16,
+                                                      height: 16,
+                                                      child: CircularProgressIndicator(
+                                                        strokeWidth: 1.5,
+                                                        color: brightGreen,
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
                                                 errorBuilder: (_, __, ___) =>
-                                                    const Icon(Icons.person, color: Colors.white),
+                                                    Container(
+                                                  color: mainGreen,
+                                                  alignment: Alignment.center,
+                                                  child: const Icon(
+                                                    Icons.person,
+                                                    color: Colors.white,
+                                                    size: 22,
+                                                  ),
+                                                ),
                                               )
-                                            : Icon(
-                                                profile == null
-                                                    ? Icons.add
-                                                    : Icons.person,
-                                                color: Colors.white,
-                                                size: 22,
+                                            : Container(
+                                                color: mainGreen,
+                                                alignment: Alignment.center,
+                                                child: Icon(
+                                                  profile == null
+                                                      ? Icons.add
+                                                      : Icons.person,
+                                                  color: Colors.white,
+                                                  size: 22,
+                                                ),
                                               ),
                                       ),
                                     ),
