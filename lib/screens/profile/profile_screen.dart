@@ -4,6 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/room_data_service.dart';
 import '../room/room_screen.dart';
+import '../wallet/wallet_screen.dart';
+import '../vip/vip_screen.dart';
+import '../settings/settings_screen.dart';
 import 'edit_profile_screen.dart';
 import 'item_bag_screen.dart';
 
@@ -17,8 +20,9 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   final SupabaseClient _db = Supabase.instance.client;
   static const String _ownerEmail = 'taigarbd1990@gmail.com';
-  static const Color _green = Color(0xFF008B45);
-  static const Color _dark = Color(0xFF003D25);
+  static const Color _bg = Color(0xFF001E18);
+  static const Color _panel = Color(0xFF183B34);
+  static const Color _teal = Color(0xFF08C6C2);
   static const Color _gold = Color(0xFFFFD45C);
 
   Map<String, dynamic> _profile = {};
@@ -27,15 +31,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _country = 'Bangladesh';
   String _gender = 'Male';
   String _birthDate = 'Not selected';
+  String _ownerFrameUrl = '';
   bool _loading = true;
   bool _busy = false;
+  bool _isOwner = false;
+  int _visitors = 0;
   int _following = 0;
   int _followers = 0;
-  int _visitors = 0;
-  int _sentCoins = 0;
-  int _receivedCoins = 0;
-  bool _isOwner = false;
-  String _ownerFrameUrl = '';
 
   User? get _user => _db.auth.currentUser;
   String get _name => (_profile['display_name'] ?? 'Fresh Live User').toString();
@@ -61,14 +63,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _isOwner = (user.email ?? '').toLowerCase() == _ownerEmail;
       if (_isOwner) {
         try {
-          final setting = await _db.from('app_settings').select('value').eq('key', 'owner_frame_url').maybeSingle();
-          _ownerFrameUrl = (setting?['value'] ?? '').toString();
-        } catch (_) { _ownerFrameUrl = ''; }
+          final row = await _db.from('app_settings').select('value').eq('key', 'owner_frame_url').maybeSingle();
+          _ownerFrameUrl = (row?['value'] ?? '').toString();
+        } catch (_) {
+          _ownerFrameUrl = '';
+        }
       }
       final metadata = user.userMetadata ?? {};
-      final existing = await _db.from('profiles').select().eq('user_id', user.id).maybeSingle();
+      final old = await _db.from('profiles').select().eq('user_id', user.id).maybeSingle();
       Map<String, dynamic> profile;
-      if (existing == null) {
+      if (old == null) {
         profile = Map<String, dynamic>.from(await _db.from('profiles').upsert({
           'user_id': user.id,
           'display_name': metadata['full_name'] ?? metadata['name'] ?? user.email?.split('@').first ?? 'Fresh Live User',
@@ -77,15 +81,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           'level': _isOwner ? 100 : 0,
           'sending_level': _isOwner ? 100 : 0,
           'receiving_level': _isOwner ? 100 : 0,
-          'total_sent_coins': 0,
-          'total_received_coins': 0,
           'selected_frame': '',
         }, onConflict: 'user_id').select().single());
       } else {
-        profile = Map<String, dynamic>.from(existing);
+        profile = Map<String, dynamic>.from(old);
       }
       final idRow = await _db.from('user_public_ids').select('public_id').eq('user_id', user.id).maybeSingle();
-      final results = await Future.wait([
+      final counts = await Future.wait([
         _db.from('user_follows').select('id').eq('follower_id', user.id),
         _db.from('user_follows').select('id').eq('following_id', user.id),
         _db.from('fresh_live_profile_visits').select('id').eq('profile_id', user.id),
@@ -94,11 +96,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() {
         _profile = profile;
         _publicId = idRow?['public_id']?.toString() ?? '—';
-        _following = (results[0] as List).length;
-        _followers = (results[1] as List).length;
-        _visitors = (results[2] as List).length;
-        _sentCoins = (profile['total_sent_coins'] as num?)?.toInt() ?? 0;
-        _receivedCoins = (profile['total_received_coins'] as num?)?.toInt() ?? 0;
+        _following = (counts[0] as List).length;
+        _followers = (counts[1] as List).length;
+        _visitors = (counts[2] as List).length;
         _loading = false;
       });
     } catch (e) {
@@ -107,15 +107,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  void _message(String message) {
+  void _message(String value) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
 
   Future<void> _editProfile() async {
     final result = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(builder: (_) => EditProfileScreen(
-      name: _name, bio: _bio, country: _country, gender: _gender,
-      birthDate: _birthDate, photoUrl: _photo,
+      name: _name, bio: _bio, country: _country, gender: _gender, birthDate: _birthDate, photoUrl: _photo,
     )));
     if (result == null || _user == null) return;
     try {
@@ -123,7 +122,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'display_name': result['name'] ?? _name,
         'photo_url': result['photoUrl'] ?? _photo,
       }).eq('user_id', _user!.id);
-      if (!mounted) return;
       setState(() {
         _bio = (result['bio'] ?? _bio).toString();
         _country = (result['country'] ?? _country).toString();
@@ -131,18 +129,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _birthDate = (result['birthDate'] ?? _birthDate).toString();
       });
       await _loadProfile();
-    } catch (e) { _message('প্রোফাইল সেভ হয়নি: $e'); }
+    } catch (e) {
+      _message('প্রোফাইল সেভ হয়নি: $e');
+    }
   }
 
-  Future<void> _openItemBag() async {
-    final selected = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => ItemBagScreen(currentFrame: _frame)));
-    if (selected != null && mounted) setState(() => _profile['selected_frame'] = selected);
-    await _loadProfile();
+  void _showPhoto() {
+    if (_photo.isEmpty) {
+      _message('প্রোফাইল ছবি এখনো সেট করা হয়নি। Edit থেকে ছবি যোগ করুন।');
+      return;
+    }
+    showDialog<void>(context: context, builder: (ctx) => Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(18),
+      child: GestureDetector(
+        onTap: () => Navigator.pop(ctx),
+        child: InteractiveViewer(child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Image.network(_photo, fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => const SizedBox(height: 220, child: Center(child: Icon(Icons.broken_image, color: Colors.white, size: 60)))),
+        )),
+      ),
+    ));
   }
 
   Future<void> _copyId() async {
     await Clipboard.setData(ClipboardData(text: _publicId));
     _message('Public ID কপি হয়েছে');
+  }
+
+  Future<void> _openBag() async {
+    final selected = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => ItemBagScreen(currentFrame: _frame)));
+    if (selected != null && mounted) setState(() => _profile['selected_frame'] = selected);
+    await _loadProfile();
+  }
+
+  Future<void> _openWallet() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen()));
+    await _loadProfile();
+  }
+
+  Future<void> _openVip() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const VipScreen()));
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
   }
 
   Future<void> _claimReward() async {
@@ -152,13 +184,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final result = await _db.rpc('fresh_live_claim_daily_reward');
       final data = result is List && result.isNotEmpty ? result.first : result;
       final amount = data is Map ? data['amount'] : null;
-      _message(amount == null ? 'আজকের Reward নেওয়া হয়েছে।' : '$amount Coins পেয়েছেন।');
+      _message(amount == null ? 'Reward claim সম্পন্ন হয়েছে।' : '$amount Coins পেয়েছেন।');
       await _loadProfile();
-    } catch (e) { _message('আজকের Reward নেওয়া যায়নি: $e'); }
-    finally { if (mounted) setState(() => _busy = false); }
+    } catch (e) {
+      _message('Reward নেওয়া যায়নি: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  Future<void> _openFollowList(bool followers) async {
+  Future<void> _openPeople(bool followers) async {
     final user = _user;
     if (user == null) return;
     try {
@@ -168,164 +203,364 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final ids = rows.map((r) => (r[followers ? 'follower_id' : 'following_id'] ?? '').toString()).where((e) => e.isNotEmpty).toList();
       final profiles = await RoomDataService.instance.getProfiles(ids);
       if (!mounted) return;
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => _PeoplePage(
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => _PeopleListPage(
         title: followers ? 'Followers' : 'Following',
         people: ids.map((id) => profiles[id] ?? {'user_id': id, 'display_name': 'Fresh Live User'}).toList(),
         onFollow: _toggleFollow,
       )));
-    } catch (e) { _message('তালিকা লোড হয়নি: $e'); }
-  }
-
-  Future<void> _toggleFollow(String id, bool following) async {
-    try {
-      if (following) { await RoomDataService.instance.unfollowUser(id); }
-      else { await RoomDataService.instance.followUser(id); }
       await _loadProfile();
-    } catch (e) { _message('Follow পরিবর্তন হয়নি: $e'); }
+    } catch (e) {
+      _message('তালিকা লোড হয়নি: $e');
+    }
   }
 
   Future<void> _openVisitors() async {
+    final user = _user;
+    if (user == null) return;
     try {
-      final rows = await _db.from('fresh_live_profile_visits').select('visitor_id,created_at').eq('profile_id', _user!.id).order('created_at', ascending: false).limit(100);
+      final rows = await _db.from('fresh_live_profile_visits').select('visitor_id,created_at').eq('profile_id', user.id).order('created_at', ascending: false).limit(100);
       final ids = rows.map((r) => (r['visitor_id'] ?? '').toString()).where((e) => e.isNotEmpty).toSet().toList();
       final profiles = await RoomDataService.instance.getProfiles(ids);
       if (!mounted) return;
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => _PeoplePage(title: 'Visitors', people: ids.map((id) => profiles[id] ?? {'user_id': id, 'display_name': 'Fresh Live User'}).toList(), onFollow: _toggleFollow)));
-    } catch (e) { _message('Visitors লোড হয়নি: $e'); }
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => _PeopleListPage(
+        title: 'Visitors',
+        people: ids.map((id) => profiles[id] ?? {'user_id': id, 'display_name': 'Fresh Live User'}).toList(),
+        onFollow: _toggleFollow,
+      )));
+    } catch (e) {
+      _message('Visitors লোড হয়নি: $e');
+    }
   }
 
-  Future<void> _wallet() async {
-    if (!mounted) return;
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => _WalletPage(coins: _coins, sent: _sentCoins, received: _receivedCoins)));
-    await _loadProfile();
+  Future<void> _toggleFollow(String id, bool isFollowing) async {
+    try {
+      if (isFollowing) {
+        await RoomDataService.instance.unfollowUser(id);
+      } else {
+        await RoomDataService.instance.followUser(id);
+      }
+      await _loadProfile();
+    } catch (e) {
+      _message('Follow পরিবর্তন হয়নি: $e');
+    }
   }
 
-  Future<void> _family() async {
+  Future<void> _openFamily() async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => const _FamilyPage()));
   }
 
-  Future<void> _cpCenter() async {
+  Future<void> _openCp() async {
     final controller = TextEditingController();
-    final publicId = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+    final id = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('CP Center'),
       content: TextField(controller: controller, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Partner Public ID')),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('Send'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Send Request'))],
     ));
-    if (publicId == null || publicId.isEmpty || _user == null) return;
+    controller.dispose();
+    if (id == null || id.isEmpty || _user == null) return;
     try {
-      final target = await _db.from('user_public_ids').select('user_id').eq('public_id', publicId).maybeSingle();
+      final target = await _db.from('user_public_ids').select('user_id').eq('public_id', id).maybeSingle();
       final targetId = target?['user_id']?.toString();
-      if (targetId == null || targetId == _user!.id) { _message('সঠিক Public ID পাওয়া যায়নি।'); return; }
+      if (targetId == null || targetId == _user!.id) {
+        _message('সঠিক Partner Public ID পাওয়া যায়নি।');
+        return;
+      }
       await _db.from('fresh_live_cp_requests').insert({'sender_id': _user!.id, 'receiver_id': targetId, 'status': 'pending'});
       _message('CP Request পাঠানো হয়েছে।');
-    } catch (e) { _message('CP Request পাঠানো যায়নি: $e'); }
+    } catch (e) {
+      _message('CP Request পাঠানো যায়নি: $e');
+    }
   }
 
-  Future<void> _vipCenter() async {
-    if (_user == null) return;
+  Future<void> _openMyRoom() async {
+    final user = _user;
+    if (user == null) return;
     try {
-      final old = await _db.from('fresh_live_vip_requests').select('id,status').eq('user_id', _user!.id).eq('status', 'pending').maybeSingle();
-      if (old != null) { _message('আপনার VIP Request আগেই Pending আছে।'); return; }
-      await _db.from('fresh_live_vip_requests').insert({'user_id': _user!.id, 'status': 'pending'});
-      _message('VIP Request পাঠানো হয়েছে।');
-    } catch (e) { _message('VIP Request পাঠানো যায়নি: $e'); }
-  }
-
-  Future<void> _myRoom() async {
-    if (_user == null) return;
-    try {
-      final room = await _db.from('live_rooms').select('room_id,room_name,seat_count').eq('owner_id', _user!.id).maybeSingle();
-      if (room == null) { _message('আপনার নামে কোনো Room পাওয়া যায়নি।'); return; }
+      final room = await _db.from('live_rooms').select('room_id,room_name,seat_count').eq('owner_id', user.id).maybeSingle();
+      if (room == null) {
+        _message('আপনার নামে কোনো Live Room পাওয়া যায়নি। Home থেকে Create Room করুন।');
+        return;
+      }
+      if (!mounted) return;
       await Navigator.push(context, MaterialPageRoute(builder: (_) => RoomScreen(
         roomName: (room['room_name'] ?? 'Fresh Live').toString(),
         roomID: (room['room_id'] ?? '').toString(),
         seatCount: (room['seat_count'] as num?)?.toInt() ?? 12,
       )));
-    } catch (e) { _message('My Room খোলা যায়নি: $e'); }
+    } catch (e) {
+      _message('Host Center খোলা যায়নি: $e');
+    }
+  }
+
+  Future<void> _invite() async {
+    final text = 'Join me on Fresh Live! My Public ID: $_publicId';
+    await Clipboard.setData(ClipboardData(text: text));
+    _message('Invite message কপি হয়েছে। এখন বন্ধুদের পাঠাতে পারো।');
+  }
+
+  void _contact() {
+    showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Contact Fresh Live'),
+      content: const SelectableText('Support: support@freshlive.app\nআপনার সমস্যা লিখে এই ঠিকানায় ইমেইল পাঠান।'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+    ));
+  }
+
+  void _openLevel() {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => _LevelPage(sending: _sending, receiving: _receiving, main: (_profile['level'] as num?)?.toInt() ?? (_isOwner ? 100 : 0))));
+  }
+
+  void _openStore() {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => _StorePage(onVip: _openVip, onBag: _openBag)));
   }
 
   Future<void> _signOut() async {
-    final yes = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
-      title: const Text('Sign Out'), content: const Text('আপনি কি অ্যাকাউন্ট থেকে বের হতে চান?'),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('না')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('হ্যাঁ'))],
+    final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Sign Out'),
+      content: const Text('আপনি কি অ্যাকাউন্ট থেকে বের হতে চান?'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('না')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('হ্যাঁ'))],
     ));
     if (yes == true) await _db.auth.signOut();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) return const Scaffold(backgroundColor: _bg, body: Center(child: CircularProgressIndicator(color: _gold)));
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F7FD),
-      body: SafeArea(child: _loading
-        ? const Center(child: CircularProgressIndicator())
-        : RefreshIndicator(onRefresh: _loadProfile, child: ListView(padding: const EdgeInsets.fromLTRB(15, 12, 15, 24), children: [
-          Row(children: [const Expanded(child: Text('My Profile', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: _dark))), IconButton(onPressed: _loadProfile, icon: const Icon(Icons.refresh, color: _green))]),
-          _profileCard(), const SizedBox(height: 13), _statsCard(), const SizedBox(height: 13), _walletCard(),
-          const SizedBox(height: 18), _heading('My Services'),
-          _grid([
-            _Action('Daily Rewards', Icons.card_giftcard, const Color(0xFFFFA726), _claimReward),
-            _Action('My Family', Icons.groups, const Color(0xFF7C4DFF), _family),
-            _Action('Item Bag', Icons.inventory_2, const Color(0xFF00A896), _openItemBag),
-            _Action('CP Center', Icons.favorite, const Color(0xFFE84A75), _cpCenter),
-            _Action('VIP Center', Icons.workspace_premium, const Color(0xFFFFB300), _vipCenter),
-            _Action('Visitors', Icons.visibility, const Color(0xFF3996C8), _openVisitors),
-          ]),
-          const SizedBox(height: 16), _heading('Account'),
-          _tile(Icons.edit, 'Edit Profile', _editProfile),
-          _tile(Icons.account_balance_wallet, 'My Wallet & Earnings', _wallet),
-          _tile(Icons.home_work, 'My Room', _myRoom),
-          _tile(Icons.copy, 'Copy Public ID', _copyId),
-          _tile(Icons.logout, 'Sign Out', _signOut),
-        ]))),
+      backgroundColor: _bg,
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          color: _teal,
+          backgroundColor: _panel,
+          onRefresh: _loadProfile,
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              _header(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+                child: Column(children: [
+                  _stats(),
+                  const SizedBox(height: 22),
+                  Row(children: [
+                    Expanded(child: _vipCard('VIP', const Color(0xFF7A13D8), const Color(0xFFB14BFF), Icons.workspace_premium, _openVip)),
+                    const SizedBox(width: 12),
+                    Expanded(child: _vipCard('SVIP', const Color(0xFFFF3D35), const Color(0xFFFFC45D), Icons.diamond, _openVip)),
+                  ]),
+                  const SizedBox(height: 14),
+                  _servicePanel([
+                    _Service('Wallet', Icons.account_balance_wallet, _openWallet),
+                    _Service('Store', Icons.storefront, _openStore),
+                    _Service('Bag', Icons.backpack, _openBag),
+                    _Service('Reward', Icons.card_giftcard, _claimReward),
+                  ], columns: 4),
+                  const SizedBox(height: 14),
+                  _servicePanel([
+                    _Service('Host Center', Icons.account_circle, _openMyRoom),
+                    _Service('Family', Icons.people_alt, _openFamily),
+                    _Service('CP', Icons.favorite, _openCp),
+                    _Service('Brother and Sister', Icons.groups_2, () => _openPeople(true)),
+                    _Service('Invite Friend', Icons.person_add_alt_1, _invite),
+                    _Service('Contact us', Icons.call, _contact),
+                    _Service('Level', Icons.workspace_premium, _openLevel),
+                    _Service('Setting', Icons.settings, _openSettings),
+                  ], columns: 4),
+                  const SizedBox(height: 18),
+                  Align(alignment: Alignment.centerLeft, child: Text('ACCOUNT', style: TextStyle(color: _gold.withOpacity(.9), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.4))),
+                  const SizedBox(height: 7),
+                  _accountTile(Icons.copy, 'Copy Public ID', _copyId),
+                  _accountTile(Icons.edit, 'Edit Profile', _editProfile),
+                  _accountTile(Icons.logout, 'Sign Out', _signOut),
+                ]),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _profileCard() => Container(padding: const EdgeInsets.all(17), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Colors.white, Color(0xFFE3F0FF)]), borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: Colors.blue.withOpacity(.08), blurRadius: 16, offset: const Offset(0, 6))]), child: Column(children: [
-    Row(children: [
-      Stack(alignment: Alignment.center, children: [Container(width: 88, height: 88, padding: const EdgeInsets.all(3), decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _frame.isNotEmpty || _isOwner ? _gold : _green, width: 3)), child: CircleAvatar(backgroundColor: const Color(0xFFDCEBFA), backgroundImage: _photo.isNotEmpty ? NetworkImage(_photo) : null, child: _photo.isEmpty ? const Icon(Icons.person, size: 42, color: _green) : null)), if (_isOwner && _ownerFrameUrl.isNotEmpty) Positioned.fill(child: IgnorePointer(child: Image.network(_ownerFrameUrl, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()))), if (_frame.isNotEmpty && !_isOwner) const Positioned(bottom: -1, child: Icon(Icons.auto_awesome, color: _gold, size: 20))]),
-      const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: _dark)), const SizedBox(height: 5), Text('Public ID: $_publicId', style: const TextStyle(color: Colors.blueGrey, fontSize: 12)), if (_isOwner) Container(margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: const Color(0xFFFFE7E5), borderRadius: BorderRadius.circular(15), border: Border.all(color: Colors.red)), child: const Text('Apps Owner', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w900, fontSize: 11)))])), IconButton(onPressed: _editProfile, icon: const Icon(Icons.edit, color: _green)),
-    ]), const SizedBox(height: 16), Row(children: [Expanded(child: _level('SENDING LEVEL', _sending)), const SizedBox(width: 9), Expanded(child: _level('RECEIVING LEVEL', _receiving))]),
-  ]));
+  Widget _header() {
+    return SizedBox(
+      height: 390,
+      child: Stack(fit: StackFit.expand, children: [
+        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF143D22), Color(0xFF063024), Color(0xFF001E18)]))),
+        Positioned.fill(child: CustomPaint(painter: _RoyalArchPainter())),
+        Positioned(top: 16, right: 14, child: IconButton(onPressed: _loadProfile, icon: const Icon(Icons.refresh, color: _gold))),
+        Positioned(top: 148, left: 0, right: 0, child: Center(child: GestureDetector(
+          onTap: _showPhoto,
+          child: Stack(alignment: Alignment.center, children: [
+            Container(width: 142, height: 142, padding: const EdgeInsets.all(3), decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _gold, width: 2.5), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 15)]), child: CircleAvatar(backgroundColor: _panel, backgroundImage: _photo.isNotEmpty ? NetworkImage(_photo) : null, child: _photo.isEmpty ? const Icon(Icons.person, color: _teal, size: 70) : null)),
+            if (_isOwner && _ownerFrameUrl.isNotEmpty) SizedBox(width: 148, height: 148, child: Image.network(_ownerFrameUrl, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+            if (_frame.isNotEmpty && !_isOwner) const Positioned(bottom: 2, right: 3, child: Icon(Icons.auto_awesome, color: _gold, size: 24)),
+          ]),
+        ))),
+        Positioned(top: 296, left: 16, right: 16, child: Column(children: [
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [Flexible(child: Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900))), IconButton(onPressed: _editProfile, icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 24))]),
+          GestureDetector(onTap: _copyId, child: Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text('ID: $_publicId  ⧉', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)))),
+          if (_isOwner) const Padding(padding: EdgeInsets.only(top: 4), child: Text('APPS OWNER', style: TextStyle(color: _gold, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 2))),
+        ])),
+      ]),
+    );
+  }
 
-  Widget _level(String title, int level) => Container(padding: const EdgeInsets.symmetric(vertical: 10), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)), child: Column(children: [Text(title, style: const TextStyle(fontSize: 9, color: Colors.blueGrey, fontWeight: FontWeight.w800)), const SizedBox(height: 4), Text('LV $level', style: const TextStyle(fontSize: 17, color: _green, fontWeight: FontWeight.w900))]));
-  Widget _statsCard() => Container(padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 5), decoration: _decoration(), child: Row(children: [_stat('Following', _following, () => _openFollowList(false)), _stat('Followers', _followers, () => _openFollowList(true)), _stat('Visitors', _visitors, _openVisitors)]));
-  Widget _stat(String label, int value, VoidCallback tap) => Expanded(child: InkWell(onTap: tap, child: Column(children: [Text('$value', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: _dark)), const SizedBox(height: 3), Text(label, style: const TextStyle(fontSize: 10, color: Colors.blueGrey))])));
-  Widget _walletCard() => InkWell(onTap: _wallet, borderRadius: BorderRadius.circular(18), child: Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF2369C9), Color(0xFF49A5E8)]), borderRadius: BorderRadius.circular(18)), child: Row(children: [const Icon(Icons.account_balance_wallet, color: Colors.white, size: 30), const SizedBox(width: 12), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('COIN BALANCE', style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w800)), Text('My Wallet', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900))])), Text(_coins.toString(), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900))])));
-  Widget _heading(String s) => Padding(padding: const EdgeInsets.only(left: 3, bottom: 9), child: Text(s, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: _dark)));
-  Widget _grid(List<_Action> actions) => Container(padding: const EdgeInsets.all(11), decoration: _decoration(), child: GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: actions.length, gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, childAspectRatio: 1.18), itemBuilder: (context, i) { final a = actions[i]; return InkWell(onTap: a.action, borderRadius: BorderRadius.circular(13), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Container(width: 43, height: 43, decoration: BoxDecoration(color: a.color.withOpacity(.13), shape: BoxShape.circle), child: Icon(a.icon, color: a.color, size: 23)), const SizedBox(height: 7), Text(a.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF40536D)))])); }));
-  Widget _tile(IconData icon, String title, VoidCallback action) => Container(margin: const EdgeInsets.only(bottom: 8), decoration: _decoration(), child: ListTile(leading: Icon(icon, color: _green), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: _dark)), trailing: const Icon(Icons.chevron_right, color: Colors.blueGrey), onTap: action));
-  BoxDecoration _decoration() => BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(17), boxShadow: [BoxShadow(color: Colors.blue.withOpacity(.05), blurRadius: 12, offset: const Offset(0, 4))]);
+  Widget _stats() => Row(children: [
+    _stat('$_visitors', 'Visitors', _openVisitors),
+    _stat('$_following', 'Following', () => _openPeople(false)),
+    _stat('$_followers', 'Followers', () => _openPeople(true)),
+  ]);
+
+  Widget _stat(String value, String label, VoidCallback onTap) => Expanded(child: InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(children: [Text(value, style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900)), const SizedBox(height: 8), Text(label, style: const TextStyle(color: Color(0xFFD7E8E2), fontSize: 14))]))));
+
+  Widget _vipCard(String title, Color first, Color second, IconData icon, VoidCallback onTap) => InkWell(onTap: onTap, borderRadius: BorderRadius.circular(20), child: Container(height: 94, padding: const EdgeInsets.symmetric(horizontal: 15), decoration: BoxDecoration(gradient: LinearGradient(colors: [first, second]), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withOpacity(.35))), child: Row(children: [Expanded(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900))), Icon(icon, color: Colors.white, size: 48)])));
+
+  Widget _servicePanel(List<_Service> services, {required int columns}) => Container(
+    padding: const EdgeInsets.fromLTRB(8, 15, 8, 13),
+    decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(19), border: Border.all(color: Colors.white.withOpacity(.78), width: 1.4)),
+    child: GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: services.length,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, mainAxisExtent: 102, crossAxisSpacing: 2, mainAxisSpacing: 3),
+      itemBuilder: (context, index) {
+        final item = services[index];
+        return InkWell(onTap: item.onTap, borderRadius: BorderRadius.circular(12), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(item.icon, color: _teal, size: 38), const SizedBox(height: 8), Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFD9F0E9), fontSize: 12, fontWeight: FontWeight.w500))])));
+      },
+    ),
+  );
+
+  Widget _accountTile(IconData icon, String title, VoidCallback action) => Container(margin: const EdgeInsets.only(top: 7), decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(12)), child: ListTile(leading: Icon(icon, color: _teal), title: Text(title, style: const TextStyle(color: Colors.white)), trailing: const Icon(Icons.chevron_right, color: Colors.white54), onTap: action));
 }
 
-class _Action { final String title; final IconData icon; final Color color; final VoidCallback action; const _Action(this.title, this.icon, this.color, this.action); }
-
-class _PeoplePage extends StatefulWidget {
-  final String title; final List<Map<String, dynamic>> people; final Future<void> Function(String, bool) onFollow;
-  const _PeoplePage({required this.title, required this.people, required this.onFollow});
-  @override State<_PeoplePage> createState() => _PeoplePageState();
+class _Service {
+  final String title;
+  final IconData icon;
+  final VoidCallback onTap;
+  const _Service(this.title, this.icon, this.onTap);
 }
-class _PeoplePageState extends State<_PeoplePage> {
+
+class _RoyalArchPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gold = Paint()..color = const Color(0xFFD6A83D)..style = PaintingStyle.stroke..strokeWidth = 2;
+    final soft = Paint()..color = const Color(0x66FFD45C)..style = PaintingStyle.stroke..strokeWidth = 1;
+    final path = Path()..moveTo(0, 160)..quadraticBezierTo(size.width * .5, -55, size.width, 160);
+    canvas.drawPath(path, gold);
+    final inner = Path()..moveTo(12, 170)..quadraticBezierTo(size.width * .5, -30, size.width - 12, 170);
+    canvas.drawPath(inner, soft);
+    for (int i = 0; i < 7; i++) {
+      final x = size.width * (i + 1) / 8;
+      canvas.drawCircle(Offset(x, 30 + (i.isEven ? 20 : 0)), 1.5, Paint()..color = const Color(0xFFFFE58A));
+      canvas.drawLine(Offset(x, 75), Offset(x, 91), soft);
+      canvas.drawCircle(Offset(x, 94), 3, Paint()..color = const Color(0xFFD6A83D));
+    }
+    for (int i = 0; i < 5; i++) {
+      final rect = Rect.fromLTWH(10 + i * (size.width / 5), 5, size.width / 5 - 20, 58);
+      canvas.drawArc(rect, 3.2, 2.9, false, soft);
+    }
+  }
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _PeopleListPage extends StatefulWidget {
+  final String title;
+  final List<Map<String, dynamic>> people;
+  final Future<void> Function(String, bool) onFollow;
+  const _PeopleListPage({required this.title, required this.people, required this.onFollow});
+  @override
+  State<_PeopleListPage> createState() => _PeopleListPageState();
+}
+
+class _PeopleListPageState extends State<_PeopleListPage> {
   final Set<String> _following = {};
   bool _loading = true;
-  @override void initState() { super.initState(); _load(); }
-  Future<void> _load() async { final uid = Supabase.instance.client.auth.currentUser?.id; if (uid == null) return; try { final rows = await Supabase.instance.client.from('user_follows').select('following_id').eq('follower_id', uid); if (mounted) setState(() { _following.addAll(rows.map((e) => e['following_id'].toString())); _loading = false; }); } catch (_) { if (mounted) setState(() => _loading = false); } }
-  @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(widget.title)), body: _loading ? const Center(child: CircularProgressIndicator()) : widget.people.isEmpty ? const Center(child: Text('কোনো তথ্য নেই')) : ListView.builder(itemCount: widget.people.length, itemBuilder: (context, i) { final p = widget.people[i]; final id = p['user_id'].toString(); final mine = id == Supabase.instance.client.auth.currentUser?.id; final following = _following.contains(id); return ListTile(leading: CircleAvatar(backgroundImage: (p['photo_url'] ?? '').toString().isNotEmpty ? NetworkImage(p['photo_url'].toString()) : null, child: (p['photo_url'] ?? '').toString().isEmpty ? const Icon(Icons.person) : null), title: Text((p['display_name'] ?? 'Fresh Live User').toString()), subtitle: Text('ID: ${(p['public_id'] ?? '—')}'), trailing: mine ? null : OutlinedButton(onPressed: () async { await widget.onFollow(id, following); if (mounted) setState(() { if (following) { _following.remove(id); } else { _following.add(id); } }); }, child: Text(following ? 'Following' : 'Follow'))); }));
+  @override
+  void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (uid == null) { if (mounted) setState(() => _loading = false); return; }
+    try {
+      final rows = await Supabase.instance.client.from('user_follows').select('following_id').eq('follower_id', uid);
+      if (mounted) setState(() { _following.addAll(rows.map((e) => e['following_id'].toString())); _loading = false; });
+    } catch (_) { if (mounted) setState(() => _loading = false); }
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(widget.title), backgroundColor: const Color(0xFF003D25), foregroundColor: Colors.white), body: _loading ? const Center(child: CircularProgressIndicator()) : widget.people.isEmpty ? const Center(child: Text('কোনো তথ্য পাওয়া যায়নি')) : ListView.builder(itemCount: widget.people.length, itemBuilder: (context, i) {
+    final p = widget.people[i];
+    final id = (p['user_id'] ?? '').toString();
+    final following = _following.contains(id);
+    final photo = (p['photo_url'] ?? '').toString();
+    return ListTile(leading: CircleAvatar(backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null, child: photo.isEmpty ? const Icon(Icons.person) : null), title: Text((p['display_name'] ?? 'Fresh Live User').toString()), subtitle: Text('ID: ${p['public_id'] ?? '—'}'), trailing: id == Supabase.instance.client.auth.currentUser?.id ? null : OutlinedButton(onPressed: () async { await widget.onFollow(id, following); if (mounted) setState(() { following ? _following.remove(id) : _following.add(id); }); }, child: Text(following ? 'Following' : 'Follow')));
+  }));
 }
 
-class _WalletPage extends StatelessWidget {
-  final int coins; final int sent; final int received;
-  const _WalletPage({required this.coins, required this.sent, required this.received});
-  @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('My Wallet')), body: ListView(padding: const EdgeInsets.all(16), children: [Card(child: ListTile(leading: const Icon(Icons.monetization_on, color: Colors.amber), title: const Text('Coin Balance'), trailing: Text('$coins', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)))), Card(child: ListTile(leading: const Icon(Icons.call_made), title: const Text('Total Sent Gifts'), trailing: Text('$sent'))), Card(child: ListTile(leading: const Icon(Icons.call_received), title: const Text('Total Received Gifts'), trailing: Text('$received'))), const Padding(padding: EdgeInsets.all(12), child: Text('Coin top-up ও cash withdrawal সিস্টেমে payment gateway/admin approval যুক্ত না থাকলে এখানে লেনদেন করা যাবে না।'))]));
+class _FamilyPage extends StatefulWidget {
+  const _FamilyPage();
+  @override
+  State<_FamilyPage> createState() => _FamilyPageState();
 }
 
-class _FamilyPage extends StatefulWidget { const _FamilyPage(); @override State<_FamilyPage> createState() => _FamilyPageState(); }
 class _FamilyPageState extends State<_FamilyPage> {
-  final _db = Supabase.instance.client; bool _loading = true; List<Map<String, dynamic>> _memberships = [];
-  @override void initState() { super.initState(); _load(); }
-  Future<void> _load() async { final uid = _db.auth.currentUser?.id; if (uid == null) return; try { final rows = await _db.from('fresh_live_family_members').select('family_id,role,joined_at,fresh_live_families(id,name,owner_id)').eq('user_id', uid); if (mounted) setState(() { _memberships = List<Map<String,dynamic>>.from(rows); _loading = false; }); } catch (e) { if (mounted) setState(() => _loading = false); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Family load failed: $e'))); } }
-  Future<void> _create() async { final c = TextEditingController(); final name = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(title: const Text('Create Family'), content: TextField(controller: c, maxLength: 40, decoration: const InputDecoration(labelText: 'Family name')), actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Create'))])); if (name == null || name.isEmpty) return; try { await _db.rpc('fresh_live_create_family', params: {'p_name': name}); await _load(); } catch (e) { _msg('Family তৈরি হয়নি: $e'); } }
-  Future<void> _join() async { final c = TextEditingController(); final id = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(title: const Text('Join Family'), content: TextField(controller: c, decoration: const InputDecoration(labelText: 'Family ID')), actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Join'))])); if (id == null || id.isEmpty) return; try { await _db.rpc('fresh_live_join_family_v2', params: {'p_family_id': id}); await _load(); } catch (e) { _msg('Family join হয়নি: $e'); } }
-  Future<void> _leave(String id) async { try { await _db.rpc('fresh_live_leave_family_v2', params: {'p_family_id': id}); await _load(); } catch (e) { _msg('Family leave হয়নি: $e'); } }
-  void _msg(String s) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s))); }
-  @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('My Family')), body: _loading ? const Center(child: CircularProgressIndicator()) : ListView(padding: const EdgeInsets.all(16), children: [FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add), label: const Text('Create Family')), const SizedBox(height: 8), OutlinedButton.icon(onPressed: _join, icon: const Icon(Icons.login), label: const Text('Join Family')), const SizedBox(height: 14), if (_memberships.isEmpty) const Center(child: Padding(padding: EdgeInsets.all(30), child: Text('আপনি কোনো Family-তে নেই'))) else ..._memberships.map((m) { final f = m['fresh_live_families'] as Map? ?? {}; final id = (m['family_id'] ?? '').toString(); return Card(child: ListTile(title: Text((f['name'] ?? 'Family').toString()), subtitle: Text('Role: ${m['role'] ?? 'member'}\nFamily ID: $id'), isThreeLine: true, trailing: IconButton(onPressed: () => _leave(id), icon: const Icon(Icons.logout, color: Colors.red)))); })]));
+  final _db = Supabase.instance.client;
+  bool _loading = true;
+  List<Map<String, dynamic>> _families = [];
+  @override
+  void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) { if (mounted) setState(() => _loading = false); return; }
+    try {
+      final rows = await _db.from('fresh_live_family_members').select('family_id,role,joined_at,fresh_live_families(id,name,owner_id)').eq('user_id', uid);
+      if (mounted) setState(() { _families = List<Map<String, dynamic>>.from(rows); _loading = false; });
+    } catch (e) { if (mounted) setState(() => _loading = false); _msg('Family তথ্য লোড হয়নি: $e'); }
+  }
+  void _msg(String value) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value))); }
+  Future<void> _create() async {
+    final c = TextEditingController();
+    final name = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(title: const Text('Create Family'), content: TextField(controller: c, maxLength: 40, decoration: const InputDecoration(labelText: 'Family name')), actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Create'))]));
+    c.dispose();
+    if (name == null || name.isEmpty) return;
+    try { await _db.rpc('fresh_live_create_family', params: {'p_name': name}); await _load(); } catch (e) { _msg('Family তৈরি হয়নি: $e'); }
+  }
+  Future<void> _join() async {
+    final c = TextEditingController();
+    final id = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(title: const Text('Join Family'), content: TextField(controller: c, decoration: const InputDecoration(labelText: 'Family ID')), actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Join'))]));
+    c.dispose();
+    if (id == null || id.isEmpty) return;
+    try { await _db.rpc('fresh_live_join_family_v2', params: {'p_family_id': id}); await _load(); } catch (e) { _msg('Family join হয়নি: $e'); }
+  }
+  Future<void> _leave(String id) async {
+    try { await _db.rpc('fresh_live_leave_family_v2', params: {'p_family_id': id}); await _load(); } catch (e) { _msg('Family leave হয়নি: $e'); }
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Family'), backgroundColor: const Color(0xFF003D25), foregroundColor: Colors.white), body: _loading ? const Center(child: CircularProgressIndicator()) : ListView(padding: const EdgeInsets.all(14), children: [FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add), label: const Text('Create Family')), const SizedBox(height: 8), OutlinedButton.icon(onPressed: _join, icon: const Icon(Icons.login), label: const Text('Join Family')), const SizedBox(height: 14), if (_families.isEmpty) const Padding(padding: EdgeInsets.all(28), child: Center(child: Text('আপনি এখনো কোনো Family-তে যুক্ত নন'))) else ..._families.map((m) { final f = m['fresh_live_families'] as Map? ?? {}; final id = (m['family_id'] ?? '').toString(); return Card(child: ListTile(title: Text((f['name'] ?? 'Family').toString()), subtitle: Text('Role: ${m['role'] ?? 'member'}\nFamily ID: $id'), isThreeLine: true, trailing: IconButton(onPressed: () => _leave(id), icon: const Icon(Icons.logout, color: Colors.red)))); })]));
+}
+
+class _LevelPage extends StatelessWidget {
+  final int main;
+  final int sending;
+  final int receiving;
+  const _LevelPage({required this.main, required this.sending, required this.receiving});
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Level Center'), backgroundColor: const Color(0xFF003D25), foregroundColor: Colors.white), body: ListView(padding: const EdgeInsets.all(16), children: [
+    _levelCard('User Level', main, Icons.workspace_premium),
+    _levelCard('Sending Level', sending, Icons.card_giftcard),
+    _levelCard('Receiving Level', receiving, Icons.redeem),
+    const Padding(padding: EdgeInsets.all(12), child: Text('Level নির্ধারিত হয় অ্যাপের বর্তমান Level rules ও gift activity অনুযায়ী। এখানে কোনো Level হাতে পরিবর্তন করা হয় না।')),
+  ]));
+  Widget _levelCard(String title, int value, IconData icon) => Card(child: ListTile(leading: Icon(icon, color: const Color(0xFF008B45), size: 30), title: Text(title), trailing: Text('LV $value', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18))));
+}
+
+class _StorePage extends StatelessWidget {
+  final VoidCallback onVip;
+  final VoidCallback onBag;
+  const _StorePage({required this.onVip, required this.onBag});
+  @override
+  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Fresh Live Store'), backgroundColor: const Color(0xFF003D25), foregroundColor: Colors.white), body: ListView(padding: const EdgeInsets.all(16), children: [
+    Card(child: ListTile(leading: const Icon(Icons.workspace_premium, color: Colors.amber, size: 34), title: const Text('VIP / SVIP'), subtitle: const Text('VIP সুবিধা ও সদস্যপদ দেখুন'), trailing: const Icon(Icons.chevron_right), onTap: onVip)),
+    Card(child: ListTile(leading: const Icon(Icons.inventory_2, color: Colors.teal, size: 34), title: const Text('Frames & Items'), subtitle: const Text('আপনার Item Bag থেকে উপলব্ধ Frame দেখুন'), trailing: const Icon(Icons.chevron_right), onTap: onBag)),
+    const Padding(padding: EdgeInsets.all(12), child: Text('নতুন পণ্য কেনা বা Coin দিয়ে কেনাকাটা চালু করতে Store inventory, price এবং secure purchase RPC/backend যুক্ত করতে হবে। এই স্ক্রিন কোনো ভুয়া purchase করবে না.')),
+  ]));
 }
