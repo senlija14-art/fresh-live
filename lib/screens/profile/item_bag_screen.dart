@@ -12,14 +12,7 @@ class FrameInfo {
   final String subtitle;
   final List<Color> colors;
   final IconData symbol;
-
-  const FrameInfo({
-    required this.id,
-    required this.name,
-    required this.subtitle,
-    required this.colors,
-    required this.symbol,
-  });
+  const FrameInfo({required this.id, required this.name, required this.subtitle, required this.colors, required this.symbol});
 }
 
 const List<FrameInfo> vipFrames = [
@@ -51,109 +44,57 @@ class VipFrameAvatar extends StatelessWidget {
   final String frameId;
   final double size;
   final Widget child;
-
-  const VipFrameAvatar({
-    super.key,
-    required this.frameId,
-    required this.size,
-    required this.child,
-  });
+  const VipFrameAvatar({super.key, required this.frameId, required this.size, required this.child});
 
   @override
   Widget build(BuildContext context) {
-    final frame = frameInfo(frameId);
-    if (frame == null) {
-      return SizedBox(
-        width: size,
-        height: size,
-        child: Container(
-          padding: const EdgeInsets.all(3),
-          decoration: const BoxDecoration(shape: BoxShape.circle, color: bagGold),
-          child: ClipOval(child: child),
-        ),
-      );
+    final f = frameInfo(frameId);
+    if (f == null) {
+      return SizedBox(width: size, height: size, child: Container(padding: const EdgeInsets.all(3), decoration: const BoxDecoration(shape: BoxShape.circle, color: bagGold), child: ClipOval(child: child)));
     }
-
     return SizedBox(
       width: size + 24,
       height: size + 24,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            width: size,
-            height: size,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: SweepGradient(colors: [frame.colors[0], frame.colors[1], frame.colors[2], frame.colors[0]]),
-              boxShadow: [BoxShadow(color: frame.colors[1].withOpacity(0.75), blurRadius: 14, spreadRadius: 2)],
-            ),
-            child: Container(
-              padding: const EdgeInsets.all(3),
-              decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
-              child: ClipOval(child: child),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            child: Container(
-              width: 29,
-              height: 29,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(colors: frame.colors),
-                border: Border.all(color: Colors.white, width: 1.5),
-                boxShadow: [BoxShadow(color: frame.colors[1].withOpacity(.65), blurRadius: 8)],
-              ),
-              child: Icon(frame.symbol, size: 17, color: frame.colors[1].computeLuminance() < .35 ? Colors.white : Colors.black87),
-            ),
-          ),
-          Positioned(
-            bottom: 1,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(colors: frame.colors),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.white, width: 1),
-              ),
-              child: Text(frame.name.toUpperCase(), style: TextStyle(color: frame.colors[1].computeLuminance() < .35 ? Colors.white : Colors.black87, fontSize: 7, fontWeight: FontWeight.w900)),
-            ),
-          ),
-        ],
-      ),
+      child: Stack(alignment: Alignment.center, children: [
+        Container(
+          width: size,
+          height: size,
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(shape: BoxShape.circle, gradient: SweepGradient(colors: [f.colors[0], f.colors[1], f.colors[2], f.colors[0]]), boxShadow: [BoxShadow(color: f.colors[1].withOpacity(.65), blurRadius: 14, spreadRadius: 2)]),
+          child: Container(padding: const EdgeInsets.all(3), decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white), child: ClipOval(child: child)),
+        ),
+        Positioned(top: 0, child: Container(width: 29, height: 29, decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: f.colors), border: Border.all(color: Colors.white, width: 1.5)), child: Icon(f.symbol, size: 17, color: f.colors[1].computeLuminance() < .35 ? Colors.white : Colors.black87))),
+        Positioned(bottom: 1, child: Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3), decoration: BoxDecoration(gradient: LinearGradient(colors: f.colors), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white)), child: Text(f.name.toUpperCase(), style: TextStyle(color: f.colors[1].computeLuminance() < .35 ? Colors.white : Colors.black87, fontSize: 7, fontWeight: FontWeight.w900)))),
+      ]),
     );
   }
 }
 
 class ItemBagScreen extends StatefulWidget {
   final String currentFrame;
-
-  const ItemBagScreen({
-    super.key,
-    this.currentFrame = '',
-  });
-
+  const ItemBagScreen({super.key, this.currentFrame = ''});
   @override
   State<ItemBagScreen> createState() => _ItemBagScreenState();
 }
 
 class _ItemBagScreenState extends State<ItemBagScreen> {
+  static const tabs = ['Frames', 'VIP', 'Vehicles', 'Chat Bubble', 'Themes'];
   late String selectedFrame;
+  late String pendingFrame;
+  int tab = 0;
   bool loading = true;
   bool saving = false;
-
   SupabaseClient get db => Supabase.instance.client;
 
   @override
   void initState() {
     super.initState();
     selectedFrame = widget.currentFrame;
-    _loadSelectedFrame();
+    pendingFrame = widget.currentFrame;
+    _loadFrame();
   }
 
-  Future<void> _loadSelectedFrame() async {
+  Future<void> _loadFrame() async {
     final user = db.auth.currentUser;
     if (user == null) {
       if (mounted) setState(() => loading = false);
@@ -162,10 +103,8 @@ class _ItemBagScreenState extends State<ItemBagScreen> {
     try {
       final row = await db.from('profiles').select('selected_frame').eq('user_id', user.id).maybeSingle();
       if (!mounted) return;
-      setState(() {
-        selectedFrame = (row?['selected_frame'] ?? widget.currentFrame).toString();
-        loading = false;
-      });
+      final value = (row?['selected_frame'] ?? widget.currentFrame).toString();
+      setState(() { selectedFrame = value; pendingFrame = value; loading = false; });
     } catch (e) {
       if (!mounted) return;
       setState(() => loading = false);
@@ -173,35 +112,20 @@ class _ItemBagScreenState extends State<ItemBagScreen> {
     }
   }
 
-  Future<void> _useFrame(String frameId) async {
-    if (saving || selectedFrame == frameId) return;
+  Future<void> _applyFrame() async {
+    if (saving || pendingFrame.isEmpty || pendingFrame == selectedFrame) return;
     final user = db.auth.currentUser;
-    if (user == null) {
-      _message('ফ্রেম ব্যবহার করতে আগে লগইন করুন');
-      return;
-    }
-
+    if (user == null) { _message('ফ্রেম ব্যবহার করতে আগে লগইন করুন'); return; }
     setState(() => saving = true);
     try {
-      await db.from('profiles').update({'selected_frame': frameId}).eq('user_id', user.id);
-      final check = await db.from('profiles').select('selected_frame').eq('user_id', user.id).single();
-      final savedFrame = (check['selected_frame'] ?? '').toString();
-      if (savedFrame != frameId) {
-        throw Exception('ফ্রেমটি প্রোফাইলে সংরক্ষণ হয়নি');
-      }
+      await db.from('profiles').update({'selected_frame': pendingFrame}).eq('user_id', user.id);
+      final row = await db.from('profiles').select('selected_frame').eq('user_id', user.id).single();
+      final saved = (row['selected_frame'] ?? '').toString();
+      if (saved != pendingFrame) throw Exception('ফ্রেমটি সংরক্ষণ হয়নি');
       if (!mounted) return;
-      setState(() {
-        selectedFrame = savedFrame;
-        saving = false;
-      });
-      final frame = frameInfo(frameId);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${frame?.name ?? 'Frame'} প্রোফাইলে ব্যবহার করা হয়েছে'),
-          backgroundColor: bagGreen,
-        ),
-      );
-      Navigator.pop(context, savedFrame);
+      setState(() { selectedFrame = saved; saving = false; });
+      _message('${frameInfo(saved)?.name ?? 'Frame'} ব্যবহার করা হয়েছে');
+      Navigator.pop(context, saved);
     } catch (e) {
       if (!mounted) return;
       setState(() => saving = false);
@@ -217,10 +141,7 @@ class _ItemBagScreenState extends State<ItemBagScreen> {
     try {
       await db.from('profiles').update({'selected_frame': ''}).eq('user_id', user.id);
       if (!mounted) return;
-      setState(() {
-        selectedFrame = '';
-        saving = false;
-      });
+      setState(() { selectedFrame = ''; pendingFrame = ''; saving = false; });
       Navigator.pop(context, '');
     } catch (e) {
       if (!mounted) return;
@@ -230,151 +151,81 @@ class _ItemBagScreenState extends State<ItemBagScreen> {
   }
 
   void _message(String value) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
 
-  Widget _preview(FrameInfo frame) {
-    return VipFrameAvatar(
-      frameId: frame.id,
-      size: 78,
-      child: Container(
-        decoration: const BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: LinearGradient(colors: [Color(0xFF315C47), Color(0xFF10291D)]),
-        ),
-        child: const Icon(Icons.person, color: Colors.white, size: 46),
-      ),
-    );
-  }
-
-  Widget _frameCard(FrameInfo frame) {
-    final active = selectedFrame == frame.id;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(5, 10, 5, 8),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: active ? const [Color(0xFF155C3D), Color(0xFF082C1D)] : const [Color(0xFF153C2C), Color(0xFF092319)],
-        ),
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: active ? bagGold : frame.colors[1].withOpacity(.8), width: active ? 2 : 1),
-        boxShadow: [BoxShadow(color: frame.colors[1].withOpacity(.16), blurRadius: 9, offset: const Offset(0, 3))],
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _preview(frame),
-          const SizedBox(height: 7),
-          Text(frame.name, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
-          const SizedBox(height: 3),
-          Text(frame.subtitle, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 9)),
-          const SizedBox(height: 7),
-          SizedBox(
-            width: double.infinity,
-            height: 31,
-            child: ElevatedButton(
-              onPressed: saving || active ? null : () => _useFrame(frame.id),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: active ? const Color(0xFF087C49) : frame.colors[1],
-                disabledBackgroundColor: const Color(0xFF087C49),
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.zero,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-              ),
-              child: Text(active ? 'USED ✓' : 'USE FRAME', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
-            ),
+  Widget _tabs() => SizedBox(
+    height: 58,
+    child: ListView.separated(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      scrollDirection: Axis.horizontal,
+      itemCount: tabs.length,
+      separatorBuilder: (_, __) => const SizedBox(width: 10),
+      itemBuilder: (context, i) {
+        final active = tab == i;
+        return GestureDetector(
+          onTap: () => setState(() => tab = i),
+          child: Container(
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 12),
+            decoration: BoxDecoration(gradient: active ? const LinearGradient(colors: [Color(0xFF22BCEB), Color(0xFF20E6C2)]) : null, color: active ? null : Colors.white.withOpacity(.3), borderRadius: BorderRadius.circular(9)),
+            child: Text(tabs[i], style: TextStyle(color: active ? Colors.white : const Color(0xFF315B56), fontWeight: FontWeight.w800, fontSize: 14)),
           ),
-        ],
+        );
+      },
+    ),
+  );
+
+  Widget _frameCard(FrameInfo f) {
+    final active = pendingFrame == f.id;
+    final applied = selectedFrame == f.id;
+    return GestureDetector(
+      onTap: () => setState(() => pendingFrame = f.id),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: active ? const Color(0xFF21DCC4) : const Color(0xFF8BE5D9), width: active ? 2 : 1)),
+        child: Column(children: [
+          Expanded(child: Stack(children: [
+            Center(child: Container(width: 112, height: 112, padding: const EdgeInsets.all(5), decoration: BoxDecoration(shape: BoxShape.circle, gradient: SweepGradient(colors: [f.colors[0], f.colors[1], f.colors[2], f.colors[0]]), boxShadow: [BoxShadow(color: f.colors[1].withOpacity(.25), blurRadius: 12)]), child: Container(padding: const EdgeInsets.all(5), decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white), child: Container(decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFF7FFFC)), child: Icon(Icons.person, size: 58, color: f.colors[1]))))),
+            Positioned(left: 0, top: 3, child: CircleAvatar(radius: 15, backgroundColor: f.colors[1], child: Icon(f.symbol, color: Colors.white, size: 17))),
+            if (active) const Positioned(right: 1, top: 1, child: CircleAvatar(radius: 13, backgroundColor: Color(0xFF5865F2), child: Icon(Icons.check, color: Colors.white, size: 17))),
+          ])),
+          const SizedBox(height: 8),
+          Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF414141), fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(applied ? 'Applied' : f.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF666666), fontSize: 11)),
+        ]),
       ),
     );
+  }
+
+  Widget _emptyTab() {
+    final labels = ['','আপনার ব্যাগে এখনো VIP আইটেম নেই','আপনার ব্যাগে এখনো কোনো Vehicle নেই','আপনার ব্যাগে এখনো কোনো Chat Bubble নেই','আপনার ব্যাগে এখনো কোনো Theme নেই'];
+    final icons = [Icons.diamond, Icons.workspace_premium, Icons.directions_car, Icons.chat_bubble, Icons.palette];
+    return Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icons[tab], size: 58, color: const Color(0xFF25CDB5)),
+      const SizedBox(height: 14),
+      Text(labels[tab], textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF526A65), fontSize: 15, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 8),
+      const Text('এই ক্যাটাগরির আইটেম যোগ করতে Inventory ও Supabase সংযোগ প্রয়োজন।', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF7A8B87), fontSize: 12)),
+    ])));
   }
 
   @override
   Widget build(BuildContext context) {
+    final isFrames = tab == 0;
     return Scaffold(
-      backgroundColor: bagDarkGreen,
-      appBar: AppBar(
-        title: const Text('Item Bag', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
-        backgroundColor: bagDarkGreen,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        actions: [
-          IconButton(onPressed: loading || saving ? null : _loadSelectedFrame, icon: const Icon(Icons.refresh)),
-        ],
-      ),
-      body: loading
-          ? const Center(child: CircularProgressIndicator(color: bagBrightGreen))
-          : Column(
-              children: [
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-                  padding: const EdgeInsets.symmetric(vertical: 17, horizontal: 12),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [Color(0xFF075C3A), Color(0xFF00301E), Color(0xFF087C49)]),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: bagGold, width: 1.3),
-                    boxShadow: [BoxShadow(color: bagGold.withOpacity(.12), blurRadius: 15)],
-                  ),
-                  child: Column(
-                    children: [
-                      const Icon(Icons.workspace_premium, color: bagGold, size: 38),
-                      const SizedBox(height: 7),
-                      const Text('VIP FRAME COLLECTION', style: TextStyle(color: bagGold, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 1)),
-                      const SizedBox(height: 5),
-                      const Text('Choose and apply your profile frame', style: TextStyle(color: Colors.white70, fontSize: 11)),
-                      const SizedBox(height: 10),
-                      Text(
-                        selectedFrame.isEmpty ? 'কোনো ফ্রেম ব্যবহার হচ্ছে না' : 'বর্তমানে: ${frameInfo(selectedFrame)?.name ?? selectedFrame}',
-                        style: const TextStyle(color: bagBrightGreen, fontSize: 12, fontWeight: FontWeight.w800),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.diamond, color: bagGold, size: 19),
-                      const SizedBox(width: 7),
-                      const Text('Available Frames', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
-                      const Spacer(),
-                      Text('${vipFrames.length} Frames', style: const TextStyle(color: bagBrightGreen, fontWeight: FontWeight.bold, fontSize: 12)),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(11, 3, 11, 20),
-                    itemCount: vipFrames.length,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      mainAxisSpacing: 11,
-                      crossAxisSpacing: 9,
-                      childAspectRatio: .65,
-                    ),
-                    itemBuilder: (context, index) => _frameCard(vipFrames[index]),
-                  ),
-                ),
-                if (selectedFrame.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: saving ? null : _removeFrame,
-                        icon: const Icon(Icons.remove_circle_outline),
-                        label: const Text('Remove Applied Frame'),
-                        style: OutlinedButton.styleFrom(foregroundColor: bagGold, side: const BorderSide(color: bagGold)),
-                      ),
-                    ),
-                  ),
-                if (saving) const LinearProgressIndicator(color: bagBrightGreen, backgroundColor: bagGreen),
-              ],
-            ),
+      backgroundColor: const Color(0xFFF5FFFC),
+      appBar: AppBar(title: const Text('Decoration', style: TextStyle(color: Color(0xFF152B27), fontWeight: FontWeight.w700)), centerTitle: true, backgroundColor: const Color(0xFFB8F5E5), foregroundColor: const Color(0xFF152B27), elevation: 0, actions: [IconButton(onPressed: loading || saving ? null : _loadFrame, icon: const Icon(Icons.refresh))]),
+      body: loading ? const Center(child: CircularProgressIndicator(color: Color(0xFF20CDB9))) : Stack(children: [
+        const Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFB5F4E2), Color(0xFFF7FFFC), Colors.white])))),
+        Column(children: [
+          _tabs(),
+          Expanded(child: isFrames ? GridView.builder(padding: const EdgeInsets.fromLTRB(14, 10, 14, 105), itemCount: vipFrames.length, gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: .78), itemBuilder: (context, i) => _frameCard(vipFrames[i])) : _emptyTab()),
+        ]),
+        if (isFrames) Positioned(left: 24, right: 24, bottom: 18, child: SizedBox(height: 58, child: ElevatedButton(onPressed: saving || pendingFrame.isEmpty || pendingFrame == selectedFrame ? null : _applyFrame, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF20DCC4), disabledBackgroundColor: const Color(0xFF9ADFD4), foregroundColor: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))), child: saving ? const SizedBox(width: 23, height: 23, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text(pendingFrame == selectedFrame ? 'Used' : 'Use', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))))),
+        if (isFrames && selectedFrame.isNotEmpty) Positioned(right: 18, bottom: 88, child: TextButton(onPressed: saving ? null : _removeFrame, child: const Text('Remove applied frame', style: TextStyle(color: Color(0xFF167C6D), fontWeight: FontWeight.w700)))),
+      ]),
     );
   }
 }
