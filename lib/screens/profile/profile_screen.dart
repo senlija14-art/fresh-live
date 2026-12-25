@@ -9,6 +9,7 @@ import '../vip/vip_screen.dart';
 import '../settings/settings_screen.dart';
 import 'edit_profile_screen.dart';
 import 'item_bag_screen.dart';
+import 'profile_details_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -110,6 +111,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _message(String value) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+  }
+
+  Future<void> _openProfileDetails() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ProfileDetailsScreen(
+          name: _name,
+          photoUrl: _photo,
+          publicId: _publicId,
+          country: _country,
+          gender: _gender,
+          visitors: _visitors,
+          following: _following,
+          followers: _followers,
+          vipLevel: 0,
+          sendingLevel: _sending,
+          receivingLevel: _receiving,
+          isOwner: _isOwner,
+          selectedFrame: _frame,
+        ),
+      ),
+    );
   }
 
   Future<void> _editProfile() async {
@@ -389,7 +413,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Positioned.fill(child: CustomPaint(painter: _RoyalArchPainter())),
         Positioned(top: 16, right: 14, child: IconButton(onPressed: _loadProfile, icon: const Icon(Icons.refresh, color: _gold))),
         Positioned(top: 148, left: 0, right: 0, child: Center(child: GestureDetector(
-          onTap: _showPhoto,
+          onTap: _openProfileDetails,
           child: Stack(alignment: Alignment.center, children: [
             Container(width: 142, height: 142, padding: const EdgeInsets.all(3), decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _gold, width: 2.5), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 15)]), child: CircleAvatar(backgroundColor: _panel, backgroundImage: _photo.isNotEmpty ? NetworkImage(_photo) : null, child: _photo.isEmpty ? const Icon(Icons.person, color: _teal, size: 70) : null)),
             if (_isOwner && _ownerFrameUrl.isNotEmpty) SizedBox(width: 148, height: 148, child: Image.network(_ownerFrameUrl, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink())),
