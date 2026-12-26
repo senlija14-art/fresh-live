@@ -13,10 +13,10 @@ import '../../widgets/level_badge.dart';
 import '../profile/item_bag_screen.dart';
 import 'room_gift_dialog.dart';
 
-const Color darkGreen = Color(0xFF001B12);
-const Color mainGreen = Color(0xFF063323);
-const Color brightGreen = Color(0xFF20D99A);
-const Color receivingGreen = Color(0xFF008B45);
+const Color darkGreen = Color(0xFF16052F);
+const Color mainGreen = Color(0xFF26084D);
+const Color brightGreen = Color(0xFFD66BFF);
+const Color receivingGreen = Color(0xFF9B35D5);
 
 class RoomScreen extends StatefulWidget {
   final String roomName;
@@ -639,7 +639,7 @@ class _RoomScreenState extends State<RoomScreen> {
                   gradient: LinearGradient(
                     colors: [
                       color.withOpacity(0.38),
-                      const Color(0xFF075B3B),
+                      const Color(0xFF4A1672),
                     ],
                   ),
                   border: Border.all(color: color.withOpacity(0.65)),
@@ -739,9 +739,9 @@ class _RoomScreenState extends State<RoomScreen> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Color(0xFF0A5137),
-                  Color(0xFF063323),
-                  Color(0xFF001B12),
+                  Color(0xFF3C125F),
+                  Color(0xFF26084D),
+                  Color(0xFF16052F),
                 ],
               ),
               borderRadius: BorderRadius.vertical(
@@ -2442,7 +2442,7 @@ class _RoomScreenState extends State<RoomScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF071B15),
+      backgroundColor: const Color(0xFF18052C),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(24),
@@ -2702,6 +2702,149 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
+  // ---------------- MINI MODE / KEEP / EXIT ----------------
+
+  Future<void> _showMiniModeMenu() async {
+    if (!mounted || _leaving) return;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierColor: Colors.black.withOpacity(0.88),
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+            decoration: BoxDecoration(
+              color: const Color(0xFF18052C),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(
+                color: brightGreen.withOpacity(0.55),
+                width: 1.4,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: brightGreen.withOpacity(0.16),
+                  blurRadius: 28,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 86,
+                  height: 86,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: brightGreen, width: 2.5),
+                    color: brightGreen.withOpacity(0.10),
+                  ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Icon(
+                        Icons.autorenew_rounded,
+                        size: 56,
+                        color: brightGreen.withOpacity(0.85),
+                      ),
+                      const Icon(
+                        Icons.pause_circle_outline,
+                        size: 25,
+                        color: Colors.white,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 15),
+                const Text(
+                  'Mini Mouse',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                const Text(
+                  'রুমে থাকবেন, নাকি রুম থেকে বের হবেন?',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _miniModeAction(
+                        icon: Icons.keyboard_return_rounded,
+                        label: 'Keep',
+                        color: brightGreen,
+                        onTap: () => Navigator.of(dialogContext).pop(),
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      child: _miniModeAction(
+                        icon: Icons.power_settings_new_rounded,
+                        label: 'Exit',
+                        color: const Color(0xFFFF6B81),
+                        onTap: () {
+                          Navigator.of(dialogContext).pop();
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) _exitRoom();
+                          });
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _miniModeAction({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 62,
+            height: 62,
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.15),
+              shape: BoxShape.circle,
+              border: Border.all(color: color, width: 1.8),
+            ),
+            child: Icon(icon, color: color, size: 30),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _exitRoom() async {
     if (_leaving) return;
 
@@ -2774,9 +2917,9 @@ class _RoomScreenState extends State<RoomScreen> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color(0xFF071C13),
-              Color(0xFF00150D),
-              Color(0xFF002418),
+              Color(0xFF35105E),
+              Color(0xFF20083F),
+              Color(0xFF100322),
             ],
           ),
         ),
@@ -2849,9 +2992,10 @@ class _RoomScreenState extends State<RoomScreen> {
                       ),
                     ),
                     IconButton(
-                      onPressed: _leaving ? null : _exitRoom,
+                      tooltip: 'Mini Mouse',
+                      onPressed: _leaving ? null : _showMiniModeMenu,
                       icon: const Icon(
-                        Icons.power_settings_new,
+                        Icons.picture_in_picture_alt_rounded,
                         color: Colors.white,
                         size: 27,
                       ),
@@ -3072,7 +3216,7 @@ class _RoomScreenState extends State<RoomScreen> {
                                       child: Container(
                                         padding: const EdgeInsets.all(2),
                                         decoration: const BoxDecoration(
-                                          color: Color(0xFF003D29),
+                                          color: Color(0xFF4D1A73),
                                           shape: BoxShape.circle,
                                         ),
                                         child: Icon(
@@ -3203,7 +3347,7 @@ class _RoomScreenState extends State<RoomScreen> {
               Container(
                 padding: const EdgeInsets.fromLTRB(3, 7, 3, 7),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF002A1B),
+                  color: const Color(0xFF26083F),
                   border: Border(
                     top: BorderSide(color: brightGreen.withOpacity(0.25)),
                   ),
