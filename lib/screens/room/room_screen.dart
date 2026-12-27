@@ -361,8 +361,10 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _toggleMicrophone(int index) async {
-    if (_connecting || !_roomConnected || _leaving) {
-      showMessage('রুমের সংযোগ প্রস্তুত হচ্ছে।');
+    // Supabase seat booking is independent from Zego voice connection.
+    // A failed/pending Zego connection must not prevent the user from sitting.
+    if (_leaving) {
+      showMessage('রুম থেকে বের হওয়া হচ্ছে।');
       return;
     }
 
@@ -424,13 +426,22 @@ class _RoomScreenState extends State<RoomScreen> {
       return;
     }
 
+    if (!ZegoService.instance.isJoined) {
+      if (mounted) {
+        showMessage(
+          'আপনি সিটে বসেছেন। তবে ভয়েস সার্ভার সংযুক্ত নয়; Zego সংযোগ ঠিক হলে কথা বলতে পারবেন।',
+        );
+      }
+      return;
+    }
+
     try {
       await ZegoService.instance.startTalking();
       await ZegoService.instance.setMicrophoneMuted(_muted || _roomMuted);
       if (mounted) showMessage('আপনি সিটে বসেছেন। মাইক্রোফোন চালু হয়েছে।');
     } catch (e) {
       debugPrint('Zego start talking error: $e');
-      // গুরুত্বপূর্ণ: ভয়েস চালুতে সমস্যা হলেও Supabase-এর সিট ধরে রাখা হবে।
+      // ভয়েস চালুতে সমস্যা হলেও Supabase-এর সিট ধরে রাখা হবে।
       if (mounted) showMessage('আপনি সিটে বসেছেন, তবে মাইক্রোফোন চালু হয়নি: $e');
     }
   }
