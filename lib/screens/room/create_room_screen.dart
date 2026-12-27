@@ -1,4 +1,6 @@
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -22,6 +24,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   final ImagePicker _picker = ImagePicker();
 
   XFile? selectedImage;
+  Uint8List? selectedImageBytes;
 
   String selectedCategory = 'আড্ডা';
   int selectedSeats = 12;
@@ -52,11 +55,19 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
       if (image == null || !mounted) return;
 
+      final bytes = await image.readAsBytes();
+
+      if (bytes.isEmpty) {
+        throw Exception('ছবিটি পড়া যায়নি।');
+      }
+
       setState(() {
         selectedImage = image;
+        selectedImageBytes = bytes;
       });
     } catch (e) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('ছবি নেওয়া যায়নি: $e')),
       );
@@ -132,7 +143,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       return;
     }
 
-    if (selectedImage == null) {
+    if (selectedImage == null || selectedImageBytes == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('প্রথমে রুমের একটি ছবি নির্বাচন করুন'),
@@ -151,7 +162,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
       final profile = await service.ensureProfile();
 
-      // প্রথমে রুম তৈরি হবে।
       await service.createLiveRoom(
         roomId: roomID,
         roomName: roomName,
@@ -160,7 +170,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         isPrivate: isPrivate,
       );
 
-      // তারপর ছবি Storage-এ আপলোড হয়ে রুমে যুক্ত হবে।
       final imageUrl = await service.uploadRoomImage(
         roomId: roomID,
         image: selectedImage!,
@@ -221,7 +230,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                     ),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: selectedImage == null
+                  child: selectedImageBytes == null
                       ? const Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -247,23 +256,18 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                             ),
                           ],
                         )
-                      : Image.network(
-                          selectedImage!.path,
+                      : Image.memory(
+                          selectedImageBytes!,
                           fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: double.infinity,
                           errorBuilder: (_, __, ___) {
-                            return FutureBuilder<List<int>>(
-                              future: selectedImage!.readAsBytes(),
-                              builder: (context, snapshot) {
-                                if (!snapshot.hasData) {
-                                  return const Center(
-                                    child: CircularProgressIndicator(),
-                                  );
-                                }
-                                return Image.memory(
-                                  snapshot.data!,
-                                  fit: BoxFit.cover,
-                                );
-                              },
+                            return const Center(
+                              child: Icon(
+                                Icons.broken_image,
+                                color: Colors.red,
+                                size: 40,
+                              ),
                             );
                           },
                         ),
@@ -334,11 +338,13 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                   child: Text(category),
                 );
               }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => selectedCategory = value);
-                }
-              },
+              onChanged: creating
+                  ? null
+                  : (value) {
+                      if (value != null) {
+                        setState(() => selectedCategory = value);
+                      }
+                    },
             ),
             const SizedBox(height: 24),
             const Text(
@@ -352,6 +358,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
             Row(
               children: [12, 15, 30].map((seatCount) {
                 final selected = selectedSeats == seatCount;
+
                 return Expanded(
                   child: Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -369,9 +376,13 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                           vertical: 16,
                         ),
                       ),
-                      onPressed: () {
-                        setState(() => selectedSeats = seatCount);
-                      },
+                      onPressed: creating
+                          ? null
+                          : () {
+                              setState(() {
+                                selectedSeats = seatCount;
+                              });
+                            },
                       child: Text('$seatCount Seats'),
                     ),
                   ),
@@ -399,9 +410,11 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 ),
                 value: isPrivate,
                 activeColor: mainGreen,
-                onChanged: (value) {
-                  setState(() => isPrivate = value);
-                },
+                onChanged: creating
+                    ? null
+                    : (value) {
+                        setState(() => isPrivate = value);
+                      },
               ),
             ),
             const SizedBox(height: 30),
