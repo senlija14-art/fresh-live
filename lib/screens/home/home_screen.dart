@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import 'home_banner_widget.dart';
@@ -29,6 +28,8 @@ class _HomeScreenState extends State<HomeScreen> {
   int selectedBottom = 0;
 
   String searchQuery = '';
+  bool _roomsLoading = true;
+  String? _roomsError;
 
   final List<String> topTabs = [
     'Following',
@@ -44,60 +45,92 @@ class _HomeScreenState extends State<HomeScreen> {
     '🇮🇳 India',
   ];
 
-  final List<Map<String, dynamic>> rooms = [
-    {
-      'roomID': 'demo_room_1',
-      'name': 'আড্ডার আসর ❤️',
-      'country': '🇧🇩 Bangladesh',
-      'viewers': '128',
-      'vip': 'SVIP1',
-      'emoji': '👩🏻',
-      'color': const Color(0xFF176B32),
-      'seats': 12,
-      'isFollowing': true,
-      'isLive': true,
-      'isParty': true,
-    },
-    {
-      'roomID': 'demo_room_2',
-      'name': 'বন্ধুদের আড্ডা',
-      'country': '🇧🇩 Bangladesh',
-      'viewers': '96',
-      'vip': 'SVIP2',
-      'emoji': '🧑🏻',
-      'color': const Color(0xFF263D55),
-      'seats': 12,
-      'isFollowing': true,
-      'isLive': true,
-      'isParty': true,
-    },
-    {
-      'roomID': 'demo_room_3',
-      'name': 'গানের আসর 🎵',
-      'country': '🇧🇩 Bangladesh',
-      'viewers': '74',
-      'vip': 'SVIP1',
-      'emoji': '👩🏻‍🎤',
-      'color': const Color(0xFF7939A5),
-      'seats': 12,
-      'isFollowing': false,
-      'isLive': true,
-      'isParty': true,
-    },
-    {
-      'roomID': 'demo_room_4',
-      'name': 'খোলামেলা আড্ডা',
-      'country': '🇧🇩 Bangladesh',
-      'viewers': '62',
-      'vip': 'SVIP3',
-      'emoji': '🧑🏽',
-      'color': const Color(0xFF9B5726),
-      'seats': 12,
-      'isFollowing': false,
-      'isLive': true,
-      'isParty': true,
-    },
-  ];
+  final List<Map<String, dynamic>> rooms = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRooms();
+  }
+
+  Future<void> _loadRooms() async {
+    if (!mounted) return;
+
+    setState(() {
+      _roomsLoading = true;
+      _roomsError = null;
+    });
+
+    try {
+      final data = await RoomDataService.instance.getLiveRooms();
+
+      final loadedRooms = data.map((row) {
+        final roomId = (row['room_id'] ?? '').toString();
+        final roomName =
+            (row['room_name'] ?? row['name'] ?? 'Fresh Live Room')
+                .toString();
+
+        final seats = int.tryParse(
+              (row['seat_count'] ?? 12).toString(),
+            ) ??
+            12;
+
+        final category = (row['category'] ?? 'Party').toString();
+
+        return <String, dynamic>{
+          'roomID': roomId,
+          'name': roomName,
+          'country': _countryName(row['country']),
+          'viewers': (row['viewer_count'] ?? 0).toString(),
+          'vip': 'LIVE',
+          'emoji': '🎤',
+          'color': mainGreen,
+          'seats': seats,
+          'category': category,
+          'isPrivate': row['is_private'] == true,
+          'isFollowing': true,
+          'isLive': true,
+          'isParty': true,
+        };
+      }).where((room) {
+        return room['roomID'].toString().isNotEmpty;
+      }).toList();
+
+      if (!mounted) return;
+
+      setState(() {
+        rooms
+          ..clear()
+          ..addAll(loadedRooms);
+        _roomsLoading = false;
+      });
+    } catch (error) {
+      debugPrint('Live rooms loading error: $error');
+
+      if (!mounted) return;
+
+      setState(() {
+        _roomsLoading = false;
+        _roomsError = error.toString();
+      });
+    }
+  }
+
+  String _countryName(dynamic value) {
+    final country = (value ?? 'Bangladesh').toString();
+
+    if (country.toLowerCase().contains('philippines')) {
+      return '🇵🇭 Philippines';
+    }
+    if (country.toLowerCase().contains('pakistan')) {
+      return '🇵🇰 Pakistan';
+    }
+    if (country.toLowerCase().contains('india')) {
+      return '🇮🇳 India';
+    }
+
+    return '🇧🇩 Bangladesh';
+  }
 
   List<Map<String, dynamic>> get visibleRooms {
     return rooms.where((room) {
@@ -136,8 +169,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final roomName = (result['name'] ?? '').toString();
     final roomID = (result['roomID'] ?? '').toString();
-    final seatCount =
-        int.tryParse((result['seats'] ?? 12).toString()) ?? 12;
 
     if (roomName.trim().isEmpty || roomID.trim().isEmpty) {
       _showMessage('রুমের তথ্য সঠিক নয়। আবার চেষ্টা করুন।');
@@ -145,32 +176,17 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     setState(() {
-      rooms.insert(0, {
-        'roomID': roomID,
-        'name': roomName,
-        'country': '🇧🇩 Bangladesh',
-        'viewers': '1',
-        'vip': 'HOST',
-        'emoji': '🎤',
-        'color': mainGreen,
-        'seats': seatCount,
-        'category': result['category'],
-        'isPrivate': result['isPrivate'] ?? false,
-        'isHost': true,
-        'isFollowing': true,
-        'isLive': true,
-        'isParty': true,
-      });
-
       selectedTop = 1;
       selectedCountry = 0;
       searchQuery = '';
     });
 
-    _showMessage('তোমার রুম তৈরি হয়েছে!');
+    await _loadRooms();
+
+    if (!mounted) return;
+    _showMessage('রুম তৈরি হয়েছে।');
   }
 
-  // প্রতিটি রুমের নিজস্ব ID দিয়ে তার আসল নাম লোড করা হবে।
   Future<void> _joinRoom(Map<String, dynamic> room) async {
     final roomID =
         (room['roomID'] ?? room['room_id'] ?? '').toString().trim();
@@ -181,6 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     String roomName = (room['name'] ?? 'Fresh Live').toString();
+
     int seatCount =
         int.tryParse((room['seats'] ?? 12).toString()) ?? 12;
 
@@ -304,16 +321,21 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           _buildHeader(),
           Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  _buildBanner(),
-                  _buildSpecialCards(),
-                  _buildHotRooms(),
-                  _buildCountryList(),
-                  _buildRoomGrid(),
-                  const SizedBox(height: 10),
-                ],
+            child: RefreshIndicator(
+              color: mainGreen,
+              onRefresh: _loadRooms,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: Column(
+                  children: [
+                    _buildBanner(),
+                    _buildSpecialCards(),
+                    _buildHotRooms(),
+                    _buildCountryList(),
+                    _buildRoomGrid(),
+                    const SizedBox(height: 10),
+                  ],
+                ),
               ),
             ),
           ),
@@ -433,9 +455,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
           return GestureDetector(
             onTap: () {
-              _showMessage(
-                '${item['title']} পেজ এখনো তৈরি হয়নি।',
-              );
+              _showMessage('${item['title']} পেজ এখনো তৈরি হয়নি।');
             },
             child: Container(
               width: (MediaQuery.of(context).size.width - 32) / 3,
@@ -502,7 +522,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildHotRooms() {
     return Column(
       children: [
-        _sectionTitle('My Room', Icons.home_rounded),
+        _sectionTitle('Live Rooms', Icons.home_rounded),
         SizedBox(
           height: 105,
           child: ListView(
@@ -527,10 +547,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               Color(0xFF00A878),
                             ],
                           ),
-                          border: Border.all(
-                            color: white,
-                            width: 2,
-                          ),
+                          border: Border.all(color: white, width: 2),
                         ),
                         child: const Icon(
                           Icons.add,
@@ -576,10 +593,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: room['color'] as Color,
-                              border: Border.all(
-                                color: white,
-                                width: 1.5,
-                              ),
+                              border: Border.all(color: white, width: 1.5),
                             ),
                             child: Center(
                               child: Text(
@@ -605,7 +619,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         const Text(
-                          '● Hot',
+                          '● Live',
                           style: TextStyle(
                             color: mainGreen,
                             fontSize: 9,
@@ -640,14 +654,18 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           const Spacer(),
-          const Text(
-            'More  ›',
-            style: TextStyle(
-              color: mainGreen,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
+          if (title == 'Live Rooms')
+            GestureDetector(
+              onTap: _loadRooms,
+              child: const Text(
+                'Refresh',
+                style: TextStyle(
+                  color: mainGreen,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -711,6 +729,53 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildRoomGrid() {
     final filteredRooms = visibleRooms;
 
+    if (_roomsLoading) {
+      return const Padding(
+        padding: EdgeInsets.all(30),
+        child: Column(
+          children: [
+            CircularProgressIndicator(color: mainGreen),
+            SizedBox(height: 10),
+            Text(
+              'রুম লোড হচ্ছে...',
+              style: TextStyle(color: darkGreen),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_roomsError != null) {
+      return Padding(
+        padding: const EdgeInsets.all(25),
+        child: Column(
+          children: [
+            const Icon(
+              Icons.cloud_off,
+              color: mainGreen,
+              size: 42,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'রুম লোড করা যায়নি',
+              style: TextStyle(
+                color: darkGreen,
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            TextButton(
+              onPressed: _loadRooms,
+              child: const Text(
+                'আবার চেষ্টা করুন',
+                style: TextStyle(color: mainGreen),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     if (filteredRooms.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(25),
@@ -737,6 +802,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   selectedCountry = 0;
                   searchQuery = '';
                 });
+                _loadRooms();
               },
               child: const Text(
                 'Reset Filters',
@@ -894,10 +960,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               ],
                             ),
                             borderRadius: BorderRadius.circular(15),
-                            border: Border.all(
-                              color: white,
-                              width: 1,
-                            ),
+                            border: Border.all(color: white, width: 1),
                           ),
                           child: Text(
                             room['vip'] as String,
