@@ -376,24 +376,27 @@ class _RoomScreenState extends State<RoomScreen> {
     final occupant = _seatProfiles[seatNumber];
     final occupantId = occupant?['user_id']?.toString();
 
-    // Occupied seats open the occupant profile; tapping never removes a user.
+    // অন্যের দখলে থাকা সিটে চাপ দিলে তার প্রোফাইল খুলবে।
     if (occupant != null && occupantId != null && occupantId.isNotEmpty) {
       await _showUserProfile(occupant);
       return;
     }
 
+    // মাইক্রোফোন অনুমতি না থাকলেও সিট নেওয়া যাবে।
+    bool microphoneGranted = false;
     try {
       final permission = await Permission.microphone.request();
-      if (!permission.isGranted) {
-        if (permission.isPermanentlyDenied) {
-          showMessage('Settings থেকে Microphone অনুমতি দিন।');
-          await openAppSettings();
-        } else {
-          showMessage('মাইক্রোফোনের অনুমতি দিন।');
-        }
-        return;
+      microphoneGranted = permission.isGranted;
+      if (!microphoneGranted && permission.isPermanentlyDenied) {
+        showMessage('সিটে বসানো হচ্ছে। কথা বলতে Settings থেকে Microphone অনুমতি দিন।');
+        await openAppSettings();
       }
+    } catch (e) {
+      debugPrint('Microphone permission request error: $e');
+    }
 
+    // প্রথমে সিট নিশ্চিত করি। ভয়েস চালু না হলেও সিট মুছে ফেলা হবে না।
+    try {
       if (_mySeat != null) {
         await ZegoService.instance.stopTalking();
         await RoomDataService.instance.leaveSeat(_roomID);
@@ -403,26 +406,32 @@ class _RoomScreenState extends State<RoomScreen> {
         roomId: _roomID,
         seatNumber: seatNumber,
       );
-
-      try {
-        await ZegoService.instance.startTalking();
-        await ZegoService.instance.setMicrophoneMuted(_muted || _roomMuted);
-      } catch (e) {
-        await RoomDataService.instance.leaveSeat(_roomID);
-        rethrow;
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _mySeat = index;
-        micSeats = List<bool>.filled(micSeats.length, false);
-        micSeats[index] = true;
-      });
-      await _loadRoomSeats();
-      showMessage('আপনি সিটে বসেছেন।');
     } catch (e) {
-      if (!mounted) return;
-      showMessage('সিট/মাইক্রোফোন চালু হয়নি: $e');
+      if (mounted) showMessage('সিট নেওয়া যায়নি: $e');
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _mySeat = index;
+      micSeats = List<bool>.filled(micSeats.length, false);
+      micSeats[index] = true;
+    });
+    await _loadRoomSeats();
+
+    if (!microphoneGranted) {
+      if (mounted) showMessage('আপনি সিটে বসেছেন। কথা বলতে Microphone অনুমতি দিন।');
+      return;
+    }
+
+    try {
+      await ZegoService.instance.startTalking();
+      await ZegoService.instance.setMicrophoneMuted(_muted || _roomMuted);
+      if (mounted) showMessage('আপনি সিটে বসেছেন। মাইক্রোফোন চালু হয়েছে।');
+    } catch (e) {
+      debugPrint('Zego start talking error: $e');
+      // গুরুত্বপূর্ণ: ভয়েস চালুতে সমস্যা হলেও Supabase-এর সিট ধরে রাখা হবে।
+      if (mounted) showMessage('আপনি সিটে বসেছেন, তবে মাইক্রোফোন চালু হয়নি: $e');
     }
   }
 
@@ -3196,6 +3205,30 @@ class _RoomScreenState extends State<RoomScreen> {
                                               ),
                                       ),
                                     ),
+                                    if (isSpeaking)
+                                      Positioned(
+                                        right: -1,
+                                        top: -1,
+                                        child: Container(
+                                          width: 13,
+                                          height: 13,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF39FF88),
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: Colors.white,
+                                              width: 1.5,
+                                            ),
+                                            boxShadow: const [
+                                              BoxShadow(
+                                                color: Color(0xFF39FF88),
+                                                blurRadius: 10,
+                                                spreadRadius: 3,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
                                     if (frameId.isNotEmpty)
                                       Positioned(
                                         left: -4,
