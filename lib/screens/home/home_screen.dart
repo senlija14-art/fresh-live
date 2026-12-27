@@ -6,6 +6,7 @@ import '../profile/profile_screen.dart';
 import '../message/message_screen.dart';
 import '../room/create_room_screen.dart';
 import '../room/room_screen.dart';
+import '../../services/room_data_service.dart';
 import '../../game/game_center_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -169,16 +170,47 @@ class _HomeScreenState extends State<HomeScreen> {
     _showMessage('তোমার রুম তৈরি হয়েছে!');
   }
 
-  void _joinRoom(Map<String, dynamic> room) {
-    final roomID = room['roomID']?.toString() ?? '';
-    final roomName = room['name']?.toString() ?? 'Fresh Live';
-    final seatCount =
-        int.tryParse(room['seats'].toString()) ?? 12;
+  // প্রতিটি রুমের নিজস্ব ID দিয়ে তার আসল নাম লোড করা হবে।
+  Future<void> _joinRoom(Map<String, dynamic> room) async {
+    final roomID =
+        (room['roomID'] ?? room['room_id'] ?? '').toString().trim();
 
     if (roomID.isEmpty) {
       _showMessage('রুম আইডি পাওয়া যায়নি।');
       return;
     }
+
+    String roomName = (room['name'] ?? 'Fresh Live').toString();
+    int seatCount =
+        int.tryParse((room['seats'] ?? 12).toString()) ?? 12;
+
+    try {
+      final savedRoom =
+          await RoomDataService.instance.getLiveRoom(roomID);
+
+      if (savedRoom != null) {
+        final savedName =
+            (savedRoom['room_name'] ?? savedRoom['name'] ?? '')
+                .toString()
+                .trim();
+
+        if (savedName.isNotEmpty) {
+          roomName = savedName;
+        }
+
+        seatCount = int.tryParse(
+              (savedRoom['seat_count'] ??
+                      savedRoom['seats'] ??
+                      seatCount)
+                  .toString(),
+            ) ??
+            seatCount;
+      }
+    } catch (error) {
+      debugPrint('Room details loading error: $error');
+    }
+
+    if (!mounted) return;
 
     Navigator.push(
       context,
