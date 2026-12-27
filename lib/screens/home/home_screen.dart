@@ -110,6 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
           'name': roomName,
           'publicId': (row['public_id'] ?? '').toString(),
           'ownerId': (row['owner_id'] ?? '').toString(),
+          'imageUrl': (row['room_image_url'] ?? '').toString(),
           'country': _countryName(row['country']),
           'viewers': (row['viewer_count'] ?? 0).toString(),
           'vip': 'LIVE',
@@ -265,7 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!mounted) return;
 
-    Navigator.push(
+    await Navigator.push<void>(
       context,
       MaterialPageRoute(
         builder: (_) => RoomScreen(
@@ -275,6 +276,10 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+
+    // Refresh after returning from the room so newly created rooms
+    // and their uploaded cover images appear in the Home list.
+    if (mounted) await _loadRooms();
   }
 
   Future<void> _openSearch() async {
@@ -633,16 +638,18 @@ class _HomeScreenState extends State<HomeScreen> {
                               ],
                             ),
                           ),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: room['color'] as Color,
-                              border: Border.all(color: white, width: 1.5),
-                            ),
-                            child: Center(
-                              child: Text(
-                                room['emoji'] as String,
-                                style: const TextStyle(fontSize: 28),
+                          child: ClipOval(
+                            child: _roomCoverImage(
+                              room,
+                              width: 57,
+                              height: 57,
+                              fallback: Container(
+                                color: room['color'] as Color,
+                                alignment: Alignment.center,
+                                child: Text(
+                                  room['emoji'] as String,
+                                  style: const TextStyle(fontSize: 28),
+                                ),
                               ),
                             ),
                           ),
@@ -927,10 +934,32 @@ class _HomeScreenState extends State<HomeScreen> {
                         size: 23,
                       ),
                     ),
-                    Center(
-                      child: Text(
-                        room['emoji'] as String,
-                        style: const TextStyle(fontSize: 57),
+                    Positioned.fill(
+                      child: _roomCoverImage(
+                        room,
+                        width: double.infinity,
+                        height: double.infinity,
+                        fallback: Center(
+                          child: Text(
+                            room['emoji'] as String,
+                            style: const TextStyle(fontSize: 57),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withOpacity(0.10),
+                              Colors.transparent,
+                              Colors.black.withOpacity(0.22),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                     Positioned(
@@ -1082,6 +1111,129 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _roomCoverImage(
+    Map<String, dynamic> room, {
+    required double width,
+    required double height,
+    required Widget fallback,
+  }) {
+    final imageUrl = (room['imageUrl'] ?? '').toString().trim();
+
+    if (imageUrl.isEmpty) return fallback;
+
+    return Image.network(
+      imageUrl,
+      width: width,
+      height: height,
+      fit: BoxFit.cover,
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) return child;
+        return fallback;
+      },
+      errorBuilder: (context, error, stackTrace) => fallback,
+    );
+  }
+
+  Widget _buildMiniVoiceBar() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+      decoration: const BoxDecoration(
+        color: Color(0xFF003D29),
+        border: Border(
+          top: BorderSide(color: Color(0xFF19D66B), width: 1.2),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            Container(
+              width: 43,
+              height: 43,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: brightGreen, width: 1.5),
+                color: mainGreen.withOpacity(0.25),
+              ),
+              child: const Icon(
+                Icons.graphic_eq_rounded,
+                color: brightGreen,
+                size: 27,
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: ValueListenableBuilder<Set<String>>(
+                valueListenable: ZegoService.instance.activeStreamIds,
+                builder: (context, streams, _) {
+                  final connected = ZegoService.instance.isJoined;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.miniVoiceRoomName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        connected
+                            ? 'মাইক্রোফোন সংযুক্ত • ${streams.length} voice'
+                            : 'ভয়েস সংযোগ বিচ্ছিন্ন',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: connected ? brightGreen : Colors.orangeAccent,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 5),
+            TextButton(
+              onPressed: widget.onMiniVoiceReturn,
+              style: TextButton.styleFrom(
+                foregroundColor: white,
+                backgroundColor: mainGreen,
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(22),
+                ),
+              ),
+              child: const Text('রুমে ফিরুন', style: TextStyle(fontSize: 11)),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: 'Exit room',
+              onPressed: widget.onMiniVoiceExit == null
+                  ? null
+                  : () => widget.onMiniVoiceExit!.call(),
+              constraints: const BoxConstraints.tightFor(width: 36, height: 38),
+              padding: EdgeInsets.zero,
+              icon: const Icon(
+                Icons.power_settings_new_rounded,
+                color: gold,
+                size: 22,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSimplePage(String title, IconData icon) {
     return Scaffold(
       backgroundColor: const Color(0xFFF4FBF6),
@@ -1106,104 +1258,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildMiniVoiceBar() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
-      decoration: BoxDecoration(
-        color: const Color(0xFF063323),
-        border: Border(
-          top: BorderSide(color: brightGreen.withOpacity(0.45)),
-          bottom: BorderSide(color: Colors.white.withOpacity(0.10)),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.18),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: brightGreen.withOpacity(0.16),
-              shape: BoxShape.circle,
-              border: Border.all(color: brightGreen.withOpacity(0.7)),
-            ),
-            child: const Icon(Icons.graphic_eq_rounded, color: brightGreen),
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  widget.miniVoiceRoomName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                ValueListenableBuilder<Set<String>>(
-                  valueListenable: ZegoService.instance.activeStreamIds,
-                  builder: (context, streams, child) {
-                    final connected = ZegoService.instance.isJoined;
-                    final publishing = ZegoService.instance.isPublishing;
-                    return Text(
-                      !connected
-                          ? 'রুম সংযোগ বিচ্ছিন্ন'
-                          : publishing
-                              ? 'মাইক্রোফোন সংযুক্ত • ${streams.length} voice'
-                              : 'রুমে যুক্ত • মাইক বন্ধ',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: connected ? brightGreen : Colors.orangeAccent,
-                        fontSize: 10,
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: widget.onMiniVoiceReturn,
-            style: TextButton.styleFrom(
-              foregroundColor: Colors.white,
-              backgroundColor: mainGreen,
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: const Text('রুমে ফিরুন', style: TextStyle(fontSize: 11)),
-          ),
-          const SizedBox(width: 5),
-          IconButton(
-            tooltip: 'Exit room',
-            onPressed: widget.onMiniVoiceExit == null
-                ? null
-                : () {
-                    widget.onMiniVoiceExit!.call();
-                  },
-            constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-            padding: EdgeInsets.zero,
-            icon: const Icon(Icons.power_settings_new, color: Colors.orangeAccent, size: 21),
-          ),
-        ],
       ),
     );
   }
