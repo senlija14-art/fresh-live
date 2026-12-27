@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../game/greedy_multiplayer_screen.dart';
+import '../home/home_screen.dart';
 import '../../services/zego_service.dart';
 import '../../services/room_data_service.dart';
 import '../../widgets/level_badge.dart';
@@ -113,7 +114,7 @@ class _RoomScreenState extends State<RoomScreen> {
   void initState() {
     super.initState();
 
-    const count = 30;
+    final count = widget.seatCount.clamp(1, 30).toInt();
     micSeats = List<bool>.filled(count, false);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2770,104 +2771,86 @@ class _RoomScreenState extends State<RoomScreen> {
 
   // ---------------- MINI MODE / KEEP / EXIT ----------------
 
+  Widget _topRoomAction({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback onTap,
+    Color color = Colors.white,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: _leaving ? null : onTap,
+      constraints: const BoxConstraints.tightFor(width: 39, height: 42),
+      padding: EdgeInsets.zero,
+      icon: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.12),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withOpacity(0.18)),
+        ),
+        child: Icon(icon, color: color, size: 21),
+      ),
+    );
+  }
+
+  Future<void> _refreshRoomData() async {
+    await Future.wait([
+      _loadRoomSeats(),
+      _loadRoomSettings(),
+      _loadCurrentProfile(),
+    ]);
+    if (mounted) showMessage('রুমের তথ্য আপডেট হয়েছে।');
+  }
+
   Future<void> _showMiniModeMenu() async {
     if (!mounted || _leaving) return;
 
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
-      barrierColor: Colors.black.withOpacity(0.88),
+      barrierColor: Colors.black.withOpacity(0.76),
       builder: (dialogContext) {
+        final screenHeight = MediaQuery.of(dialogContext).size.height;
+        final circleSize = (screenHeight * 0.22).clamp(140.0, 184.0);
+
         return Dialog(
           backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
-            decoration: BoxDecoration(
-              color: const Color(0xFF18052C),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(
-                color: brightGreen.withOpacity(0.55),
-                width: 1.4,
+          elevation: 0,
+          insetPadding: EdgeInsets.zero,
+          child: SizedBox.expand(
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _miniModeAction(
+                    icon: Icons.fullscreen_exit_rounded,
+                    label: 'Keep',
+                    diameter: circleSize,
+                    onTap: () {
+                      Navigator.of(dialogContext).pop();
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted && !_leaving) {
+                          _openMiniVoiceHome();
+                        }
+                      });
+                    },
+                  ),
+                  SizedBox(height: screenHeight * 0.105),
+                  _miniModeAction(
+                    icon: Icons.power_settings_new_rounded,
+                    label: 'exit',
+                    diameter: circleSize,
+                    onTap: () {
+                      Navigator.of(dialogContext).pop();
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _exitRoom();
+                      });
+                    },
+                  ),
+                ],
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: brightGreen.withOpacity(0.16),
-                  blurRadius: 28,
-                  spreadRadius: 2,
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 86,
-                  height: 86,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: brightGreen, width: 2.5),
-                    color: brightGreen.withOpacity(0.10),
-                  ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Icon(
-                        Icons.autorenew_rounded,
-                        size: 56,
-                        color: brightGreen.withOpacity(0.85),
-                      ),
-                      const Icon(
-                        Icons.pause_circle_outline,
-                        size: 25,
-                        color: Colors.white,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 15),
-                const Text(
-                  'Mini Mouse',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                const Text(
-                  'রুমে থাকবেন, নাকি রুম থেকে বের হবেন?',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _miniModeAction(
-                        icon: Icons.keyboard_return_rounded,
-                        label: 'Keep',
-                        color: brightGreen,
-                        onTap: () => Navigator.of(dialogContext).pop(),
-                      ),
-                    ),
-                    const SizedBox(width: 18),
-                    Expanded(
-                      child: _miniModeAction(
-                        icon: Icons.power_settings_new_rounded,
-                        label: 'Exit',
-                        color: const Color(0xFFFF6B81),
-                        onTap: () {
-                          Navigator.of(dialogContext).pop();
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted) _exitRoom();
-                          });
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
             ),
           ),
         );
@@ -2875,35 +2858,71 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
+  void _openMiniVoiceHome() {
+    if (!mounted || _leaving) return;
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HomeScreen(
+          miniVoiceMode: true,
+          miniVoiceRoomName: widget.roomName,
+          onMiniVoiceReturn: () {
+            if (mounted) Navigator.of(context).pop();
+          },
+          onMiniVoiceExit: () async {
+            if (!mounted) return;
+            Navigator.of(context).pop();
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+            if (mounted) await _exitRoom();
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _miniModeAction({
     required IconData icon,
     required String label,
-    required Color color,
+    required double diameter,
     required VoidCallback onTap,
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(diameter),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 62,
-            height: 62,
+            width: diameter,
+            height: diameter,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.15),
               shape: BoxShape.circle,
-              border: Border.all(color: color, width: 1.8),
+              color: Colors.white.withOpacity(0.075),
+              border: Border.all(
+                color: const Color(0xFFB9F5E7).withOpacity(0.32),
+                width: 2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF9CEBD9).withOpacity(0.12),
+                  blurRadius: 24,
+                  spreadRadius: 2,
+                ),
+              ],
             ),
-            child: Icon(icon, color: color, size: 30),
+            child: Icon(
+              icon,
+              color: const Color(0xFFB9F5E7),
+              size: diameter * 0.43,
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 22),
           Text(
             label,
-            style: TextStyle(
-              color: color,
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 25,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
@@ -2973,8 +2992,8 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const seatColumns = 6;
-    const seatHeight = 82.0;
+    const seatColumns = 4;
+    const seatHeight = 96.0;
     final rows = (micSeats.length / seatColumns).ceil();
     final seatGridHeight = rows * seatHeight;
 
@@ -3060,14 +3079,26 @@ class _RoomScreenState extends State<RoomScreen> {
                         ),
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Mini Mouse',
-                      onPressed: _leaving ? null : _showMiniModeMenu,
-                      icon: const Icon(
-                        Icons.picture_in_picture_alt_rounded,
-                        color: Colors.white,
-                        size: 27,
-                      ),
+                    _topRoomAction(
+                      tooltip: 'Music',
+                      icon: Icons.music_note_rounded,
+                      color: const Color(0xFFE45BFF),
+                      onTap: _openMusicMenu,
+                    ),
+                    _topRoomAction(
+                      tooltip: 'Room tools',
+                      icon: Icons.grid_view_rounded,
+                      onTap: _openMoreOptions,
+                    ),
+                    _topRoomAction(
+                      tooltip: 'Refresh room',
+                      icon: Icons.refresh_rounded,
+                      onTap: _refreshRoomData,
+                    ),
+                    _topRoomAction(
+                      tooltip: 'Power',
+                      icon: Icons.power_settings_new_rounded,
+                      onTap: _showMiniModeMenu,
                     ),
                   ],
                 ),
@@ -3076,11 +3107,11 @@ class _RoomScreenState extends State<RoomScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Row(
                   children: [
-                    const Icon(Icons.emoji_events, color: Colors.amber, size: 21),
+                    const Icon(Icons.monetization_on_rounded, color: Colors.amber, size: 21),
                     const SizedBox(width: 7),
-                    const Text(
-                      '0',
-                      style: TextStyle(color: Colors.amber, fontSize: 16),
+                    Text(
+                      _displayCoins.toString(),
+                      style: const TextStyle(color: Colors.amber, fontSize: 16),
                     ),
                     const Spacer(),
                     Container(
