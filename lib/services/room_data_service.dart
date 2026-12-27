@@ -546,6 +546,24 @@ class RoomDataService {
     });
   }
 
+  Future<void> sendRoomReaction({
+    required String roomId,
+    required int seatNumber,
+    required String emoji,
+    required String displayName,
+  }) async {
+    final cleanEmoji = emoji.trim();
+    if (cleanEmoji.isEmpty) return;
+    if (seatNumber < 1) {
+      throw Exception('ইমোজি পাঠানোর জন্য আগে সিটে বসুন।');
+    }
+    await sendRoomMessage(
+      roomId: roomId,
+      displayName: displayName,
+      message: '::reaction::$seatNumber::$cleanEmoji',
+    );
+  }
+
   Future<void> sendRoomHi({
     required String roomId,
     required String displayName,
