@@ -2881,6 +2881,12 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     try {
+      await RoomDataService.instance.closeLiveRoom(_roomID);
+    } catch (e) {
+      debugPrint('Close live room error: $e');
+    }
+
+    try {
       await ZegoService.instance.leaveRoom();
     } catch (e) {
       debugPrint('Leave room error: $e');
