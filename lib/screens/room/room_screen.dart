@@ -51,6 +51,8 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _isOwner = false;
   bool _isAdmin = false;
   bool _locked = false;
+  String _floatingEmoji = '';
+  Timer? _emojiTimer;
 
   String _myName = 'Fresh Live User';
   String _myPhoto = '';
@@ -62,8 +64,6 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Map<int, Map<String, dynamic>> _seats = {};
   List<Map<String, dynamic>> _messages = [];
-  final List<Map<String, dynamic>> _floatingReactions = [];
-  final Set<String> _seenReactionIds = {};
 
   StreamSubscription<List<Map<String, dynamic>>>? _seatSub;
   StreamSubscription<List<Map<String, dynamic>>>? _messageSub;
@@ -170,22 +170,7 @@ class _RoomScreenState extends State<RoomScreen> {
   void _listenMessages() {
     _messageSub = _db.watchRoomMessages(roomId).listen((rows) {
       if (!mounted) return;
-      final normalMessages = <Map<String, dynamic>>[];
-      for (final row in rows) {
-        final message = (row['message'] ?? '').toString();
-        if (message.startsWith('::reaction::')) {
-          final reactionId = (row['id'] ?? '').toString();
-          if (reactionId.isNotEmpty && _seenReactionIds.add(reactionId)) {
-            _showFloatingReaction(
-              reactionId,
-              message.substring('::reaction::'.length),
-            );
-          }
-        } else {
-          normalMessages.add(row);
-        }
-      }
-      setState(() => _messages = normalMessages);
+      setState(() => _messages = rows);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_chatScroll.hasClients) {
           _chatScroll.animateTo(
@@ -351,25 +336,36 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   void _openEmojiPicker() {
-    const emojis = ['😀', '😁', '😂', '🥰', '😍', '😘', '😊', '😉', '😎', '😭', '😡', '👏', '👍', '❤️', '💖', '🔥', '🎉', '🌹', '🙏', '👋'];
+    const emojis = [
+      '😀', '😁', '😂', '🥰', '😍', '😘', '😊', '😉', '😎', '😭',
+      '😡', '👏', '👍', '❤️', '💖', '🔥', '🎉', '🌹', '🙏', '👋',
+      '🤩', '🥳', '💯', '💐', '🌟', '💚', '💜', '🫶', '🤗', '😇',
+    ];
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF24152D),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Wrap(
-            spacing: 12,
-            runSpacing: 12,
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
             children: emojis.map((emoji) => InkWell(
+              borderRadius: BorderRadius.circular(12),
               onTap: () {
                 Navigator.pop(ctx);
-                _sendFloatingEmoji(emoji);
+                _sendEmoji(emoji);
               },
               child: SizedBox(
-                width: 42,
-                height: 42,
-                child: Center(child: Text(emoji, style: const TextStyle(fontSize: 25))),
+                width: 43,
+                height: 43,
+                child: Center(
+                  child: Text(emoji, style: const TextStyle(fontSize: 27)),
+                ),
               ),
             )).toList(),
           ),
@@ -378,30 +374,26 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Future<void> _sendFloatingEmoji(String emoji) async {
+  Future<void> _sendEmoji(String emoji) async {
+    // Save the selected emoji as a normal room chat message.
     try {
-      // Reuse the existing room_messages table so Supabase Realtime
-      // broadcasts the reaction to every connected room member.
       await _db.sendRoomMessage(
         roomId: roomId,
-        message: '::reaction::$emoji',
+        message: emoji,
         displayName: _myName,
       );
     } catch (e) {
-      _toast('ইমোজি পাঠানো যায়নি: $e');
+      _toast('ইমোজি DB-তে পাঠানো যায়নি: $e');
+      return;
     }
-  }
 
-  void _showFloatingReaction(String id, String emoji) {
+    // The floating animation is intentionally local to the sender's own DP.
+    // It is never rendered above other members' avatars.
     if (!mounted) return;
-    setState(() {
-      _floatingReactions.add({'id': id, 'emoji': emoji});
-    });
-    Timer(const Duration(milliseconds: 2100), () {
-      if (!mounted) return;
-      setState(() {
-        _floatingReactions.removeWhere((item) => item['id'] == id);
-      });
+    _emojiTimer?.cancel();
+    setState(() => _floatingEmoji = emoji);
+    _emojiTimer = Timer(const Duration(milliseconds: 1700), () {
+      if (mounted) setState(() => _floatingEmoji = '');
     });
   }
 
@@ -858,72 +850,6 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  void _showPowerOptions() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF24152D),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              _powerChoice(
-                icon: Icons.keyboard_double_arrow_down,
-                label: 'Keep',
-                onTap: () {
-                  Navigator.pop(ctx);
-                  // Keep the room and Zego connection alive; the parent
-                  // navigation must handle the returned keep-room result.
-                  Navigator.of(context).pop('keep_voice');
-                },
-              ),
-              _powerChoice(
-                icon: Icons.power_settings_new,
-                label: 'Exit',
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _leaveRoom();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _powerChoice({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        width: 88,
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(.09),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white24),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: mint, size: 25),
-            const SizedBox(height: 5),
-            Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
-          ],
-        ),
-      ),
-    );
-  }
-
   Future<void> _leaveRoom() async {
     if (_leaving) return;
     setState(() => _leaving = true);
@@ -977,8 +903,45 @@ class _RoomScreenState extends State<RoomScreen> {
               padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(color: glass, borderRadius: BorderRadius.circular(14)),
               child: Row(children: [
-                CircleAvatar(radius: 20, backgroundImage: _myPhoto.isEmpty ? null : NetworkImage(_myPhoto),
-                  child: _myPhoto.isEmpty ? const Icon(Icons.person) : null),
+                Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundImage: _myPhoto.isEmpty ? null : NetworkImage(_myPhoto),
+                      child: _myPhoto.isEmpty ? const Icon(Icons.person) : null,
+                    ),
+                    if (_floatingEmoji.isNotEmpty)
+                      Positioned(
+                        bottom: 25,
+                        child: IgnorePointer(
+                          child: TweenAnimationBuilder<double>(
+                            key: ValueKey(_floatingEmoji),
+                            tween: Tween<double>(begin: 0, end: 1),
+                            duration: const Duration(milliseconds: 1500),
+                            builder: (context, value, child) => Opacity(
+                              opacity: (1 - value).clamp(0.0, 1.0),
+                              child: Transform.translate(
+                                offset: Offset(0, -34 * value),
+                                child: Transform.scale(
+                                  scale: .7 + (.45 * value),
+                                  child: child,
+                                ),
+                              ),
+                            ),
+                            child: Text(
+                              _floatingEmoji,
+                              style: const TextStyle(
+                                fontSize: 27,
+                                shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
                 const SizedBox(width: 9),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(_myName, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -990,7 +953,13 @@ class _RoomScreenState extends State<RoomScreen> {
           ),
         ),
         const SizedBox(width: 5),
-        _glassButton(Icons.power_settings_new, _showPowerOptions, color: Colors.white),
+        _glassButton(Icons.music_note, _openMusic, color: purple),
+        const SizedBox(width: 4),
+        _glassButton(Icons.grid_view_rounded, _openMore),
+        const SizedBox(width: 4),
+        _glassButton(Icons.refresh, _loadSeats),
+        const SizedBox(width: 4),
+        _glassButton(Icons.power_settings_new, _leaveRoom, color: Colors.white),
       ]),
     );
   }
@@ -1209,34 +1178,6 @@ class _RoomScreenState extends State<RoomScreen> {
             ]),
           ),
         ])),
-        ..._floatingReactions.asMap().entries.map((entry) {
-          final item = entry.value;
-          final offset = (item['id'].toString().hashCode.abs() % 4) * 38.0;
-          return Positioned(
-            left: 18 + offset,
-            bottom: 112,
-            child: IgnorePointer(
-              child: TweenAnimationBuilder<double>(
-                key: ValueKey(item['id']),
-                tween: Tween(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 1800),
-                builder: (context, value, child) => Opacity(
-                  opacity: (1 - value).clamp(0.0, 1.0),
-                  child: Transform.translate(
-                    offset: Offset(0, -75 * value),
-                    child: child,
-                  ),
-                ),
-                child: Text(
-                  item['emoji'].toString(),
-                  style: const TextStyle(fontSize: 38, shadows: [
-                    Shadow(color: Colors.black54, blurRadius: 8),
-                  ]),
-                ),
-              ),
-            ),
-          );
-        }),
         if (_loading)
           Container(
             color: Colors.black45,
@@ -1265,6 +1206,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   void dispose() {
+    _emojiTimer?.cancel();
     _seatSub?.cancel();
     _messageSub?.cancel();
     _muteSub?.cancel();
