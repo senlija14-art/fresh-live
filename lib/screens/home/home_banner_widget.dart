@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Home page banner carousel.
-/// Automatically loads active banners from Supabase.
 class HomeBannerCarousel extends StatefulWidget {
   const HomeBannerCarousel({super.key});
 
@@ -16,11 +14,12 @@ class HomeBannerCarousel extends StatefulWidget {
 }
 
 class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
-  final PageController _pageController = PageController();
+  final PageController _controller = PageController();
 
   List<Map<String, dynamic>> _banners = [];
   Timer? _slideTimer;
   Timer? _refreshTimer;
+
   int _currentPage = 0;
   bool _loading = true;
 
@@ -29,7 +28,6 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
     super.initState();
     _loadBanners();
 
-    // নতুন ব্যানার থাকলে নির্দিষ্ট সময় পর পর পরিবর্তন হবে।
     _refreshTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) => _loadBanners(),
@@ -40,7 +38,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
   void dispose() {
     _slideTimer?.cancel();
     _refreshTimer?.cancel();
-    _pageController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -54,21 +52,21 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
 
       if (!mounted) return;
 
-      final banners = List<Map<String, dynamic>>.from(result);
-
       setState(() {
-        _banners = banners;
+        _banners = List<Map<String, dynamic>>.from(result);
         _loading = false;
         _currentPage = 0;
       });
 
+      if (_controller.hasClients) {
+        _controller.jumpToPage(0);
+      }
+
       _startSlider();
     } catch (e) {
       if (!mounted) return;
-
-      setState(() {
-        _loading = false;
-      });
+      setState(() => _loading = false);
+      debugPrint('Banner loading error: $e');
     }
   }
 
@@ -80,13 +78,13 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
     _slideTimer = Timer.periodic(
       const Duration(seconds: 4),
       (_) {
-        if (!mounted || !_pageController.hasClients) return;
+        if (!mounted || !_controller.hasClients) return;
 
-        final nextPage = (_currentPage + 1) % _banners.length;
+        final next = (_currentPage + 1) % _banners.length;
 
-        _pageController.animateToPage(
-          nextPage,
-          duration: const Duration(milliseconds: 550),
+        _controller.animateToPage(
+          next,
+          duration: const Duration(milliseconds: 500),
           curve: Curves.easeInOut,
         );
       },
@@ -98,39 +96,28 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
     return Container(
       height: 125,
       margin: const EdgeInsets.fromLTRB(10, 9, 10, 8),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
+        color: const Color(0xFF008B45),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: const Color(0xFFB9FF75),
           width: 1.5,
         ),
-        color: const Color(0xFF008B45),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.green.withOpacity(0.20),
-            blurRadius: 7,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
-      clipBehavior: Clip.antiAlias,
       child: _loading
           ? const Center(
-              child: CircularProgressIndicator(
-                color: Colors.white,
-              ),
+              child: CircularProgressIndicator(color: Colors.white),
             )
           : _banners.isEmpty
               ? _defaultBanner()
               : Stack(
                   children: [
                     PageView.builder(
-                      controller: _pageController,
+                      controller: _controller,
                       itemCount: _banners.length,
                       onPageChanged: (index) {
-                        setState(() {
-                          _currentPage = index;
-                        });
+                        setState(() => _currentPage = index);
                       },
                       itemBuilder: (context, index) {
                         final url =
@@ -139,12 +126,11 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
 
                         return Image.network(
                           url,
+                          fit: BoxFit.cover,
                           width: double.infinity,
                           height: 125,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) {
-                            return _defaultBanner();
-                          },
+                          errorBuilder: (_, __, ___) =>
+                              _defaultBanner(),
                         );
                       },
                     ),
@@ -157,25 +143,21 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: List.generate(
                             _banners.length,
-                            (index) {
-                              return AnimatedContainer(
-                                duration: const Duration(
-                                  milliseconds: 250,
-                                ),
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 3,
-                                ),
-                                width: _currentPage == index ? 17 : 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: _currentPage == index
-                                      ? Colors.white
-                                      : Colors.white54,
-                                  borderRadius:
-                                      BorderRadius.circular(10),
-                                ),
-                              );
-                            },
+                            (index) => AnimatedContainer(
+                              duration:
+                                  const Duration(milliseconds: 250),
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 3,
+                              ),
+                              width: _currentPage == index ? 17 : 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: _currentPage == index
+                                    ? Colors.white
+                                    : Colors.white54,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -189,8 +171,6 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
       width: double.infinity,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
           colors: [
             Color(0xFF00C853),
             Color(0xFF008B45),
@@ -218,7 +198,6 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
                 fontWeight: FontWeight.w900,
               ),
             ),
-            SizedBox(height: 3),
             Text(
               'FRESH LIVE',
               style: TextStyle(
@@ -234,8 +213,6 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
   }
 }
 
-/// This screen is intended to be opened only by the app owner.
-/// Supabase RLS also checks the owner's email.
 class OwnerBannerManagerScreen extends StatefulWidget {
   const OwnerBannerManagerScreen({super.key});
 
@@ -246,65 +223,73 @@ class OwnerBannerManagerScreen extends StatefulWidget {
 
 class _OwnerBannerManagerScreenState
     extends State<OwnerBannerManagerScreen> {
-  bool _uploading = false;
   final ImagePicker _picker = ImagePicker();
+
+  bool _uploading = false;
+
+  void _message(String text) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
 
   Future<void> _chooseAndUploadBanners() async {
     if (_uploading) return;
 
     try {
-      final pickedImages = await _picker.pickMultiImage(
+      final images = await _picker.pickMultiImage(
         imageQuality: 90,
       );
 
-      if (pickedImages.isEmpty) return;
+      if (images.isEmpty) return;
 
-      if (pickedImages.length < 2 || pickedImages.length > 3) {
-        _showMessage('অনুগ্রহ করে ২ অথবা ৩টি ছবি নির্বাচন করুন।');
+      if (images.length > 3) {
+        _message('সর্বোচ্চ ৩টি ছবি নির্বাচন করতে পারবে।');
         return;
       }
 
-      setState(() {
-        _uploading = true;
-      });
+      setState(() => _uploading = true);
 
-      final supabase = Supabase.instance.client;
+      final db = Supabase.instance.client;
 
-      // আগের ব্যানারগুলোর তথ্য আগে রাখা হচ্ছে।
-      final oldRows = await supabase
+      // আগের ব্যানারের তথ্য সংগ্রহ
+      final oldRows = await db
           .from('home_banners')
           .select('id, storage_path');
 
-      final newRows = <Map<String, dynamic>>[];
       final uploadedPaths = <String>[];
+      final newRows = <Map<String, dynamic>>[];
 
       try {
-        for (int i = 0; i < pickedImages.length; i++) {
-          final file = pickedImages[i];
+        for (int i = 0; i < images.length; i++) {
+          final file = images[i];
           final bytes = await file.readAsBytes();
 
-          final originalName = file.name.toLowerCase();
+          final name = file.name.toLowerCase();
 
           String extension = 'jpg';
           String contentType = 'image/jpeg';
 
-          if (originalName.endsWith('.png')) {
+          if (name.endsWith('.png')) {
             extension = 'png';
             contentType = 'image/png';
-          } else if (originalName.endsWith('.webp')) {
+          } else if (name.endsWith('.webp')) {
             extension = 'webp';
             contentType = 'image/webp';
-          } else if (originalName.endsWith('.gif')) {
+          } else if (name.endsWith('.gif')) {
             extension = 'gif';
             contentType = 'image/gif';
-          } else if (originalName.endsWith('.jpeg')) {
+          } else if (name.endsWith('.jpeg')) {
             extension = 'jpeg';
           }
 
           final path =
               'banner_${DateTime.now().microsecondsSinceEpoch}_$i.$extension';
 
-          await supabase.storage
+          // Storage-এ ছবি আপলোড
+          await db.storage
               .from('home-banners')
               .uploadBinary(
                 path,
@@ -317,31 +302,30 @@ class _OwnerBannerManagerScreenState
 
           uploadedPaths.add(path);
 
-          final imageUrl = supabase.storage
+          final publicUrl = db.storage
               .from('home-banners')
               .getPublicUrl(path);
 
           newRows.add({
-            'image_url': imageUrl,
+            'image_url': publicUrl,
             'storage_path': path,
             'display_order': i + 1,
             'is_active': true,
           });
         }
 
-        // নতুন ছবি সফলভাবে আপলোড হওয়ার পর নতুন রেকর্ড যোগ হবে।
-        await supabase.from('home_banners').insert(newRows);
+        // নতুন ছবির তথ্য Database-এ সংরক্ষণ
+        await db.from('home_banners').insert(newRows);
 
-        // নতুন ব্যানার যোগ হওয়ার পর আগের রেকর্ড মুছে ফেলা হবে।
-        for (final oldRow in oldRows) {
-          final id = oldRow['id'];
-          await supabase
+        // নতুন ছবি সফল হলে পুরোনো রেকর্ড মুছে ফেলা
+        for (final row in oldRows) {
+          await db
               .from('home_banners')
               .delete()
-              .eq('id', id);
+              .eq('id', row['id']);
         }
 
-        // আগের ছবিগুলো Storage থেকে মুছে ফেলা হবে।
+        // পুরোনো ছবি Storage থেকে মুছে ফেলা
         final oldPaths = oldRows
             .map((row) => row['storage_path'])
             .whereType<String>()
@@ -349,20 +333,20 @@ class _OwnerBannerManagerScreenState
             .toList();
 
         if (oldPaths.isNotEmpty) {
-          await supabase.storage
+          await db.storage
               .from('home-banners')
               .remove(oldPaths);
         }
 
         if (!mounted) return;
 
-        _showMessage('নতুন ব্যানার সফলভাবে আপলোড হয়েছে।');
+        _message('ব্যানার সফলভাবে আপলোড হয়েছে!');
         Navigator.pop(context, true);
       } catch (e) {
-        // নতুন ব্যানার সংরক্ষণ ব্যর্থ হলে আপলোড করা ফাইলগুলো পরিষ্কার।
+        // ব্যর্থ হলে নতুন আপলোড করা ছবি পরিষ্কার
         if (uploadedPaths.isNotEmpty) {
           try {
-            await supabase.storage
+            await db.storage
                 .from('home-banners')
                 .remove(uploadedPaths);
           } catch (_) {}
@@ -371,29 +355,19 @@ class _OwnerBannerManagerScreenState
         rethrow;
       }
     } catch (e) {
-      if (mounted) {
-        _showMessage('ব্যানার আপলোড করা যায়নি: $e');
-      }
+      _message('আপলোড ব্যর্থ হয়েছে: $e');
     } finally {
       if (mounted) {
-        setState(() {
-          _uploading = false;
-        });
+        setState(() => _uploading = false);
       }
     }
-  }
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Home Banner Management'),
+        title: const Text('ব্যানার ম্যানেজমেন্ট'),
         backgroundColor: const Color(0xFF004D32),
       ),
       body: Center(
@@ -409,16 +383,16 @@ class _OwnerBannerManagerScreenState
               ),
               const SizedBox(height: 18),
               const Text(
-                'Home Page Banner',
+                'হোম পেজ ব্যানার',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               const Text(
-                'একসাথে ২ অথবা ৩টি ছবি নির্বাচন করো। '
-                'নতুন ছবি আপলোড হলে আগের ব্যানারগুলো পরিবর্তিত হবে।',
+                '১টি, ২টি অথবা ৩টি ছবি নির্বাচন করতে পারবে। '
+                'নতুন ছবি আপলোড হলে আগের ব্যানার পরিবর্তিত হবে।',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 25),
@@ -440,7 +414,7 @@ class _OwnerBannerManagerScreenState
                   label: Text(
                     _uploading
                         ? 'আপলোড হচ্ছে...'
-                        : '২–৩টি ব্যানার ছবি নির্বাচন করো',
+                        : 'ছবি নির্বাচন ও আপলোড',
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF20D99A),
