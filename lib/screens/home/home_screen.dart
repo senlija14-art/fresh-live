@@ -185,24 +185,30 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!mounted || result == null) return;
 
-    final roomName = (result['name'] ?? '').toString();
-    final roomID = (result['roomID'] ?? '').toString();
+    final roomName = (result['name'] ?? '').toString().trim();
+    final roomID = (result['roomID'] ?? '').toString().trim();
 
-    if (roomName.trim().isEmpty || roomID.trim().isEmpty) {
+    if (roomName.isEmpty || roomID.isEmpty) {
       _showMessage('রুমের তথ্য সঠিক নয়। আবার চেষ্টা করুন।');
       return;
     }
 
+    final seatCount =
+        int.tryParse((result['seats'] ?? 12).toString()) ?? 12;
+
     setState(() {
       selectedTop = 1;
       selectedCountry = 0;
+      selectedBottom = 0;
       searchQuery = '';
     });
 
-    await _loadRooms();
-
-    if (!mounted) return;
-    _showMessage('রুম তৈরি হয়েছে।');
+    // Immediately enter the room that was just created.
+    await _joinRoom({
+      'name': roomName,
+      'roomID': roomID,
+      'seats': seatCount,
+    });
   }
 
   Future<void> _joinRoom(Map<String, dynamic> room) async {
