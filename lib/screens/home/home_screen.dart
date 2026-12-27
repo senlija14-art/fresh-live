@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'home_banner_widget.dart';
 import '../profile/profile_screen.dart';
@@ -64,7 +65,22 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final data = await RoomDataService.instance.getLiveRooms();
 
-      final loadedRooms = data.map((row) {
+      // Only show rooms with at least one recently active member.
+      final cutoff = DateTime.now()
+          .toUtc()
+          .subtract(const Duration(seconds: 90))
+          .toIso8601String();
+      final presenceRows = await Supabase.instance.client
+          .from('live_room_members')
+          .select('room_id')
+          .gte('last_seen', cutoff);
+      final activeRoomIds = presenceRows
+          .map<String>((row) => row['room_id'].toString())
+          .toSet();
+
+      final loadedRooms = data.where((row) {
+        return activeRoomIds.contains((row['room_id'] ?? '').toString());
+      }).map((row) {
         final roomId = (row['room_id'] ?? '').toString();
         final roomName =
             (row['room_name'] ?? row['name'] ?? 'Fresh Live Room')
