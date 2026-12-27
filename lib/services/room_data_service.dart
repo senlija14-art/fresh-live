@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -75,6 +74,17 @@ class RoomDataService {
   // LIVE ROOM
   // --------------------------------------------------
 
+  // সব Live Room Supabase থেকে লোড করবে।
+  Future<List<Map<String, dynamic>>> getLiveRooms() async {
+    final rows = await _supabase
+        .from('live_rooms')
+        .select()
+        .limit(100);
+
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  // নতুন রুম তৈরি করবে।
   Future<void> createLiveRoom({
     required String roomId,
     required String roomName,
@@ -91,6 +101,7 @@ class RoomDataService {
     });
   }
 
+  // নির্দিষ্ট রুমের তথ্য আনবে।
   Future<Map<String, dynamic>?> getLiveRoom(String roomId) async {
     final row = await _supabase
         .from('live_rooms')
