@@ -317,7 +317,10 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _sendGift() async {
-    final target = _mySeat > 0 ? _seats[_mySeat]?['user_id']?.toString() : null;
+    final currentSeat = _mySeat > 0 ? _seats[_mySeat] : null;
+    final target = currentSeat == null
+        ? null
+        : currentSeat['user_id']?.toString();
     final receiver = target ?? Supabase.instance.client.auth.currentUser?.id;
     if (receiver == null) return;
     final choice = await showModalBottomSheet<int>(
