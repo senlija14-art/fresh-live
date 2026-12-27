@@ -80,6 +80,8 @@ class _HomeScreenState extends State<HomeScreen> {
         return <String, dynamic>{
           'roomID': roomId,
           'name': roomName,
+          'publicId': (row['public_id'] ?? '').toString(),
+          'ownerId': (row['owner_id'] ?? '').toString(),
           'country': _countryName(row['country']),
           'viewers': (row['viewer_count'] ?? 0).toString(),
           'vip': 'LIVE',
@@ -568,7 +570,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-              ...rooms.map((room) {
+              ...rooms.where((room) =>
+                  room['ownerId'].toString().isNotEmpty &&
+                  room['publicId'].toString().isNotEmpty).map((room) {
                 return GestureDetector(
                   onTap: () => _joinRoom(room),
                   child: SizedBox(
@@ -607,7 +611,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 3),
                           child: Text(
-                            room['name'] as String,
+                            room['publicId'] as String,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
