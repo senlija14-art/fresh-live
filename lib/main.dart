@@ -1,3 +1,4 @@
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screens/home/home_screen.dart';
+import 'screens/home/home_banner_widget.dart';
 
 const String supabaseUrl =
     'https://udiovoxipdrdfwddtarc.supabase.co';
@@ -129,7 +131,6 @@ class OwnerHomeScreen extends StatelessWidget {
 
   Future<void> _changeOwnerFrame(BuildContext context) async {
     try {
-      // Keep the original file bytes so an animated GIF is not recompressed.
       final picker = ImagePicker();
       final XFile? pickedFile = await picker.pickImage(
         source: ImageSource.gallery,
@@ -202,6 +203,23 @@ class OwnerHomeScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _manageHomeBanners(BuildContext context) async {
+    try {
+      await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const OwnerBannerManagerScreen(),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('ব্যানার ম্যানেজ করা যায়নি: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -215,6 +233,15 @@ class OwnerHomeScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               mainAxisSize: MainAxisSize.min,
               children: [
+                FloatingActionButton.extended(
+                  heroTag: 'manage_home_banners',
+                  backgroundColor: const Color(0xFF8CFFB5),
+                  foregroundColor: Colors.black,
+                  onPressed: () => _manageHomeBanners(context),
+                  icon: const Icon(Icons.collections),
+                  label: const Text('হোম ব্যানার পরিবর্তন'),
+                ),
+                const SizedBox(height: 12),
                 FloatingActionButton.extended(
                   heroTag: 'change_owner_frame',
                   backgroundColor: const Color(0xFFFFD45C),
