@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class RoomDataService {
@@ -74,7 +76,6 @@ class RoomDataService {
   // LIVE ROOM
   // --------------------------------------------------
 
-  // সব Live Room Supabase থেকে লোড করবে।
   Future<List<Map<String, dynamic>>> getLiveRooms() async {
     final rows = await _supabase
         .from('live_rooms')
@@ -84,7 +85,6 @@ class RoomDataService {
     return List<Map<String, dynamic>>.from(rows);
   }
 
-  // নতুন রুম তৈরি করবে।
   Future<void> createLiveRoom({
     required String roomId,
     required String roomName,
@@ -101,7 +101,6 @@ class RoomDataService {
     });
   }
 
-  // নির্দিষ্ট রুমের তথ্য আনবে।
   Future<Map<String, dynamic>?> getLiveRoom(String roomId) async {
     final row = await _supabase
         .from('live_rooms')
@@ -110,6 +109,105 @@ class RoomDataService {
         .maybeSingle();
 
     return row == null ? null : Map<String, dynamic>.from(row);
+  }
+
+  // --------------------------------------------------
+  // ROOM IMAGE UPLOAD / CHANGE
+  // --------------------------------------------------
+
+  Future<String> uploadRoomImage({
+    required String roomId,
+    required XFile image,
+  }) async {
+    final userId = currentUserId;
+
+    if (userId == null) {
+      throw Exception('প্রথমে লগইন করুন।');
+    }
+
+    if (roomId.trim().isEmpty) {
+      throw Exception('রুমের ID পাওয়া যায়নি।');
+    }
+
+    // শুধু রুমের মালিক ছবিটি পরিবর্তন করতে পারবেন।
+    final owner = await isRoomOwner(roomId);
+
+    if (!owner) {
+      throw Exception('শুধু রুমের মালিক ছবি পরিবর্তন করতে পারবেন।');
+    }
+
+    final Uint8List bytes = await image.readAsBytes();
+
+    if (bytes.isEmpty) {
+      throw Exception('ছবিটি খালি। অন্য ছবি নির্বাচন করুন।');
+    }
+
+    if (bytes.length > 8 * 1024 * 1024) {
+      throw Exception('ছবির সাইজ ৮ MB-এর কম হতে হবে।');
+    }
+
+    String extension = image.name.split('.').last.toLowerCase();
+
+    if (!['jpg', 'jpeg', 'png', 'webp'].contains(extension)) {
+      extension = 'jpg';
+    }
+
+    String contentType;
+
+    switch (extension) {
+      case 'png':
+        contentType = 'image/png';
+        break;
+      case 'webp':
+        contentType = 'image/webp';
+        break;
+      default:
+        contentType = 'image/jpeg';
+    }
+
+    // প্রতিবার নতুন ফাইলের নাম হবে, তাই পুরোনো ছবির cache সমস্যা হবে না।
+    final fileName =
+        '${DateTime.now().millisecondsSinceEpoch}.$extension';
+
+    final storagePath = '$userId/$roomId/$fileName';
+
+    await _supabase.storage
+        .from('room-images')
+        .uploadBinary(
+          storagePath,
+          bytes,
+          fileOptions: FileOptions(
+            contentType: contentType,
+            upsert: false,
+          ),
+        );
+
+    final publicUrl = _supabase.storage
+        .from('room-images')
+        .getPublicUrl(storagePath);
+
+    // Supabase live_rooms টেবিলে ছবির URL সংরক্ষণ।
+    await _supabase
+        .from('live_rooms')
+        .update({
+          'room_image_url': publicUrl,
+        })
+        .eq('room_id', roomId)
+        .eq('owner_id', userId);
+
+    return publicUrl;
+  }
+
+  Future<String?> getRoomImageUrl(String roomId) async {
+    final room = await getLiveRoom(roomId);
+
+    final url = room?['room_image_url']?.toString();
+
+    if (url == null || url.trim().isEmpty) {
+      return null;
+    }
+
+    return url;
   }
 
   Future<bool> isRoomAdmin(String roomId) async {
@@ -302,9 +400,7 @@ class RoomDataService {
         .eq('user_id', id);
   }
 
-  Stream<List<Map<String, dynamic>>> watchRoomSeats(
-    String roomId,
-  ) {
+  Stream<List<Map<String, dynamic>>> watchRoomSeats(String roomId) {
     return _supabase
         .from('room_seats')
         .stream(primaryKey: ['room_id', 'seat_number'])
