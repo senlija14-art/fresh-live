@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -9,7 +8,7 @@ class ZegoService {
 
   static final ZegoService instance = ZegoService._();
 
-  static const int appID = 2141705394;
+  static const int appID = 169319773;
   static const String appSign =
       String.fromEnvironment('ZEGO_APP_SIGN');
 
