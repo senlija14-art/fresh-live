@@ -86,6 +86,8 @@ class _RoomScreenState extends State<RoomScreen> {
       _roomMuteSubscription;
 
   bool _roomMuted = false;
+  Timer? _roomPresenceTimer;
+  bool _roomPresenceJoined = false;
 
   Map<int, Map<String, dynamic>> _seatProfiles = {};
 
@@ -227,6 +229,48 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
+  Future<void> _startRoomPresence() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) throw Exception('লগইন করা নেই।');
+
+    await Supabase.instance.client.rpc(
+      'join_live_room',
+      params: {'p_room_id': _roomID},
+    );
+    _roomPresenceJoined = true;
+
+    _roomPresenceTimer?.cancel();
+    _roomPresenceTimer = Timer.periodic(
+      const Duration(seconds: 25),
+      (_) async {
+        try {
+          await Supabase.instance.client.rpc(
+            'heartbeat_live_room',
+            params: {'p_room_id': _roomID},
+          );
+        } catch (error) {
+          debugPrint('Room presence heartbeat error: $error');
+        }
+      },
+    );
+  }
+
+  Future<void> _leaveRoomPresence() async {
+    _roomPresenceTimer?.cancel();
+    _roomPresenceTimer = null;
+    if (!_roomPresenceJoined) return;
+    _roomPresenceJoined = false;
+
+    try {
+      await Supabase.instance.client.rpc(
+        'leave_live_room',
+        params: {'p_room_id': _roomID},
+      );
+    } catch (error) {
+      debugPrint('Leave room presence error: $error');
+    }
+  }
+
   Future<void> _connectToRoom() async {
     try {
       await _loadCurrentProfile();
@@ -249,6 +293,8 @@ class _RoomScreenState extends State<RoomScreen> {
         userID: user.id,
         userName: _displayUserName,
       );
+
+      await _startRoomPresence();
 
       if (!mounted) return;
 
@@ -2880,11 +2926,7 @@ class _RoomScreenState extends State<RoomScreen> {
       debugPrint('Leave seat error: $e');
     }
 
-    try {
-      await RoomDataService.instance.closeLiveRoom(_roomID);
-    } catch (e) {
-      debugPrint('Close live room error: $e');
-    }
+    await _leaveRoomPresence();
 
     try {
       await ZegoService.instance.leaveRoom();
@@ -2922,6 +2964,7 @@ class _RoomScreenState extends State<RoomScreen> {
     _chatController.dispose();
     _chatScrollController.dispose();
 
+    unawaited(_leaveRoomPresence());
     unawaited(RoomDataService.instance.leaveSeat(_roomID));
     unawaited(ZegoService.instance.leaveRoom());
 
