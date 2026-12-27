@@ -176,10 +176,22 @@ class _RoomScreenState extends State<RoomScreen> {
         if (message.startsWith('::reaction::')) {
           final reactionId = (row['id'] ?? '').toString();
           if (reactionId.isNotEmpty && _seenReactionIds.add(reactionId)) {
-            _showFloatingReaction(
-              reactionId,
-              message.substring('::reaction::'.length),
-            );
+            final payload = message.substring('::reaction::'.length);
+            final parts = payload.split('::');
+            final seat = parts.length >= 2 ? int.tryParse(parts[0]) : null;
+            final emoji = parts.length >= 2 ? parts.sublist(1).join('::') : payload;
+            final senderId = (row['user_id'] ?? '').toString();
+            int? senderSeat;
+            for (final entry in _seats.entries) {
+              if (entry.value['user_id']?.toString() == senderId) {
+                senderSeat = entry.key;
+                break;
+              }
+            }
+            final targetSeat = seat ?? senderSeat;
+            if (targetSeat != null && emoji.isNotEmpty) {
+              _showFloatingReaction(reactionId, emoji, targetSeat);
+            }
           }
         } else {
           normalMessages.add(row);
@@ -221,6 +233,78 @@ class _RoomScreenState extends State<RoomScreen> {
       _showMember(occupied);
       return;
     }
+
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(18, 16, 18, 8),
+              child: Text('মাইক সিট', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.mic, color: Colors.green),
+              title: const Text('Take the mic'),
+              onTap: () => Navigator.pop(ctx, 'take'),
+            ),
+            if (_isAdmin)
+              ListTile(
+                leading: const Icon(Icons.lock_outline, color: Colors.deepOrange),
+                title: const Text('Lock the mic / Unlock room'),
+                onTap: () => Navigator.pop(ctx, 'lock'),
+              ),
+            ListTile(
+              leading: const Icon(Icons.person_add_alt_1, color: Colors.blue),
+              title: const Text('Invite your friends'),
+              onTap: () => Navigator.pop(ctx, 'invite'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.close, color: Colors.grey),
+              title: const Text('Cancel'),
+              onTap: () => Navigator.pop(ctx),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!mounted || action == null) return;
+    if (action == 'take') {
+      await _takeSeatNow(number);
+    } else if (action == 'lock') {
+      try {
+        final next = !_locked;
+        await _db.updateRoomSettings(roomId: roomId, isLocked: next);
+        if (mounted) setState(() => _locked = next);
+        _toast(next ? 'রুম লক করা হয়েছে।' : 'রুম আনলক করা হয়েছে।');
+      } catch (e) {
+        _toast('লক পরিবর্তন হয়নি: $e');
+      }
+    } else if (action == 'invite') {
+      await _showInviteDialog();
+    }
+  }
+
+  Future<void> _showInviteDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Invite your friends'),
+        content: SelectableText('Fresh Live room: $roomId'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _takeSeatNow(int number) async {
     final permission = await Permission.microphone.request();
     try {
       if (_mySeat > 0) {
@@ -379,12 +463,17 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _sendFloatingEmoji(String emoji) async {
+    if (_mySeat < 1 || !_seats.containsKey(_mySeat)) {
+      _toast('ইমোজি পাঠানোর আগে একটি মাইক সিটে বসুন।');
+      return;
+    }
     try {
-      // Reuse the existing room_messages table so Supabase Realtime
-      // broadcasts the reaction to every connected room member.
-      await _db.sendRoomMessage(
+      // The seat number is stored with the reaction in room_messages.
+      // Supabase Realtime delivers the same event to every room member.
+      await _db.sendRoomReaction(
         roomId: roomId,
-        message: '::reaction::$emoji',
+        seatNumber: _mySeat,
+        emoji: emoji,
         displayName: _myName,
       );
     } catch (e) {
@@ -392,12 +481,17 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  void _showFloatingReaction(String id, String emoji) {
+  void _showFloatingReaction(String id, String emoji, int seatNumber) {
     if (!mounted) return;
     setState(() {
-      _floatingReactions.add({'id': id, 'emoji': emoji});
+      _floatingReactions.add({
+        'id': id,
+        'emoji': emoji,
+        'seat': seatNumber,
+        'created': DateTime.now().millisecondsSinceEpoch,
+      });
     });
-    Timer(const Duration(milliseconds: 2100), () {
+    Timer(const Duration(milliseconds: 2300), () {
       if (!mounted) return;
       setState(() {
         _floatingReactions.removeWhere((item) => item['id'] == id);
@@ -443,6 +537,18 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
+  Widget _memberTag(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withOpacity(.16),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withOpacity(.7)),
+      ),
+      child: Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold)),
+    );
+  }
+
   void _showMember(Map<String, dynamic> member) {
     final name = (member['display_name'] ?? 'Fresh Live User').toString();
     final photo = (member['photo_url'] ?? '').toString();
@@ -458,8 +564,35 @@ class _RoomScreenState extends State<RoomScreen> {
           const SizedBox(height: 10),
           Text(name, style: const TextStyle(color: Colors.white, fontSize: 18)),
           Text('ID: $id', style: const TextStyle(color: Colors.white60)),
-          const SizedBox(height: 8),
+          const SizedBox(height: 7),
+          Wrap(
+            spacing: 7,
+            children: [
+              _memberTag('VIP', Colors.amber),
+              _memberTag('LV ${member['sending_level'] ?? member['level'] ?? 1}', Colors.deepPurpleAccent),
+              if ((member['selected_frame'] ?? '').toString().isNotEmpty)
+                _memberTag('Frame', Colors.pinkAccent),
+            ],
+          ),
+          const SizedBox(height: 10),
           Wrap(spacing: 7, runSpacing: 6, children: [
+            OutlinedButton.icon(
+              onPressed: () async {
+                try {
+                  await _db.sendRoomHi(roomId: roomId, displayName: _myName);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _toast('Hi পাঠানো হয়েছে।');
+                } catch (e) { _toast('Hi পাঠানো যায়নি: $e'); }
+              },
+              icon: const Icon(Icons.waving_hand, size: 16), label: const Text('Hi'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _toast('@$name');
+              },
+              icon: const Icon(Icons.alternate_email, size: 16), label: const Text('Mention'),
+            ),
             OutlinedButton.icon(
               onPressed: () { Navigator.pop(ctx); _sendGift(receiverId: member['user_id']?.toString()); },
               icon: const Icon(Icons.card_giftcard, size: 16), label: const Text('Gift'),
@@ -1031,21 +1164,62 @@ class _RoomScreenState extends State<RoomScreen> {
                           ]
                         : const [],
                   ),
-                  child: ClipOval(
-                    child: profile == null
-                        ? const Center(
-                            child: Icon(Icons.chair_alt_rounded, color: mint, size: 30),
-                          )
-                        : photo.isEmpty
-                            ? Container(
-                                color: const Color(0xFF704B79),
-                                child: const Icon(Icons.person, color: Colors.white, size: 27),
-                              )
-                            : Image.network(
-                                photo,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        child: ClipOval(
+                          child: profile == null
+                              ? const Center(child: Icon(Icons.chair_alt_rounded, color: mint, size: 30))
+                              : photo.isEmpty
+                                  ? Container(
+                                      color: const Color(0xFF704B79),
+                                      child: const Icon(Icons.person, color: Colors.white, size: 27),
+                                    )
+                                  : Image.network(
+                                      photo,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white),
+                                    ),
+                        ),
+                      ),
+                      ..._floatingReactions
+                          .where((reaction) => reaction['seat'] == number)
+                          .toList()
+                          .asMap()
+                          .entries
+                          .map((entry) {
+                        final reaction = entry.value;
+                        final offset = (entry.key % 3 - 1) * 17.0;
+                        return Positioned(
+                          left: 12 + offset,
+                          bottom: 4,
+                          child: IgnorePointer(
+                            child: TweenAnimationBuilder<double>(
+                              key: ValueKey(reaction['id']),
+                              tween: Tween(begin: 0, end: 1),
+                              duration: const Duration(milliseconds: 2100),
+                              curve: Curves.easeOut,
+                              builder: (context, value, child) => Opacity(
+                                opacity: (1 - value).clamp(0.0, 1.0),
+                                child: Transform.translate(
+                                  offset: Offset(offset * value, -58 * value),
+                                  child: Transform.rotate(
+                                    angle: (value * 0.45) * (entry.key.isEven ? 1 : -1),
+                                    child: child,
+                                  ),
+                                ),
                               ),
+                              child: Text(reaction['emoji'].toString(),
+                                style: const TextStyle(fontSize: 27, shadows: [
+                                  Shadow(color: Colors.black54, blurRadius: 5),
+                                ]),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 3),
