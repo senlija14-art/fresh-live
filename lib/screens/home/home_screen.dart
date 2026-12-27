@@ -8,9 +8,21 @@ import '../room/create_room_screen.dart';
 import '../room/room_screen.dart';
 import '../../services/room_data_service.dart';
 import '../../game/game_center_screen.dart';
+import '../../services/zego_service.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final bool miniVoiceMode;
+  final String miniVoiceRoomName;
+  final VoidCallback? onMiniVoiceReturn;
+  final Future<void> Function()? onMiniVoiceExit;
+
+  const HomeScreen({
+    super.key,
+    this.miniVoiceMode = false,
+    this.miniVoiceRoomName = 'Fresh Live',
+    this.onMiniVoiceReturn,
+    this.onMiniVoiceExit,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -334,7 +346,13 @@ class _HomeScreenState extends State<HomeScreen> {
           const ProfileScreen(),
         ],
       ),
-      bottomNavigationBar: _buildBottomNavigation(),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.miniVoiceMode) _buildMiniVoiceBar(),
+          _buildBottomNavigation(),
+        ],
+      ),
     );
   }
 
@@ -1088,6 +1106,104 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildMiniVoiceBar() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+      decoration: BoxDecoration(
+        color: const Color(0xFF063323),
+        border: Border(
+          top: BorderSide(color: brightGreen.withOpacity(0.45)),
+          bottom: BorderSide(color: Colors.white.withOpacity(0.10)),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.18),
+            blurRadius: 10,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: brightGreen.withOpacity(0.16),
+              shape: BoxShape.circle,
+              border: Border.all(color: brightGreen.withOpacity(0.7)),
+            ),
+            child: const Icon(Icons.graphic_eq_rounded, color: brightGreen),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.miniVoiceRoomName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                ValueListenableBuilder<Set<String>>(
+                  valueListenable: ZegoService.instance.activeStreamIds,
+                  builder: (context, streams, child) {
+                    final connected = ZegoService.instance.isJoined;
+                    final publishing = ZegoService.instance.isPublishing;
+                    return Text(
+                      !connected
+                          ? 'রুম সংযোগ বিচ্ছিন্ন'
+                          : publishing
+                              ? 'মাইক্রোফোন সংযুক্ত • ${streams.length} voice'
+                              : 'রুমে যুক্ত • মাইক বন্ধ',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: connected ? brightGreen : Colors.orangeAccent,
+                        fontSize: 10,
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: widget.onMiniVoiceReturn,
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.white,
+              backgroundColor: mainGreen,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('রুমে ফিরুন', style: TextStyle(fontSize: 11)),
+          ),
+          const SizedBox(width: 5),
+          IconButton(
+            tooltip: 'Exit room',
+            onPressed: widget.onMiniVoiceExit == null
+                ? null
+                : () {
+                    widget.onMiniVoiceExit!.call();
+                  },
+            constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.power_settings_new, color: Colors.orangeAccent, size: 21),
+          ),
+        ],
       ),
     );
   }
