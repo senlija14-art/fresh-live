@@ -82,7 +82,44 @@ class RoomDataService {
         .select()
         .limit(100);
 
-    return List<Map<String, dynamic>>.from(rows);
+    final rooms = List<Map<String, dynamic>>.from(rows);
+
+    if (rooms.isEmpty) return [];
+
+    final ownerIds = rooms
+        .map((room) => room['owner_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+
+    if (ownerIds.isEmpty) return [];
+
+    final publicIdRows = await _supabase
+        .from('user_public_ids')
+        .select('user_id, public_id')
+        .inFilter('user_id', ownerIds);
+
+    final publicIds = <String, String>{
+      for (final row in publicIdRows)
+        row['user_id'].toString(): row['public_id'].toString(),
+    };
+
+    final result = <Map<String, dynamic>>[];
+
+    for (final room in rooms) {
+      final ownerId = room['owner_id']?.toString() ?? '';
+      final publicId = publicIds[ownerId];
+
+      if (ownerId.isEmpty || publicId == null || publicId.isEmpty) {
+        continue;
+      }
+
+      final roomData = Map<String, dynamic>.from(room);
+      roomData['public_id'] = publicId;
+      result.add(roomData);
+    }
+
+    return result;
   }
 
   Future<void> createLiveRoom({
@@ -111,6 +148,18 @@ class RoomDataService {
     return row == null ? null : Map<String, dynamic>.from(row);
   }
 
+  Future<void> closeLiveRoom(String roomId) async {
+    final userId = currentUserId;
+
+    if (userId == null || roomId.trim().isEmpty) return;
+
+    await _supabase
+        .from('live_rooms')
+        .delete()
+        .eq('room_id', roomId)
+        .eq('owner_id', userId);
+  }
+
   // --------------------------------------------------
   // ROOM IMAGE UPLOAD / CHANGE
   // --------------------------------------------------
@@ -129,7 +178,6 @@ class RoomDataService {
       throw Exception('রুমের ID পাওয়া যায়নি।');
     }
 
-    // শুধু রুমের মালিক ছবিটি পরিবর্তন করতে পারবেন।
     final owner = await isRoomOwner(roomId);
 
     if (!owner) {
@@ -165,7 +213,6 @@ class RoomDataService {
         contentType = 'image/jpeg';
     }
 
-    // প্রতিবার নতুন ফাইলের নাম হবে, তাই পুরোনো ছবির cache সমস্যা হবে না।
     final fileName =
         '${DateTime.now().millisecondsSinceEpoch}.$extension';
 
@@ -186,7 +233,6 @@ class RoomDataService {
         .from('room-images')
         .getPublicUrl(storagePath);
 
-    // Supabase live_rooms টেবিলে ছবির URL সংরক্ষণ।
     await _supabase
         .from('live_rooms')
         .update({
