@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 
+import 'home_banner_widget.dart';
 import '../profile/profile_screen.dart';
 import '../message/message_screen.dart';
 import '../room/create_room_screen.dart';
@@ -264,8 +265,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // HOME PAGE
-
   Widget _buildHomePage() {
     return SafeArea(
       bottom: false,
@@ -290,8 +289,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  // TOP HEADER: TABS + SEARCH ONLY
 
   Widget _buildHeader() {
     return Container(
@@ -364,136 +361,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // MEDIUM SIZE BANNER
-
   Widget _buildBanner() {
-    return Container(
-      height: 125,
-      margin: const EdgeInsets.fromLTRB(10, 9, 10, 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0xFFB9FF75),
-          width: 1.5,
-        ),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF00C853),
-            Color(0xFF008B45),
-            Color(0xFF004D32),
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: mainGreen.withOpacity(0.22),
-            blurRadius: 7,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            left: 10,
-            top: 8,
-            child: Icon(
-              Icons.auto_awesome,
-              size: 27,
-              color: gold.withOpacity(0.8),
-            ),
-          ),
-          Positioned(
-            right: 10,
-            top: 8,
-            child: Icon(
-              Icons.card_giftcard,
-              size: 30,
-              color: white.withOpacity(0.8),
-            ),
-          ),
-          Positioned(
-            left: 10,
-            bottom: 7,
-            child: Text(
-              '🎁 💎',
-              style: TextStyle(
-                fontSize: 19,
-                color: white.withOpacity(0.9),
-              ),
-            ),
-          ),
-          Positioned(
-            right: 10,
-            bottom: 7,
-            child: const Text(
-              '👑 💚',
-              style: TextStyle(fontSize: 19),
-            ),
-          ),
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text(
-                  'Live Together',
-                  style: TextStyle(
-                    color: Color(0xFFFFF49A),
-                    fontSize: 23,
-                    fontWeight: FontWeight.w900,
-                    shadows: [
-                      Shadow(
-                        color: Colors.black54,
-                        blurRadius: 4,
-                        offset: Offset(1, 2),
-                      ),
-                    ],
-                  ),
-                ),
-                const Text(
-                  'Be Happy',
-                  style: TextStyle(
-                    color: white,
-                    fontSize: 27,
-                    fontWeight: FontWeight.w900,
-                    shadows: [
-                      Shadow(
-                        color: Colors.black54,
-                        blurRadius: 4,
-                        offset: Offset(1, 2),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 13,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFB9FF75),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: const Text(
-                    'FRESH LIVE',
-                    style: TextStyle(
-                      color: darkGreen,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 9,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+    return const HomeBannerCarousel();
   }
-
-  // THREE SMALL SPECIAL CARDS
 
   Widget _buildSpecialCards() {
     final items = [
@@ -596,8 +466,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  // MY ROOM AND POPULAR ROOMS
 
   Widget _buildHotRooms() {
     return Column(
@@ -753,8 +621,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // COUNTRY FILTERS
-
   Widget _buildCountryList() {
     return Column(
       children: [
@@ -809,8 +675,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
     );
   }
-
-  // LIVE ROOM GRID
 
   Widget _buildRoomGrid() {
     final filteredRooms = visibleRooms;
@@ -873,8 +737,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
     );
   }
-
-  // INDIVIDUAL ROOM CARD
 
   Widget _buildRoomCard(Map<String, dynamic> room) {
     return GestureDetector(
@@ -1081,8 +943,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // DISCOVER PAGE
-
   Widget _buildSimplePage(String title, IconData icon) {
     return Scaffold(
       backgroundColor: const Color(0xFFF4FBF6),
@@ -1110,8 +970,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  // BOTTOM NAVIGATION
 
   Widget _buildBottomNavigation() {
     final items = [
@@ -1182,8 +1040,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  // MESSAGE
 
   void _showMessage(String message) {
     if (!mounted) return;
