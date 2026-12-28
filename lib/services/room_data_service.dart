@@ -691,6 +691,32 @@ class RoomDataService {
     );
   }
 
+  Future<void> updateRoomMode({
+    required String roomId,
+    required String partyMode,
+    required int micCount,
+    required String accessMode,
+  }) async {
+    if (currentUserId == null) {
+      throw Exception('প্রথমে লগইন করুন।');
+    }
+
+    const allowedCounts = [8, 10, 12, 15, 16, 20];
+    if (!allowedCounts.contains(micCount)) {
+      throw Exception('সিটের সংখ্যা সঠিক নয়।');
+    }
+
+    await _supabase.rpc(
+      'fresh_update_room_mode',
+      params: {
+        'p_room_id': roomId,
+        'p_party_mode': partyMode,
+        'p_mic_count': micCount,
+        'p_access_mode': accessMode,
+      },
+    );
+  }
+
   Future<Map<String, dynamic>?> getRoomSettings(
     String roomId,
   ) async {
