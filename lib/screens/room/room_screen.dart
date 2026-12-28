@@ -51,6 +51,10 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _isOwner = false;
   bool _isAdmin = false;
   bool _locked = false;
+  bool _smoothMode = true;
+  bool _blockEffects = false;
+  bool _muteEmojiEffects = false;
+  bool _soundEnabled = true;
 
   String _myName = 'Fresh Live User';
   String _myPhoto = '';
@@ -482,7 +486,7 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   void _showFloatingReaction(String id, String emoji, int seatNumber) {
-    if (!mounted) return;
+    if (!mounted || _muteEmojiEffects || _blockEffects) return;
     setState(() {
       _floatingReactions.add({
         'id': id,
@@ -713,21 +717,272 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   void _openMore() {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF24152D),
+      isScrollControlled: true,
+      backgroundColor: Colors.black,
+      barrierColor: Colors.black54,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: StatefulBuilder(
+          builder: (ctx, refresh) => SizedBox(
+            height: MediaQuery.of(ctx).size.height * .78,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Quick Settings',
+                    style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 24),
+                  Row(children: [
+                    _toolItem(Icons.flash_off, 'Smooth Mode', _smoothMode, () {
+                      setState(() => _smoothMode = !_smoothMode);
+                      refresh(() {});
+                    }),
+                    _toolItem(Icons.auto_awesome_motion, 'Block effects', _blockEffects, () {
+                      setState(() => _blockEffects = !_blockEffects);
+                      refresh(() {});
+                    }),
+                    _toolItem(_soundEnabled ? Icons.volume_up : Icons.volume_off, 'Sound', _soundEnabled, () async {
+                      setState(() => _soundEnabled = !_soundEnabled);
+                      await ZegoService.instance.setSpeakerOn(_soundEnabled);
+                      if (mounted) setState(() => _speakerOn = _soundEnabled);
+                      refresh(() {});
+                    }),
+                    _toolItem(Icons.emoji_emotions, 'Mute emojis', _muteEmojiEffects, () {
+                      setState(() => _muteEmojiEffects = !_muteEmojiEffects);
+                      refresh(() {});
+                    }),
+                  ]),
+                  const SizedBox(height: 38),
+                  const Text('Room Tools',
+                    style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 22),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    runSpacing: 22,
+                    children: [
+                      _roomToolItem(Icons.dashboard_customize, 'Room mode', () { Navigator.pop(ctx); _chooseRoomMode(); }),
+                      _roomToolItem(Icons.flag, 'Launch event', () { Navigator.pop(ctx); _launchRoomEvent(); }),
+                      _roomToolItem(Icons.checkroom, 'Room decor', () { Navigator.pop(ctx); _chooseRoomDecor(); }),
+                      _roomToolItem(Icons.chair_alt, 'Seat', () { Navigator.pop(ctx); _openSeatTools(); }),
+                      _roomToolItem(Icons.casino, 'Lucky number', () { Navigator.pop(ctx); _showLuckyNumber(); }),
+                      _roomToolItem(Icons.sports_kabaddi, 'Group PK', () { Navigator.pop(ctx); _createPk(); }),
+                      _roomToolItem(_locked ? Icons.lock_open : Icons.lock, 'Non-password', () { Navigator.pop(ctx); _toggleLock(); }),
+                      _roomToolItem(Icons.calculate, 'Counter', () { Navigator.pop(ctx); _showSeatCounter(); }),
+                      _roomToolItem(Icons.forum, 'Public Screen', () { Navigator.pop(ctx); _showPublicScreen(); }),
+                      _roomToolItem(Icons.settings, 'Setting', () { Navigator.pop(ctx); _openRoomSettings(); }),
+                      _roomToolItem(Icons.report, 'Report', () { Navigator.pop(ctx); _showRoomReport(); }),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _toolItem(IconData icon, String label, bool active, VoidCallback onTap) {
+    return Expanded(child: InkWell(
+      onTap: onTap,
+      child: Column(children: [
+        Container(
+          width: 66, height: 66,
+          decoration: BoxDecoration(
+            color: active ? const Color(0xFF303035) : const Color(0xFF1B1B1F),
+            shape: BoxShape.circle,
+            border: Border.all(color: active ? const Color(0xFF777777) : Colors.white10),
+          ),
+          child: Icon(icon, color: Colors.white, size: 30),
+        ),
+        const SizedBox(height: 8),
+        Text(label, textAlign: TextAlign.center, maxLines: 2,
+          style: const TextStyle(color: Colors.white70, fontSize: 11)),
+      ]),
+    ));
+  }
+
+  Widget _roomToolItem(IconData icon, String label, VoidCallback onTap) {
+    return SizedBox(
+      width: (MediaQuery.of(context).size.width - 54) / 5,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(children: [
+          Container(
+            width: 58, height: 58,
+            decoration: const BoxDecoration(color: Color(0xFF202024), shape: BoxShape.circle),
+            child: Icon(icon, color: Colors.white, size: 29),
+          ),
+          const SizedBox(height: 8),
+          Text(label, textAlign: TextAlign.center, maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white70, fontSize: 10.5)),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _chooseRoomMode() async {
+    if (!_isAdmin) { _toast('শুধু Owner/Admin Room Mode পরিবর্তন করতে পারবেন।'); return; }
+    final mode = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Room Mode'),
+        children: [
+          for (final value in ['Party', 'Chat', 'Music', 'Game'])
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, value),
+              child: Text(value)),
+        ],
+      ),
+    );
+    if (mode == null) return;
+    try {
+      await _db.updateRoomSettings(roomId: roomId, roomMode: mode.toLowerCase());
+      _toast('Room mode: $mode');
+    } catch (e) { _toast('Room mode পরিবর্তন হয়নি: $e'); }
+  }
+
+  Future<void> _launchRoomEvent() async {
+    if (!_isAdmin) { _toast('Event চালু করতে Owner/Admin হতে হবে।'); return; }
+    final controller = TextEditingController(text: 'Room event is live!');
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Launch Room Event'),
+        content: TextField(controller: controller, maxLength: 180,
+          decoration: const InputDecoration(labelText: 'Event announcement')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Launch')),
+        ],
+      ),
+    );
+    if (value == null || value.isEmpty) { controller.dispose(); return; }
+    try {
+      await _db.updateRoomSettings(roomId: roomId, announcement: value);
+      if (mounted) setState(() => _announcement = value);
+      _toast('Room event ঘোষণা করা হয়েছে।');
+    } catch (e) { _toast('Event চালু হয়নি: $e'); }
+    controller.dispose();
+  }
+
+  Future<void> _chooseRoomDecor() async {
+    if (!_isAdmin) { _toast('Room Decor পরিবর্তনে Owner/Admin প্রয়োজন।'); return; }
+    final theme = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Room Decoration'),
+        children: [
+          for (final value in ['default', 'gold', 'purple', 'blue', 'green'])
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, value),
+              child: Text(value.toUpperCase())),
+        ],
+      ),
+    );
+    if (theme == null) return;
+    try {
+      await _db.updateRoomSettings(roomId: roomId, theme: theme);
+      _toast('Room decor theme সংরক্ষণ হয়েছে।');
+    } catch (e) { _toast('Room decor সংরক্ষণ হয়নি: $e'); }
+  }
+
+  void _openSeatTools() {
+    showModalBottomSheet<void>(
+      context: context, backgroundColor: const Color(0xFF24152D),
       builder: (ctx) => SafeArea(child: Wrap(children: [
-        _moreTile(ctx, Icons.campaign, 'Announcement', _editAnnouncement),
-        if (_isAdmin)
-          _moreTile(ctx, Icons.lock, _locked ? 'Unlock room' : 'Lock room', _toggleLock),
-        _moreTile(ctx, Icons.emoji_events, 'Room ranking', _openRanking),
-        _moreTile(ctx, Icons.card_giftcard, 'Red packet', _openRedPacket),
-        _moreTile(ctx, Icons.inventory_2, 'Treasure chest', _openTreasure),
-        if (_isAdmin) _moreTile(ctx, Icons.admin_panel_settings, 'Room administration', _openAdminPanel),
-        _moreTile(ctx, Icons.sports_esports, 'Room games', _openGames),
-        _moreTile(ctx, Icons.sports_kabaddi, 'PK battle', _createPk),
+        ListTile(title: const Text('Seat Tools', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+        ListTile(leading: const Icon(Icons.mic, color: mint), title: const Text('Take an available seat'),
+          onTap: () { Navigator.pop(ctx); final free = List.generate(widget.seatCount, (i) => i + 1).firstWhere((n) => !_seats.containsKey(n), orElse: () => -1); if (free < 0) _toast('কোনো খালি সিট নেই।'); else _takeSeat(free); }),
+        ListTile(leading: const Icon(Icons.exit_to_app, color: Colors.orange), title: const Text('Leave my seat'),
+          onTap: () { Navigator.pop(ctx); if (_mySeat > 0) _leaveSeat(); else _toast('আপনি কোনো সিটে বসেননি।'); }),
       ])),
     );
+  }
+
+  void _showLuckyNumber() {
+    final number = DateTime.now().microsecondsSinceEpoch % 100;
+    showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Lucky Number'),
+      content: Center(child: Text('$number', style: const TextStyle(fontSize: 48, fontWeight: FontWeight.bold, color: Colors.deepPurple))),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+    ));
+  }
+
+  void _showSeatCounter() {
+    final occupied = _seats.length;
+    showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Room Counter'),
+      content: Text('Occupied seats: $occupied / ${widget.seatCount}'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+    ));
+  }
+
+  void _showPublicScreen() {
+    showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Public Screen'),
+      content: Text(_announcement),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+    ));
+  }
+
+  void _openRoomSettings() {
+    showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF24152D),
+      builder: (ctx) => SafeArea(child: Wrap(children: [
+        if (_isAdmin) _moreTile(ctx, Icons.campaign, 'Edit announcement', _editAnnouncement),
+        if (_isAdmin) _moreTile(ctx, Icons.lock, _locked ? 'Unlock room' : 'Lock room', _toggleLock),
+        if (_isAdmin) _moreTile(ctx, Icons.admin_panel_settings, 'Room administration', _openAdminPanel),
+        _moreTile(ctx, Icons.emoji_events, 'Room ranking', _openRanking),
+      ])));
+  }
+
+  Future<void> _showRoomReport() async {
+    if (_seats.isEmpty) {
+      _toast('Report করার জন্য রুমে কোনো সদস্য সিটে নেই।');
+      return;
+    }
+    final members = _seats.values.toList();
+    final controller = TextEditingController();
+    String? targetId = members.first['user_id']?.toString();
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
+        title: const Text('Report Member'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: targetId,
+            decoration: const InputDecoration(labelText: 'Select member'),
+            items: members.map((member) => DropdownMenuItem<String>(
+              value: member['user_id']?.toString(),
+              child: Text((member['display_name'] ?? 'Member').toString(), overflow: TextOverflow.ellipsis),
+            )).toList(),
+            onChanged: (value) => refresh(() => targetId = value),
+          ),
+          TextField(controller: controller, maxLength: 300,
+            decoration: const InputDecoration(hintText: 'Describe the issue')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Submit')),
+        ],
+      )),
+    );
+    if (submitted == true && targetId != null && controller.text.trim().isNotEmpty) {
+      try {
+        await _db.reportRoomMember(
+          roomId: roomId,
+          userId: targetId!,
+          reason: controller.text.trim(),
+        );
+        _toast('Report জমা হয়েছে।');
+      } catch (e) { _toast('Report জমা হয়নি: $e'); }
+    }
+    controller.dispose();
   }
 
   Widget _moreTile(BuildContext ctx, IconData icon, String title, VoidCallback action) {
@@ -1147,22 +1402,20 @@ class _RoomScreenState extends State<RoomScreen> {
               children: [
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 220),
-                  width: 52,
-                  height: 52,
+                  width: 58,
+                  height: 58,
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(.10),
+                    color: const Color(0xFF091A2A).withOpacity(.94),
                     border: Border.all(
-                      color: speaking ? const Color(0xFF40FF9D) : Colors.white.withOpacity(.22),
-                      width: speaking ? 2.5 : 1,
+                      color: speaking ? const Color(0xFF40FF9D) : const Color(0xFFFFD66B),
+                      width: speaking ? 2.5 : 2,
                     ),
-                    boxShadow: speaking
-                        ? const [
-                            BoxShadow(color: Color(0xFF00FF88), blurRadius: 9, spreadRadius: 2),
-                            BoxShadow(color: Color(0x9900FF88), blurRadius: 18, spreadRadius: 3),
-                          ]
-                        : const [],
+                    boxShadow: [
+                      BoxShadow(color: const Color(0xFFFFC94A).withOpacity(.30), blurRadius: 8, spreadRadius: 1),
+                      if (speaking) const BoxShadow(color: Color(0xFF00FF88), blurRadius: 12, spreadRadius: 2),
+                    ],
                   ),
                   child: Stack(
                     clipBehavior: Clip.none,
@@ -1170,7 +1423,7 @@ class _RoomScreenState extends State<RoomScreen> {
                       Positioned.fill(
                         child: ClipOval(
                           child: profile == null
-                              ? const Center(child: Icon(Icons.chair_alt_rounded, color: mint, size: 30))
+                              ? CustomPaint(painter: RoyalThronePainter(isHost: number == 1))
                               : photo.isEmpty
                                   ? Container(
                                       color: const Color(0xFF704B79),
@@ -1198,7 +1451,7 @@ class _RoomScreenState extends State<RoomScreen> {
                             child: TweenAnimationBuilder<double>(
                               key: ValueKey(reaction['id']),
                               tween: Tween(begin: 0, end: 1),
-                              duration: const Duration(milliseconds: 2100),
+                              duration: Duration(milliseconds: _smoothMode ? 2100 : 1300),
                               curve: Curves.easeOut,
                               builder: (context, value, child) => Opacity(
                                 opacity: (1 - value).clamp(0.0, 1.0),
@@ -1224,20 +1477,14 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  profile == null ? '$number' : (name.isEmpty ? 'User' : name),
+                  profile == null ? (number == 1 ? 'Host' : 'No.$number') : (name.isEmpty ? 'User' : name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600),
                 ),
                 if (speaking)
-                  const Text(
-                    'Speaking',
-                    style: TextStyle(color: Color(0xFF62FFAC), fontSize: 8, fontWeight: FontWeight.bold),
-                  ),
+                  const Text('Speaking',
+                    style: TextStyle(color: Color(0xFF62FFAC), fontSize: 8, fontWeight: FontWeight.bold)),
               ],
             );
           },
@@ -1446,4 +1693,74 @@ class _RoomScreenState extends State<RoomScreen> {
     _chatScroll.dispose();
     super.dispose();
   }
+}
+
+
+class RoyalThronePainter extends CustomPainter {
+  final bool isHost;
+  RoyalThronePainter({required this.isHost});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gold = const Color(0xFFFFD66B);
+    final deepGold = const Color(0xFF9B5B12);
+    final red = const Color(0xFFB51222);
+    final fill = Paint()..style = PaintingStyle.fill;
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..color = gold;
+
+    final center = Offset(size.width / 2, size.height / 2);
+    canvas.drawCircle(center, size.width * .47, Paint()
+      ..color = const Color(0xFF07182A)
+      ..style = PaintingStyle.fill);
+    canvas.drawCircle(center, size.width * .46, stroke);
+    canvas.drawCircle(center, size.width * .40, Paint()
+      ..color = deepGold
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1);
+
+    final chairColor = isHost ? red : const Color(0xFFE8A72B);
+    fill.color = chairColor;
+    final back = RRect.fromRectAndRadius(
+      Rect.fromLTWH(size.width * .32, size.height * .28, size.width * .36, size.height * .39),
+      Radius.circular(size.width * .10),
+    );
+    canvas.drawRRect(back, fill);
+    canvas.drawRRect(back, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = gold);
+
+    // Crown points and ornate top rail.
+    final crown = Path()
+      ..moveTo(size.width * .28, size.height * .35)
+      ..lineTo(size.width * .25, size.height * .15)
+      ..lineTo(size.width * .39, size.height * .25)
+      ..lineTo(size.width * .50, size.height * .09)
+      ..lineTo(size.width * .61, size.height * .25)
+      ..lineTo(size.width * .75, size.height * .15)
+      ..lineTo(size.width * .72, size.height * .35)
+      ..close();
+    canvas.drawPath(crown, Paint()..color = gold);
+    canvas.drawPath(crown, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = deepGold);
+
+    // Arm rests and seat cushion.
+    final armPaint = Paint()..color = gold..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(size.width * .27, size.height * .43), Offset(size.width * .27, size.height * .70), armPaint);
+    canvas.drawLine(Offset(size.width * .73, size.height * .43), Offset(size.width * .73, size.height * .70), armPaint);
+    final cushion = RRect.fromRectAndRadius(
+      Rect.fromLTWH(size.width * .25, size.height * .57, size.width * .50, size.height * .18),
+      Radius.circular(size.width * .06),
+    );
+    canvas.drawRRect(cushion, Paint()..color = chairColor);
+    canvas.drawRRect(cushion, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = gold);
+    canvas.drawLine(Offset(size.width * .34, size.height * .74), Offset(size.width * .30, size.height * .86), armPaint);
+    canvas.drawLine(Offset(size.width * .66, size.height * .74), Offset(size.width * .70, size.height * .86), armPaint);
+    canvas.drawCircle(Offset(size.width * .50, size.height * .32), size.width * .035, Paint()..color = const Color(0xFFFFF0B4));
+  }
+
+  @override
+  bool shouldRepaint(covariant RoyalThronePainter oldDelegate) => oldDelegate.isHost != isHost;
 }
