@@ -194,15 +194,15 @@ class RoomDataService {
       throw Exception('ছবির সাইজ ৮ MB-এর কম হতে হবে।');
     }
 
-    String extension = image.name.split('.').last.toLowerCase();
+    String fileExtension = image.name.split('.').last.toLowerCase();
 
-    if (!['jpg', 'jpeg', 'png', 'webp'].contains(extension)) {
-      extension = 'jpg';
+    if (!['jpg', 'jpeg', 'png', 'webp'].contains(fileExtension)) {
+      fileExtension = 'jpg';
     }
 
     String contentType;
 
-    switch (extension) {
+    switch (fileExtension) {
       case 'png':
         contentType = 'image/png';
         break;
@@ -214,7 +214,7 @@ class RoomDataService {
     }
 
     final fileName =
-        '${DateTime.now().millisecondsSinceEpoch}.$extension';
+        '${DateTime.now().millisecondsSinceEpoch}.$fileExtension';
 
     final storagePath = '$userId/$roomId/$fileName';
 
