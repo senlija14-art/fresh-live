@@ -1318,7 +1318,7 @@ class _RoomScreenState extends State<RoomScreen> {
           accessMode = rawMode;
         }
       } catch (_) {
-        // Older rooms may store a plain Public/Private/Friends Only value.
+        // Keep compatibility with older plain-text room_mode values.
         accessMode = rawMode;
       }
     }
@@ -1326,18 +1326,27 @@ class _RoomScreenState extends State<RoomScreen> {
     if (!mounted) return;
     setState(() {
       _roomLocked = settings['is_locked'] == true;
-      _roomAnnouncement =
-          (settings['announcement'] ?? '').toString();
+      _roomAnnouncement = (settings['announcement'] ?? '').toString();
       _roomAccessMode = accessMode;
       _selectedPartyMode = partyMode;
       _selectedMicCount = micCount;
+
       if (micSeats.length != micCount) {
         micSeats = List<bool>.generate(
           micCount,
-          (index) => _seatProfiles[index + 1]?['user_id'] ==
+          (index) =>
+              _seatProfiles[index + 1]?['user_id'] ==
               RoomDataService.instance.currentUserId,
         );
       }
+      _mySeat = _seatProfiles.entries
+          .where((entry) =>
+              entry.key <= micCount &&
+              entry.value['user_id'] ==
+                  RoomDataService.instance.currentUserId)
+          .map((entry) => entry.key - 1)
+          .cast<int?>()
+          .firstWhere((value) => value != null, orElse: () => null);
     });
   }
 
@@ -1380,6 +1389,28 @@ class _RoomScreenState extends State<RoomScreen> {
       if (mounted) showMessage('Room Settings আপডেট হয়েছে।');
     } catch (e) {
       if (mounted) showMessage('Settings আপডেট হয়নি: $e');
+    }
+  }
+
+  Future<void> _saveSelectedRoomMode({
+    required String partyMode,
+    required int micCount,
+  }) async {
+    try {
+      await RoomDataService.instance.updateRoomMode(
+        roomId: _roomID,
+        partyMode: partyMode,
+        micCount: micCount,
+        accessMode: _roomAccessMode,
+      );
+      await _loadRoomSettings();
+      if (mounted) {
+        showMessage('Room Mode Supabase-এ সংরক্ষণ হয়েছে।');
+      }
+    } catch (e) {
+      if (mounted) {
+        showMessage('Room Mode সংরক্ষণ হয়নি: $e');
+      }
     }
   }
 
@@ -1707,13 +1738,7 @@ class _RoomScreenState extends State<RoomScreen> {
       return;
     }
 
-    final encodedMode = jsonEncode({
-      'access_mode': _roomAccessMode,
-      'party_mode': result['party_mode'],
-      'mic_count': newCount,
-    });
-
-    await _updateSettings(roomMode: encodedMode);
+    await _saveSelectedRoomMode(\n      partyMode: result['party_mode'] as String,\n      micCount: newCount,\n    );
   }
 
   Future<void> _openRoomTheme() async {
