@@ -3334,7 +3334,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     physics: const NeverScrollableScrollPhysics(),
                     padding: EdgeInsets.zero,
                     itemCount: micSeats.length,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: seatColumns,
                       mainAxisExtent: seatHeight,
                       crossAxisSpacing: 2,
@@ -3362,7 +3362,7 @@ class _RoomScreenState extends State<RoomScreen> {
                                   width: 48,
                                   height: 47,
                                   child: profile == null
-                                      ? const Center(
+                                      ? Center(
                                           child: CustomPaint(
                                             size: const Size(58, 58),
                                             painter: _EmptySeatChairPainter(isHost: seatNumber == 1),
