@@ -1339,14 +1339,15 @@ class _RoomScreenState extends State<RoomScreen> {
               RoomDataService.instance.currentUserId,
         );
       }
-      _mySeat = _seatProfiles.entries
-          .where((entry) =>
-              entry.key <= micCount &&
-              entry.value['user_id'] ==
-                  RoomDataService.instance.currentUserId)
-          .map((entry) => entry.key - 1)
-          .cast<int?>()
-          .firstWhere((value) => value != null, orElse: () => null);
+      _mySeat = null;
+      final currentUserId = RoomDataService.instance.currentUserId;
+      for (final entry in _seatProfiles.entries) {
+        if (entry.key <= micCount &&
+            entry.value['user_id'] == currentUserId) {
+          _mySeat = entry.key - 1;
+          break;
+        }
+      }
     });
   }
 
@@ -1738,7 +1739,10 @@ class _RoomScreenState extends State<RoomScreen> {
       return;
     }
 
-    await _saveSelectedRoomMode(\n      partyMode: result['party_mode'] as String,\n      micCount: newCount,\n    );
+    await _saveSelectedRoomMode(
+      partyMode: result['party_mode'] as String,
+      micCount: newCount,
+    );
   }
 
   Future<void> _openRoomTheme() async {
