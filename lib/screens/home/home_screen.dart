@@ -412,23 +412,27 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: lightGreen,
-      body: IndexedStack(
-        index: selectedBottom,
+      body: Stack(
         children: [
-          _buildHomePage(),
-          const GameCenterScreen(),
-          _buildSimplePage('Discover', Icons.explore),
-          const MessageScreen(),
-          const ProfileScreen(),
+          IndexedStack(
+            index: selectedBottom,
+            children: [
+              _buildHomePage(),
+              const GameCenterScreen(),
+              _buildSimplePage('Discover', Icons.explore),
+              const MessageScreen(),
+              const ProfileScreen(),
+            ],
+          ),
+          if (widget.miniVoiceMode)
+            Positioned(
+              right: 18,
+              bottom: 18,
+              child: _buildCircularMiniVoiceBubble(),
+            ),
         ],
       ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (widget.miniVoiceMode) _buildMiniVoiceBar(),
-          _buildBottomNavigation(),
-        ],
-      ),
+      bottomNavigationBar: _buildBottomNavigation(),
     );
   }
 
@@ -1225,6 +1229,65 @@ class _HomeScreenState extends State<HomeScreen> {
         return fallback;
       },
       errorBuilder: (context, error, stackTrace) => fallback,
+    );
+  }
+
+  Widget _buildCircularMiniVoiceBubble() {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: widget.onMiniVoiceReturn,
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: 66,
+          height: 66,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0xFF063C2B),
+            border: Border.all(color: brightGreen, width: 3),
+            boxShadow: const [
+              BoxShadow(color: Color(0x9919D66B), blurRadius: 16, spreadRadius: 2),
+            ],
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 30),
+              Positioned(
+                right: 1,
+                bottom: 1,
+                child: Container(
+                  width: 23,
+                  height: 23,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF19D66B),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.mic, color: Colors.white, size: 14),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                top: 0,
+                child: GestureDetector(
+                  onTap: widget.onMiniVoiceExit == null
+                      ? null
+                      : () => widget.onMiniVoiceExit!.call(),
+                  child: Container(
+                    width: 20,
+                    height: 20,
+                    decoration: const BoxDecoration(
+                      color: Colors.redAccent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.close, color: Colors.white, size: 13),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
