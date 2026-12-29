@@ -188,6 +188,77 @@ class _HomeScreenState extends State<HomeScreen> {
     }).toList();
   }
 
+  bool _openingMyRoom = false;
+
+  /// Opens the current user's already-created room.
+  /// A new room is created only when no owned room exists.
+  Future<void> _openMyRoomOrCreate() async {
+    if (_openingMyRoom) return;
+
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null || userId.isEmpty) {
+      _showMessage('প্রথমে লগইন করুন।');
+      return;
+    }
+
+    setState(() => _openingMyRoom = true);
+
+    try {
+      // Query all rooms directly; do not use the Home list because that
+      // list intentionally hides rooms without recent active members.
+      final data = await RoomDataService.instance.getLiveRooms();
+
+      final ownedRooms = data.where((row) {
+        return (row['owner_id'] ?? '').toString() == userId &&
+            (row['room_id'] ?? '').toString().trim().isNotEmpty;
+      }).toList();
+
+      if (ownedRooms.isNotEmpty) {
+        // Prefer the most recently created room when the user owns more
+        // than one, while remaining compatible with rows without created_at.
+        ownedRooms.sort((a, b) {
+          final aDate = DateTime.tryParse(
+            (a['created_at'] ?? '').toString(),
+          );
+          final bDate = DateTime.tryParse(
+            (b['created_at'] ?? '').toString(),
+          );
+          if (aDate == null && bDate == null) return 0;
+          if (aDate == null) return 1;
+          if (bDate == null) return -1;
+          return bDate.compareTo(aDate);
+        });
+
+        final row = ownedRooms.first;
+        final roomId = (row['room_id'] ?? '').toString().trim();
+        final roomName =
+            (row['room_name'] ?? row['name'] ?? 'Fresh Live Room')
+                .toString();
+        final seats = int.tryParse(
+              (row['seat_count'] ?? 12).toString(),
+            ) ??
+            12;
+
+        if (!mounted) return;
+        await _joinRoom({
+          'roomID': roomId,
+          'name': roomName,
+          'seats': seats,
+        });
+      } else {
+        if (!mounted) return;
+        await _openCreateRoom();
+      }
+    } catch (error) {
+      debugPrint('Open my room error: $error');
+      _showMessage('আপনার রুম খুঁজে পাওয়া যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।');
+    } finally {
+      if (mounted) {
+        setState(() => _openingMyRoom = false);
+      }
+    }
+  }
+
   Future<void> _openCreateRoom() async {
     final result = await Navigator.push<Map<String, dynamic>>(
       context,
@@ -443,7 +514,30 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             );
           }),
-          const SizedBox(width: 5),
+          const SizedBox(width: 3),
+          IconButton(
+            tooltip: 'আমার রুম',
+            onPressed: _openingMyRoom ? null : _openMyRoomOrCreate,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(
+              minWidth: 38,
+              minHeight: 38,
+            ),
+            icon: _openingMyRoom
+                ? const SizedBox(
+                    width: 19,
+                    height: 19,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: white,
+                    ),
+                  )
+                : const Icon(
+                    Icons.home_rounded,
+                    color: white,
+                    size: 24,
+                  ),
+          ),
           IconButton(
             onPressed: _openSearch,
             padding: EdgeInsets.zero,
