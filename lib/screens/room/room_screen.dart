@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -20,7 +21,7 @@ class RoomScreen extends StatefulWidget {
     super.key,
     this.roomName = 'Fresh Live',
     this.roomID = '',
-    this.seatCount = 8,
+    this.seatCount = 20,
   });
 
   @override
@@ -31,6 +32,8 @@ class _RoomScreenState extends State<RoomScreen> {
   static const Color purple = Color(0xFFB85AE8);
   static const Color mint = Color(0xFF9EF4D7);
   static const Color glass = Color(0x66201828);
+
+  int get _seatTotal => widget.seatCount < 20 ? 20 : widget.seatCount;
 
   String get roomId {
     if (widget.roomID.trim().isNotEmpty) return widget.roomID.trim();
@@ -898,7 +901,7 @@ class _RoomScreenState extends State<RoomScreen> {
       builder: (ctx) => SafeArea(child: Wrap(children: [
         ListTile(title: const Text('Seat Tools', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
         ListTile(leading: const Icon(Icons.mic, color: mint), title: const Text('Take an available seat'),
-          onTap: () { Navigator.pop(ctx); final free = List.generate(widget.seatCount, (i) => i + 1).firstWhere((n) => !_seats.containsKey(n), orElse: () => -1); if (free < 0) _toast('কোনো খালি সিট নেই।'); else _takeSeat(free); }),
+          onTap: () { Navigator.pop(ctx); final free = List.generate(_seatTotal, (i) => i + 1).firstWhere((n) => !_seats.containsKey(n), orElse: () => -1); if (free < 0) _toast('কোনো খালি সিট নেই।'); else _takeSeat(free); }),
         ListTile(leading: const Icon(Icons.exit_to_app, color: Colors.orange), title: const Text('Leave my seat'),
           onTap: () { Navigator.pop(ctx); if (_mySeat > 0) _leaveSeat(); else _toast('আপনি কোনো সিটে বসেননি।'); }),
       ])),
@@ -918,7 +921,7 @@ class _RoomScreenState extends State<RoomScreen> {
     final occupied = _seats.length;
     showDialog<void>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('Room Counter'),
-      content: Text('Occupied seats: $occupied / ${widget.seatCount}'),
+      content: Text('Occupied seats: $occupied / ${_seatTotal}'),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
     ));
   }
@@ -1407,14 +1410,25 @@ class _RoomScreenState extends State<RoomScreen> {
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: const Color(0xFF091A2A).withOpacity(.94),
+                    color: const Color(0xFF160D12).withOpacity(.96),
                     border: Border.all(
-                      color: speaking ? const Color(0xFF40FF9D) : const Color(0xFFFFD66B),
+                      color: speaking
+                          ? const Color(0xFF40FF9D)
+                          : const Color(0xFFFFD66B),
                       width: speaking ? 2.5 : 2,
                     ),
                     boxShadow: [
-                      BoxShadow(color: const Color(0xFFFFC94A).withOpacity(.30), blurRadius: 8, spreadRadius: 1),
-                      if (speaking) const BoxShadow(color: Color(0xFF00FF88), blurRadius: 12, spreadRadius: 2),
+                      BoxShadow(
+                        color: const Color(0xFFFFC94A).withOpacity(.32),
+                        blurRadius: 9,
+                        spreadRadius: 1,
+                      ),
+                      if (speaking)
+                        const BoxShadow(
+                          color: Color(0xFF00FF88),
+                          blurRadius: 12,
+                          spreadRadius: 2,
+                        ),
                     ],
                   ),
                   child: Stack(
@@ -1423,16 +1437,27 @@ class _RoomScreenState extends State<RoomScreen> {
                       Positioned.fill(
                         child: ClipOval(
                           child: profile == null
-                              ? CustomPaint(painter: RoyalThronePainter(isHost: number == 1))
+                              ? Image.asset(
+                                  'assets/images/royal_seat.png',
+                                  fit: BoxFit.cover,
+                                )
                               : photo.isEmpty
                                   ? Container(
                                       color: const Color(0xFF704B79),
-                                      child: const Icon(Icons.person, color: Colors.white, size: 27),
+                                      child: const Icon(
+                                        Icons.person,
+                                        color: Colors.white,
+                                        size: 27,
+                                      ),
                                     )
                                   : Image.network(
                                       photo,
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white),
+                                      errorBuilder: (_, __, ___) =>
+                                          const Icon(
+                                        Icons.person,
+                                        color: Colors.white,
+                                      ),
                                     ),
                         ),
                       ),
@@ -1451,22 +1476,32 @@ class _RoomScreenState extends State<RoomScreen> {
                             child: TweenAnimationBuilder<double>(
                               key: ValueKey(reaction['id']),
                               tween: Tween(begin: 0, end: 1),
-                              duration: Duration(milliseconds: _smoothMode ? 2100 : 1300),
+                              duration: Duration(
+                                milliseconds: _smoothMode ? 2100 : 1300,
+                              ),
                               curve: Curves.easeOut,
                               builder: (context, value, child) => Opacity(
                                 opacity: (1 - value).clamp(0.0, 1.0),
                                 child: Transform.translate(
                                   offset: Offset(offset * value, -58 * value),
                                   child: Transform.rotate(
-                                    angle: (value * 0.45) * (entry.key.isEven ? 1 : -1),
+                                    angle: (value * 0.45) *
+                                        (entry.key.isEven ? 1 : -1),
                                     child: child,
                                   ),
                                 ),
                               ),
-                              child: Text(reaction['emoji'].toString(),
-                                style: const TextStyle(fontSize: 27, shadows: [
-                                  Shadow(color: Colors.black54, blurRadius: 5),
-                                ]),
+                              child: Text(
+                                reaction['emoji'].toString(),
+                                style: const TextStyle(
+                                  fontSize: 27,
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black54,
+                                      blurRadius: 5,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -1477,14 +1512,53 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  profile == null ? (number == 1 ? 'Host' : 'No.$number') : (name.isEmpty ? 'User' : name),
+                  profile == null
+                      ? (number == 1 ? 'Host' : 'No.$number')
+                      : (name.isEmpty ? 'User' : name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: const Color(0xAA251018),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0x66FFD66B),
+                      width: .6,
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.favorite, color: Color(0xFFFF4F91), size: 10),
+                      SizedBox(width: 3),
+                      Text(
+                        '0',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 if (speaking)
-                  const Text('Speaking',
-                    style: TextStyle(color: Color(0xFF62FFAC), fontSize: 8, fontWeight: FontWeight.bold)),
+                  const Text(
+                    'Speaking',
+                    style: TextStyle(
+                      color: Color(0xFF62FFAC),
+                      fontSize: 8,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
               ],
             );
           },
@@ -1494,34 +1568,73 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Widget _buildSeats() {
-    return Column(children: [
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(color: const Color(0xCC005C4A), borderRadius: BorderRadius.circular(22)),
-          child: const Text('🎁  0', style: TextStyle(color: Colors.amber, fontSize: 13, fontWeight: FontWeight.bold)),
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xCC005C4A),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: const Text(
+                '🎁  0',
+                style: TextStyle(
+                  color: Colors.amber,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const Text(
+              'No one',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            _glassButton(
+              Icons.bar_chart,
+              () => _toast('Room statistics'),
+            ),
+          ],
         ),
-        const Text('No one', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-        _glassButton(Icons.bar_chart, () => _toast('Room statistics')),
-      ]),
-      const SizedBox(height: 20),
-      Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-        _seatWidget(1), _seatWidget(2), _seatWidget(3), _seatWidget(4),
-      ]),
-      const SizedBox(height: 22),
-      Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-        _seatWidget(5), _seatWidget(6), _seatWidget(7), _seatWidget(8),
-      ]),
-      if (_mySeat > 0)
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: _leaveSeat,
-            icon: const Icon(Icons.exit_to_app, color: Colors.orangeAccent, size: 16),
-            label: const Text('Leave seat', style: TextStyle(color: Colors.orangeAccent)),
+        const SizedBox(height: 16),
+        for (int row = 0; row < (_seatTotal / 5).ceil(); row++) ...[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (int col = 0; col < 5; col++)
+                if (row * 5 + col < _seatTotal)
+                  _seatWidget(row * 5 + col + 1)
+                else
+                  const SizedBox(width: 62),
+            ],
           ),
-        ),
-    ]);
+          if (row < (_seatTotal / 5).ceil() - 1)
+            const SizedBox(height: 13),
+        ],
+        if (_mySeat > 0)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _leaveSeat,
+              icon: const Icon(
+                Icons.exit_to_app,
+                color: Colors.orangeAccent,
+                size: 16,
+              ),
+              label: const Text(
+                'Leave seat',
+                style: TextStyle(color: Colors.orangeAccent),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _buildRoomText() {
@@ -1702,65 +1815,147 @@ class RoyalThronePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final gold = const Color(0xFFFFD66B);
-    final deepGold = const Color(0xFF9B5B12);
-    final red = const Color(0xFFB51222);
-    final fill = Paint()..style = PaintingStyle.fill;
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..color = gold;
+    final c = size.width;
+    final center = Offset(c / 2, c / 2);
+    final gold = const Color(0xFFFFD978);
+    final brightGold = const Color(0xFFFFE9A6);
+    final darkGold = const Color(0xFF8C4B0B);
+    final chair = isHost
+        ? const Color(0xFFB20D28)
+        : const Color(0xFFE7A928);
 
-    final center = Offset(size.width / 2, size.height / 2);
-    canvas.drawCircle(center, size.width * .47, Paint()
-      ..color = const Color(0xFF07182A)
-      ..style = PaintingStyle.fill);
-    canvas.drawCircle(center, size.width * .46, stroke);
-    canvas.drawCircle(center, size.width * .40, Paint()
-      ..color = deepGold
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1);
-
-    final chairColor = isHost ? red : const Color(0xFFE8A72B);
-    fill.color = chairColor;
-    final back = RRect.fromRectAndRadius(
-      Rect.fromLTWH(size.width * .32, size.height * .28, size.width * .36, size.height * .39),
-      Radius.circular(size.width * .10),
+    // Dark circular seat face and double gold rim.
+    canvas.drawCircle(center, c * .49, Paint()..color = const Color(0xFF170D10));
+    canvas.drawCircle(
+      center,
+      c * .475,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = c * .035
+        ..color = gold,
     );
-    canvas.drawRRect(back, fill);
-    canvas.drawRRect(back, Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..color = gold);
+    canvas.drawCircle(
+      center,
+      c * .425,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = c * .012
+        ..color = darkGold,
+    );
 
-    // Crown points and ornate top rail.
+    // Dotted inner ring like the supplied seat reference.
+    final dotPaint = Paint()..color = const Color(0xFFFFE8C0);
+    for (int i = 0; i < 44; i++) {
+      final angle = (i * 2 * 3.141592653589793) / 44;
+      final point = Offset(
+        center.dx + c * .385 * math.cos(angle),
+        center.dy + c * .385 * math.sin(angle),
+      );
+      canvas.drawCircle(point, c * .012, dotPaint);
+    }
+
+    // Throne back, curved shoulders and ornate arms.
+    final back = Path()
+      ..moveTo(c * .31, c * .66)
+      ..lineTo(c * .27, c * .39)
+      ..cubicTo(c * .20, c * .30, c * .26, c * .18, c * .36, c * .22)
+      ..cubicTo(c * .40, c * .10, c * .47, c * .15, c * .50, c * .08)
+      ..cubicTo(c * .54, c * .15, c * .61, c * .10, c * .64, c * .22)
+      ..cubicTo(c * .75, c * .18, c * .80, c * .30, c * .73, c * .39)
+      ..lineTo(c * .69, c * .66)
+      ..close();
+    canvas.drawPath(back, Paint()..color = chair);
+    canvas.drawPath(
+      back,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = c * .035
+        ..color = gold,
+    );
+
+    // Crown points and jewels.
     final crown = Path()
-      ..moveTo(size.width * .28, size.height * .35)
-      ..lineTo(size.width * .25, size.height * .15)
-      ..lineTo(size.width * .39, size.height * .25)
-      ..lineTo(size.width * .50, size.height * .09)
-      ..lineTo(size.width * .61, size.height * .25)
-      ..lineTo(size.width * .75, size.height * .15)
-      ..lineTo(size.width * .72, size.height * .35)
+      ..moveTo(c * .29, c * .34)
+      ..lineTo(c * .27, c * .20)
+      ..lineTo(c * .39, c * .27)
+      ..lineTo(c * .50, c * .11)
+      ..lineTo(c * .61, c * .27)
+      ..lineTo(c * .73, c * .20)
+      ..lineTo(c * .71, c * .34)
       ..close();
     canvas.drawPath(crown, Paint()..color = gold);
-    canvas.drawPath(crown, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = deepGold);
-
-    // Arm rests and seat cushion.
-    final armPaint = Paint()..color = gold..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(size.width * .27, size.height * .43), Offset(size.width * .27, size.height * .70), armPaint);
-    canvas.drawLine(Offset(size.width * .73, size.height * .43), Offset(size.width * .73, size.height * .70), armPaint);
-    final cushion = RRect.fromRectAndRadius(
-      Rect.fromLTWH(size.width * .25, size.height * .57, size.width * .50, size.height * .18),
-      Radius.circular(size.width * .06),
+    canvas.drawPath(
+      crown,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = c * .018
+        ..color = darkGold,
     );
-    canvas.drawRRect(cushion, Paint()..color = chairColor);
-    canvas.drawRRect(cushion, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = gold);
-    canvas.drawLine(Offset(size.width * .34, size.height * .74), Offset(size.width * .30, size.height * .86), armPaint);
-    canvas.drawLine(Offset(size.width * .66, size.height * .74), Offset(size.width * .70, size.height * .86), armPaint);
-    canvas.drawCircle(Offset(size.width * .50, size.height * .32), size.width * .035, Paint()..color = const Color(0xFFFFF0B4));
+
+    // Decorative curls along the crown.
+    final curlPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = c * .035
+      ..strokeCap = StrokeCap.round
+      ..color = brightGold;
+    for (final x in [.34, .42, .58, .66]) {
+      canvas.drawArc(
+        Rect.fromCircle(center: Offset(c * x, c * .30), radius: c * .045),
+        0.2,
+        4.8,
+        false,
+        curlPaint,
+      );
+    }
+    canvas.drawCircle(
+      Offset(c * .50, c * .20),
+      c * .035,
+      Paint()..color = const Color(0xFFFFF4C7),
+    );
+
+    // Seat cushion and curved arm rests.
+    final arms = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = c * .075
+      ..strokeCap = StrokeCap.round
+      ..color = gold;
+    canvas.drawLine(Offset(c * .30, c * .47), Offset(c * .24, c * .68), arms);
+    canvas.drawLine(Offset(c * .70, c * .47), Offset(c * .76, c * .68), arms);
+
+    final cushion = RRect.fromRectAndRadius(
+      Rect.fromLTWH(c * .25, c * .55, c * .50, c * .19),
+      Radius.circular(c * .07),
+    );
+    canvas.drawRRect(cushion, Paint()..color = chair);
+    canvas.drawRRect(
+      cushion,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = c * .035
+        ..color = brightGold,
+    );
+
+    final base = Path()
+      ..moveTo(c * .29, c * .73)
+      ..quadraticBezierTo(c * .50, c * .83, c * .71, c * .73)
+      ..lineTo(c * .66, c * .84)
+      ..quadraticBezierTo(c * .50, c * .91, c * .34, c * .84)
+      ..close();
+    canvas.drawPath(base, Paint()..color = darkGold);
+    canvas.drawPath(
+      base,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = c * .025
+        ..color = gold,
+    );
+
+    canvas.drawLine(Offset(c * .35, c * .82), Offset(c * .31, c * .90), arms);
+    canvas.drawLine(Offset(c * .65, c * .82), Offset(c * .69, c * .90), arms);
   }
 
+
   @override
-  bool shouldRepaint(covariant RoyalThronePainter oldDelegate) => oldDelegate.isHost != isHost;
+  bool shouldRepaint(covariant RoyalThronePainter oldDelegate) =>
+      oldDelegate.isHost != isHost;
 }
