@@ -41,8 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int selectedTop = 1;
   int selectedCountry = 0;
   int selectedBottom = 0;
-  double _miniBubbleRight = 18;
-  double _miniBubbleBottom = 18;
+  Offset _miniVoiceDragOffset = Offset.zero;
 
   String searchQuery = '';
   bool _roomsLoading = true;
@@ -430,21 +429,22 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           if (widget.miniVoiceMode)
             Positioned(
-              right: _miniBubbleRight,
-              bottom: _miniBubbleBottom,
-              child: GestureDetector(
-                onPanUpdate: (details) {
-                  final size = MediaQuery.of(context).size;
-                  setState(() {
-                    _miniBubbleRight = (_miniBubbleRight - details.delta.dx)
-                        .clamp(8.0, size.width > 82 ? size.width - 74 : 8.0)
-                        .toDouble();
-                    _miniBubbleBottom = (_miniBubbleBottom - details.delta.dy)
-                        .clamp(8.0, size.height > 150 ? size.height - 142 : 8.0)
-                        .toDouble();
-                  });
-                },
-                child: _buildCircularMiniVoiceBubble(),
+              right: 18,
+              bottom: 18,
+              child: Transform.translate(
+                offset: _miniVoiceDragOffset,
+                child: GestureDetector(
+                  onPanUpdate: (details) {
+                    setState(() {
+                      final screen = MediaQuery.of(context).size;
+                      _miniVoiceDragOffset = Offset(
+                        (_miniVoiceDragOffset.dx + details.delta.dx).clamp(-screen.width + 90, screen.width - 90).toDouble(),
+                        (_miniVoiceDragOffset.dy + details.delta.dy).clamp(-screen.height + 150, screen.height - 150).toDouble(),
+                      );
+                    });
+                  },
+                  child: _buildCircularMiniVoiceBubble(),
+                ),
               ),
             ),
         ],
@@ -1256,8 +1256,8 @@ class _HomeScreenState extends State<HomeScreen> {
         onTap: widget.onMiniVoiceReturn,
         customBorder: const CircleBorder(),
         child: Container(
-          width: 66,
-          height: 66,
+          width: 68,
+          height: 68,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: const Color(0xFF063C2B),
@@ -1269,25 +1269,28 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              if (widget.miniVoicePhotoUrl.trim().isNotEmpty)
-                ClipOval(
-                  child: Image.network(
-                    widget.miniVoicePhotoUrl,
-                    width: 60,
-                    height: 60,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const Icon(
-                      Icons.graphic_eq_rounded,
-                      color: Colors.white,
-                      size: 30,
-                    ),
-                  ),
-                )
-              else
-                const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 30),
+              ClipOval(
+                child: widget.miniVoicePhotoUrl.trim().isNotEmpty
+                    ? Image.network(
+                        widget.miniVoicePhotoUrl,
+                        width: 62,
+                        height: 62,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.graphic_eq_rounded,
+                          color: Colors.white,
+                          size: 30,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.graphic_eq_rounded,
+                        color: Colors.white,
+                        size: 30,
+                      ),
+              ),
               Positioned(
-                right: 1,
-                bottom: 1,
+                right: 0,
+                bottom: 0,
                 child: Container(
                   width: 23,
                   height: 23,
@@ -1302,6 +1305,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 left: 0,
                 top: 0,
                 child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: widget.onMiniVoiceExit == null
                       ? null
                       : () => widget.onMiniVoiceExit!.call(),
