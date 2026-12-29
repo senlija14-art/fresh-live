@@ -16,12 +16,14 @@ class RoomScreen extends StatefulWidget {
   final String roomName;
   final String roomID;
   final int seatCount;
+  final void Function(Future<void> Function() exitRoom, String photoUrl)? onMinimize;
 
   const RoomScreen({
     super.key,
     this.roomName = 'Fresh Live',
     this.roomID = '',
     this.seatCount = 20,
+    this.onMinimize,
   });
 
   @override
@@ -467,6 +469,14 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     } catch (e) {
       _toast('Speaker পরিবর্তন হয়নি: $e');
     }
+  }
+
+  void _minimizeRoom() {
+    if (widget.onMinimize != null) {
+      widget.onMinimize!(_leaveRoom, _myPhoto);
+      return;
+    }
+    if (mounted) setState(() => _isMinimized = true);
   }
 
   Future<void> _sendChat() async {
@@ -1129,9 +1139,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     crossAxisCount: 5,
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 20,
-                    crossAxisSpacing: 6,
-                    childAspectRatio: .72,
+                    mainAxisSpacing: 13,
+                    crossAxisSpacing: 3,
+                    childAspectRatio: .82,
                     children: [
                       _roomToolItem(Icons.dashboard_customize, 'Room Mode', () { Navigator.pop(ctx); _chooseRoomMode(); }),
                       _roomToolItem(Icons.card_giftcard, 'Red Packet', () { Navigator.pop(ctx); _openRedPacket(); }),
@@ -1157,9 +1167,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     crossAxisCount: 4,
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 18,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: .82,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 5,
+                    childAspectRatio: .90,
                     children: [
                       _roomToolItem(Icons.casino, 'Lucky Number', () { Navigator.pop(ctx); _showLuckyNumber(); }),
                       _roomToolItem(Icons.flag, 'Launch Event', () { Navigator.pop(ctx); _launchRoomEvent(); }),
@@ -1226,17 +1236,36 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       width: (MediaQuery.of(context).size.width - 54) / 5,
       child: InkWell(
         onTap: onTap,
-        child: Column(children: [
-          Container(
-            width: 58, height: 58,
-            decoration: const BoxDecoration(color: Color(0xFF202024), shape: BoxShape.circle),
-            child: Icon(icon, color: Colors.white, size: 29),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 1),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF202024),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: Colors.white, size: 22),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 9,
+                  height: 1.05,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(label, textAlign: TextAlign.center, maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white70, fontSize: 10.5)),
-        ]),
+        ),
       ),
     );
   }
@@ -1959,10 +1988,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     _miniPanelButton(
                       Icons.picture_in_picture_alt_rounded,
                       () {
-                        setState(() {
-                          _isMinimized = true;
-                          _showForYou = false;
-                        });
+                        if (mounted) setState(() => _showForYou = false);
+                        _minimizeRoom();
                       },
                       tooltip: 'Minimize room',
                     ),
@@ -2327,6 +2354,28 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                                     ),
                         ),
                       ),
+                      if (speaking)
+                        Positioned(
+                          right: -3,
+                          bottom: -3,
+                          child: Container(
+                            width: 19,
+                            height: 19,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF16C879),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 1.2),
+                              boxShadow: const [
+                                BoxShadow(color: Color(0x6600FF88), blurRadius: 5),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.mic_rounded,
+                              color: Colors.white,
+                              size: 11,
+                            ),
+                          ),
+                        ),
                       ..._floatingReactions
                           .where((reaction) => reaction['seat'] == number)
                           .toList()
@@ -2394,9 +2443,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     ],
                   ),
                 ),
-                if (speaking)
-                  const Text('Speaking',
-                    style: TextStyle(color: Color(0xFF62FFAC), fontSize: 8, fontWeight: FontWeight.bold)),
               ],
             );
           },
