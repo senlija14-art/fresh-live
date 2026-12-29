@@ -9,8 +9,8 @@ import '../../services/room_data_service.dart';
 import '../../services/zego_service.dart';
 import '../../game/game_center_screen.dart';
 
-/// Fresh Live room screen. This file keeps the existing Zego service API.
-/// In-app compact view is included here; Android floating overlay is a later step.
+/// Fresh Live room screen redesigned to follow the supplied purple-flower
+/// seaside reference. ZegoService is intentionally used without changing it.
 class RoomScreen extends StatefulWidget {
   final String roomName;
   final String roomID;
@@ -52,6 +52,8 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _leaving = false;
   bool _muted = false;
   bool _roomMuted = false;
+  bool _micBusy = false;
+  String _displayRoomName = ''; 
   bool _speakerOn = true;
   bool _isOwner = false;
   bool _isAdmin = false;
@@ -69,7 +71,6 @@ class _RoomScreenState extends State<RoomScreen> {
   String _myPhoto = '';
   String _myPublicId = '—';
   String _roomBackground = '';
-  String _roomDisplayName = '';
   String _announcement = 'Welcome to the party';
   int _mySeat = -1;
   int _coins = 0;
@@ -89,6 +90,7 @@ class _RoomScreenState extends State<RoomScreen> {
     _roomSeatCount = _availableSeatModes.contains(widget.seatCount)
         ? widget.seatCount
         : 20;
+    _displayRoomName = widget.roomName;
     _start();
   }
 
@@ -114,8 +116,8 @@ class _RoomScreenState extends State<RoomScreen> {
 
       final room = await _db.getLiveRoom(roomId);
       _roomBackground = room?['room_image_url']?.toString() ?? '';
-      _roomDisplayName = (room?['room_name'] ?? widget.roomName).toString().trim();
-      if (_roomDisplayName.isEmpty) _roomDisplayName = 'Fresh Live';
+      final savedRoomName = (room?['room_name'] ?? '').toString().trim();
+      if (savedRoomName.isNotEmpty) _displayRoomName = savedRoomName;
 
       final settings = await _db.getRoomSettings(roomId);
       if (settings != null) {
@@ -369,6 +371,7 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _toggleMic() async {
+    if (_micBusy || _leaving) return;
     if (_roomMuted) {
       _toast('Room Admin আপনার মাইক বন্ধ রেখেছেন।');
       return;
@@ -377,28 +380,37 @@ class _RoomScreenState extends State<RoomScreen> {
       _toast('আগে একটি মাইক সিটে বসুন।');
       return;
     }
+
+    setState(() => _micBusy = true);
     try {
-      if (!ZegoService.instance.isPublishing) {
-        final permission = await Permission.microphone.request();
-        if (!permission.isGranted) {
-          _toast('Microphone permission প্রয়োজন।');
-          return;
-        }
-        if (!ZegoService.instance.isJoined) {
-          _toast('Zego Voice সংযোগ পাওয়া যাচ্ছে না।');
-          return;
-        }
-        await ZegoService.instance.startTalking();
-        await ZegoService.instance.setMicrophoneMuted(false);
-        if (mounted) setState(() => _muted = false);
+      final permission = await Permission.microphone.request();
+      if (!permission.isGranted) {
+        _toast('Microphone permission প্রয়োজন।');
+        return;
+      }
+      if (!ZegoService.instance.isJoined) {
+        _toast('Zego Voice সংযোগ পাওয়া যাচ্ছে না।');
         return;
       }
 
-      final next = !_muted;
-      await ZegoService.instance.setMicrophoneMuted(next);
-      if (mounted) setState(() => _muted = next);
+      // Muting/unmuting is serialized to avoid rapid taps leaving the
+      // UI and Zego publishing state out of sync.
+      if (_muted) {
+        if (!ZegoService.instance.isPublishing) {
+          await ZegoService.instance.startTalking();
+        }
+        await ZegoService.instance.setMicrophoneMuted(false);
+        if (mounted) setState(() => _muted = false);
+      } else {
+        if (ZegoService.instance.isPublishing) {
+          await ZegoService.instance.setMicrophoneMuted(true);
+        }
+        if (mounted) setState(() => _muted = true);
+      }
     } catch (e) {
       _toast('মাইক পরিবর্তন হয়নি: $e');
+    } finally {
+      if (mounted) setState(() => _micBusy = false);
     }
   }
 
@@ -1370,7 +1382,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     children: [
                       Text(_myName, maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                      Text(_roomDisplayName.isEmpty ? widget.roomName : _roomDisplayName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      Text(_displayRoomName.isEmpty ? widget.roomName : _displayRoomName, maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white70, fontSize: 10)),
                       Text(_mySeat > 0 ? 'Voice connected • Seat $_mySeat' : 'Room connected',
                         maxLines: 1, style: const TextStyle(color: mint, fontSize: 9)),
@@ -1717,60 +1729,39 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Widget _buildTop() {
-    final displayRoomName = _roomDisplayName.isEmpty ? widget.roomName : _roomDisplayName;
+    final title = _displayRoomName.trim().isEmpty ? widget.roomName : _displayRoomName;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 5, 8, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+      child: Row(
         children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 5),
-            child: Row(
-              children: [
-                const Icon(Icons.meeting_room, color: mint, size: 15),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    displayRoomName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
+          _miniPanelButton(
+            Icons.power_settings_new,
+            _showPowerOptions,
+            tooltip: 'Power / Room options',
           ),
-          Row(children: [
-            Expanded(
-              child: InkWell(
-                onTap: () => _showMember({
-                  'display_name': _myName, 'photo_url': _myPhoto, 'public_id': _myPublicId,
-                  'user_id': _db.currentUserId,
-                }),
-                child: Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: BoxDecoration(color: glass, borderRadius: BorderRadius.circular(14)),
-                  child: Row(children: [
-                    CircleAvatar(radius: 20, backgroundImage: _myPhoto.isEmpty ? null : NetworkImage(_myPhoto),
-                      child: _myPhoto.isEmpty ? const Icon(Icons.person) : null),
-                    const SizedBox(width: 9),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(_myName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
-                      Text('ID : $_myPublicId', style: const TextStyle(color: Colors.white70, fontSize: 10)),
-                    ])),
-                  ]),
+          const Spacer(),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * .62),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+              decoration: BoxDecoration(
+                color: glass,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: Colors.white.withOpacity(.22)),
+              ),
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.right,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
             ),
-            const SizedBox(width: 5),
-            _miniPanelButton(Icons.picture_in_picture_alt_rounded, () {
-              if (_showForYou) setState(() => _showForYou = false);
-              setState(() => _isMinimized = true);
-            }, tooltip: 'Minimize room'),
-            const SizedBox(width: 5),
-            _miniPanelButton(Icons.power_settings_new, _showPowerOptions, tooltip: 'For you'),
-          ]),
+          ),
         ],
       ),
     );
@@ -1904,10 +1895,19 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
                 SizedBox(
                   height: 10,
-                  child: speaking
-                      ? const Text('Speaking',
-                          style: TextStyle(color: Color(0xFF62FFAC), fontSize: 8, fontWeight: FontWeight.bold))
-                      : const SizedBox.shrink(),
+                  child: Opacity(
+                    opacity: speaking ? 1 : 0,
+                    child: const Text(
+                      'Speaking',
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: Color(0xFF62FFAC),
+                        fontSize: 8,
+                        height: 1,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             );
@@ -2086,7 +2086,7 @@ class _RoomScreenState extends State<RoomScreen> {
               _bottomAction(Icons.chat_bubble, _openChat),
               _bottomAction(Icons.card_giftcard, _sendGift, active: true),
               _bottomAction(_speakerOn ? Icons.volume_up : Icons.volume_off, _toggleSpeaker),
-              _bottomAction(_muted || _roomMuted ? Icons.mic_off : Icons.mic, _toggleMic),
+              _bottomAction(_micBusy || _muted || _roomMuted ? Icons.mic_off : Icons.mic, _toggleMic, active: _muted || _roomMuted),
               _bottomAction(Icons.emoji_emotions, _openEmojiPicker),
               _bottomAction(Icons.grid_view_rounded, _openMore),
             ]),
