@@ -82,6 +82,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   StreamSubscription<List<Map<String, dynamic>>>? _seatSub;
   StreamSubscription<List<Map<String, dynamic>>>? _messageSub;
   StreamSubscription<List<Map<String, dynamic>>>? _muteSub;
+  RealtimeChannel? _giftChannel;
+  final List<Map<String, dynamic>> _floatingGifts = [];
 
   @override
   void initState() {
@@ -154,6 +156,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       _listenSeats();
       _listenMessages();
       _listenMutes();
+      _listenRoomGifts();
 
       if (mounted) setState(() {
         _connected = true;
@@ -259,6 +262,51 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       }
       if (mounted) setState(() => _roomMuted = muted);
     }, onError: (e) => debugPrint('Mute stream: $e'));
+  }
+
+  void _listenRoomGifts() {
+    _giftChannel = Supabase.instance.client
+        .channel('room-gifts-$roomId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'gift_transactions',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'room_id',
+            value: roomId,
+          ),
+          callback: (payload) {
+            final row = payload.newRecord;
+            final giftName = (row['gift_name'] ?? 'Gift').toString();
+            final cleanName = giftName.replaceFirst(RegExp(r'\s+x\d+$'), '');
+            const emojiByGift = <String, String>{
+              'Love Heart': '💗', 'Couple Ring': '💍', 'Love Bear': '🧸',
+              'Cupid': '💘', 'Rose': '🌹', 'Heart': '💖', 'Flower': '💐',
+              'Love': '💝', 'Cake': '🎂', 'Diamond': '💎',
+              'Lucky Clover': '🍀', 'Lucky Bag': '🧧', 'Golden Star': '🌟',
+              'Treasure': '🏆', 'Sports Car': '🏎️', 'Yacht': '🛥️',
+              'Castle': '🏰', 'Galaxy': '🌌',
+            };
+            final emoji = emojiByGift[cleanName] ?? '🎁';
+            final id = (row['id'] ?? '${DateTime.now().microsecondsSinceEpoch}').toString();
+            if (!mounted || _blockEffects) return;
+            setState(() {
+              _floatingGifts.add({
+                'id': id,
+                'emoji': emoji,
+                'name': cleanName,
+              });
+            });
+            Timer(const Duration(milliseconds: 3200), () {
+              if (!mounted) return;
+              setState(() {
+                _floatingGifts.removeWhere((item) => item['id'] == id);
+              });
+            });
+          },
+        )
+        .subscribe();
   }
 
   Future<void> _takeSeat(int number) async {
@@ -780,26 +828,32 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       children: [
                         const Text('Quantity', style: TextStyle(color: Colors.white70)),
                         const SizedBox(width: 8),
-                        IconButton(
-                          onPressed: quantity > 1 && !sending
-                              ? () => setSheetState(() => quantity--)
-                              : null,
-                          icon: const Icon(Icons.remove_circle_outline, color: Colors.white),
-                        ),
-                        Text('$quantity',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                        IconButton(
-                          onPressed: quantity < 99 && !sending
-                              ? () => setSheetState(() => quantity++)
-                              : null,
-                          icon: const Icon(Icons.add_circle_outline, color: Colors.white),
-                        ),
+                        for (final amount in [1, 10, 99])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 7),
+                            child: ChoiceChip(
+                              label: Text('${amount}x'),
+                              selected: quantity == amount,
+                              selectedColor: purple,
+                              backgroundColor: const Color(0xFF382544),
+                              labelStyle: TextStyle(
+                                color: quantity == amount ? Colors.white : Colors.white70,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              onSelected: sending
+                                  ? null
+                                  : (_) => setSheetState(() => quantity = amount),
+                            ),
+                          ),
                         const Spacer(),
-                        Text(
-                          'Total: $total coins',
-                          style: const TextStyle(
-                            color: Colors.amber,
-                            fontWeight: FontWeight.bold,
+                        Flexible(
+                          child: Text(
+                            'Total: $total coins',
+                            textAlign: TextAlign.end,
+                            style: const TextStyle(
+                              color: Colors.amber,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],
@@ -824,7 +878,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                                 setSheetState(() => sending = true);
                                 try {
                                   final giftName = selectedGift!['name'].toString();
-                                  await _db.sendGift(
+                                  final giftResult = await _db.sendGift(
                                     receiverId: selectedReceiver!,
                                     roomId: roomId,
                                     giftName: quantity == 1
@@ -843,7 +897,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                                   if (!mounted) return;
                                   setState(() => _coins = refreshedCoins);
                                   if (ctx.mounted) Navigator.pop(ctx);
-                                  _toast('$giftName গিফট পাঠানো হয়েছে।');
+                                  final commission = int.tryParse('${giftResult['app_commission'] ?? 0}') ?? 0;
+                                  final receiverAmount = int.tryParse('${giftResult['receiver_amount'] ?? 0}') ?? 0;
+                                  _toast('$giftName পাঠানো হয়েছে। অ্যাপ কমিশন: $commission, প্রাপক পেয়েছেন: $receiverAmount কয়েন।');
                                 } catch (e) {
                                   setSheetState(() => sending = false);
                                   _toast('Gift পাঠানো যায়নি: $e');
@@ -2415,6 +2471,55 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             ),
           );
         }),
+        ..._floatingGifts.asMap().entries.map((entry) {
+          final item = entry.value;
+          final offset = (item['id'].toString().hashCode.abs() % 3) * 70.0;
+          return Positioned(
+            left: 20 + offset,
+            right: 20,
+            bottom: 150 + (entry.key % 2) * 34.0,
+            child: IgnorePointer(
+              child: TweenAnimationBuilder<double>(
+                key: ValueKey('gift-${item['id']}'),
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 3000),
+                builder: (context, value, child) => Opacity(
+                  opacity: (1 - value).clamp(0.0, 1.0),
+                  child: Transform.translate(
+                    offset: Offset(0, -90 * value),
+                    child: child,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(item['emoji'].toString(),
+                      style: const TextStyle(fontSize: 42,
+                        shadows: [Shadow(color: Colors.black87, blurRadius: 9)])),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: const Color(0xDD321B43),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: Colors.amber),
+                        ),
+                        child: Text(
+                          '${item['name']} sent!',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white,
+                            fontWeight: FontWeight.bold, fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
         if (_loading)
           Container(
             color: Colors.black45,
@@ -2449,6 +2554,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     _seatSub?.cancel();
     _messageSub?.cancel();
     _muteSub?.cancel();
+    final giftChannel = _giftChannel;
+    if (giftChannel != null) {
+      unawaited(Supabase.instance.client.removeChannel(giftChannel));
+    }
     _chatController.dispose();
     _chatScroll.dispose();
     super.dispose();
