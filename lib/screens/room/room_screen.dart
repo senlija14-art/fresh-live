@@ -86,6 +86,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   StreamSubscription<List<Map<String, dynamic>>>? _muteSub;
   RealtimeChannel? _giftChannel;
   final List<Map<String, dynamic>> _floatingGifts = [];
+  // Live room gift feed is populated only from real gift_transactions inserts.
+  final List<Map<String, dynamic>> _winningFeed = [];
+  int _rocketGiftCoins = 0;
+  static const int _rocketGoalCoins = 100000;
 
   @override
   void initState() {
@@ -266,6 +270,28 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }, onError: (e) => debugPrint('Mute stream: $e'));
   }
 
+  String _firstGiftText(Map<String, dynamic> row, List<String> keys, String fallback) {
+    for (final key in keys) {
+      final value = row[key];
+      if (value != null && value.toString().trim().isNotEmpty) {
+        return value.toString().trim();
+      }
+    }
+    return fallback;
+  }
+
+  int _firstGiftInt(Map<String, dynamic> row, List<String> keys) {
+    for (final key in keys) {
+      final value = row[key];
+      if (value is num) return value.round();
+      if (value != null) {
+        final parsed = int.tryParse(value.toString());
+        if (parsed != null) return parsed;
+      }
+    }
+    return 0;
+  }
+
   void _listenRoomGifts() {
     _giftChannel = Supabase.instance.client
         .channel('room-gifts-$roomId')
@@ -292,13 +318,42 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             };
             final emoji = emojiByGift[cleanName] ?? '🎁';
             final id = (row['id'] ?? '${DateTime.now().microsecondsSinceEpoch}').toString();
-            if (!mounted || _blockEffects) return;
+            final sender = _firstGiftText(row, const [
+              'sender_name', 'sender_display_name', 'from_name', 'display_name', 'user_name'
+            ], 'A user');
+            final receiver = _firstGiftText(row, const [
+              'receiver_name', 'receiver_display_name', 'to_name', 'recipient_name'
+            ], 'room');
+            final amount = _firstGiftInt(row, const [
+              'total_amount', 'coin_amount', 'amount', 'coins', 'gift_price', 'price'
+            ]);
+            final winAmount = _firstGiftInt(row, const [
+              'win_amount', 'winning_amount', 'reward_amount'
+            ]);
+            final multiplier = _firstGiftText(row, const [
+              'multiplier', 'win_multiplier', 'times'
+            ], '');
+            if (!mounted) return;
             setState(() {
-              _floatingGifts.add({
+              if (amount > 0) _rocketGiftCoins += amount;
+              _winningFeed.insert(0, {
                 'id': id,
+                'sender': sender,
+                'receiver': receiver,
+                'gift': cleanName,
                 'emoji': emoji,
-                'name': cleanName,
+                'amount': amount,
+                'win_amount': winAmount,
+                'multiplier': multiplier,
               });
+              if (_winningFeed.length > 8) _winningFeed.removeLast();
+              if (!_blockEffects) {
+                _floatingGifts.add({
+                  'id': id,
+                  'emoji': emoji,
+                  'name': cleanName,
+                });
+              }
             });
             Timer(const Duration(milliseconds: 3200), () {
               if (!mounted) return;
@@ -2520,6 +2575,136 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     );
   }
 
+  Widget _buildWinningFeed() {
+    if (_winningFeed.isEmpty) {
+      return Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          gradient: const LinearGradient(colors: [Color(0xCC253B66), Color(0xCC54245E)]),
+          border: Border.all(color: const Color(0x88D8B8FF)),
+        ),
+        child: const Row(children: [
+          Icon(Icons.card_giftcard, color: Color(0xFFFFD45C), size: 20),
+          SizedBox(width: 8),
+          Expanded(child: Text('Gift activity will appear here when members send gifts.',
+            style: TextStyle(color: Colors.white70, fontSize: 10))),
+        ]),
+      );
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Padding(
+        padding: EdgeInsets.only(top: 9, bottom: 5),
+        child: Row(children: [
+          Icon(Icons.local_fire_department, color: Color(0xFFFFD45C), size: 16),
+          SizedBox(width: 5),
+          Text('LIVE GIFT / WIN FEED', style: TextStyle(
+            color: Color(0xFFFFD45C), fontSize: 10, fontWeight: FontWeight.w900,
+            letterSpacing: .4)),
+        ]),
+      ),
+      ..._winningFeed.take(4).map((item) {
+        final amount = item['amount'] as int? ?? 0;
+        final winAmount = item['win_amount'] as int? ?? 0;
+        final multiplier = (item['multiplier'] ?? '').toString();
+        final hasWin = winAmount > 0;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            gradient: const LinearGradient(colors: [Color(0xCC284C70), Color(0xCC57245E)]),
+            border: Border.all(color: const Color(0x99E8C56A), width: .8),
+          ),
+          child: Row(children: [
+            Text(item['emoji']?.toString() ?? '🎁', style: const TextStyle(fontSize: 22)),
+            const SizedBox(width: 7),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${item['sender']}  ${hasWin ? 'won' : 'sent'}', maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+              Text(hasWin
+                  ? 'Won $winAmount coins${multiplier.isNotEmpty ? ' • x$multiplier' : ''}'
+                  : '${item['gift']} to ${item['receiver']}${amount > 0 ? ' • $amount coins' : ''}',
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white70, fontSize: 9)),
+            ])),
+            if (hasWin || amount > 0)
+              Text(hasWin ? 'WIN' : 'GIFT', style: TextStyle(
+                color: hasWin ? const Color(0xFFFFD45C) : const Color(0xFF9EF4D7),
+                fontSize: 9, fontWeight: FontWeight.w900)),
+          ]),
+        );
+      }),
+    ]);
+  }
+
+  Widget _buildRocketAndBanner() {
+    final progress = (_rocketGiftCoins / _rocketGoalCoins).clamp(0.0, 1.0);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+        Expanded(
+          flex: 5,
+          child: InkWell(
+            onTap: _openGames,
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                gradient: const LinearGradient(colors: [Color(0xDD17334F), Color(0xDD6A315E)]),
+                border: Border.all(color: const Color(0x99E7C36B)),
+              ),
+              child: Row(children: [
+                const Text('🚀', style: TextStyle(fontSize: 25)),
+                const SizedBox(width: 6),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('ROOM GIFT PROGRESS', maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 4),
+                  ClipRRect(borderRadius: BorderRadius.circular(5), child: LinearProgressIndicator(
+                    value: progress, minHeight: 5, backgroundColor: Colors.white24,
+                    valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFFFD45C)))),
+                  const SizedBox(height: 3),
+                  Text('$_rocketGiftCoins / $_rocketGoalCoins coins',
+                    style: const TextStyle(color: Colors.white70, fontSize: 8)),
+                ])),
+              ]),
+            ),
+          ),
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          flex: 3,
+          child: InkWell(
+            onTap: _openGames,
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              height: 57,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                gradient: const LinearGradient(begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF7A3A1D), Color(0xFF321A42), Color(0xFFB17A2D)]),
+                border: Border.all(color: const Color(0xFFFFD45C), width: 1.1),
+              ),
+              child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.celebration, color: Color(0xFFFFE08A), size: 19),
+                SizedBox(height: 2),
+                Text('EVENT & GAMES', textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w900)),
+              ]),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
   Widget _buildRoomText() {
     final visibleMessages = _selectedFeedTab == 0 ? _messages.take(4) : _messages.take(8);
     return Container(
@@ -2585,6 +2770,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     ]))),
                 ]),
               )),
+            if (_selectedFeedTab == 0) ...[
+              _buildWinningFeed(),
+              _buildRocketAndBanner(),
+            ],
           ]),
         ),
       ]),
