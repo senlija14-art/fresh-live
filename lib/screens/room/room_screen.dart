@@ -535,41 +535,341 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _sendGift({String? receiverId}) async {
-    final currentSeat = _mySeat > 0 ? _seats[_mySeat] : null;
-    final target = currentSeat == null ? null : currentSeat['user_id']?.toString();
-    final receiver = receiverId ?? target ?? Supabase.instance.client.auth.currentUser?.id;
-    if (receiver == null) return;
-    final choice = await showModalBottomSheet<int>(
-      context: context,
-      backgroundColor: const Color(0xFF24152D),
-      builder: (ctx) => SafeArea(child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Padding(padding: EdgeInsets.all(16), child: Text(
-            'Send a Gift', style: TextStyle(color: Colors.white, fontSize: 18),
-          )),
-          for (final item in const [( 'Rose 🌹', 100), ('Heart 💖', 500), ('Flower 💐', 1000), ('Love 💝', 2000)])
-            ListTile(
-              title: Text(item.$1, style: const TextStyle(color: Colors.white)),
-              trailing: Text('${item.$2} coins', style: const TextStyle(color: mint)),
-              onTap: () => Navigator.pop(ctx, item.$2),
-            ),
-        ],
-      )),
-    );
-    if (choice == null) return;
-    final name = switch (choice) {100 => 'Rose', 500 => 'Heart', 1000 => 'Flower', _ => 'Love'};
-    try {
-      await _db.sendGift(
-        receiverId: receiver,
-        roomId: roomId,
-        giftName: name,
-        coinAmount: choice,
-      );
-      _toast('$name gift পাঠানো হয়েছে।');
-    } catch (e) {
-      _toast('Gift পাঠানো যায়নি: $e');
+    final currentUserId = _db.currentUserId;
+    if (currentUserId == null) {
+      _toast('প্রথমে লগইন করুন।');
+      return;
     }
+
+    final recipients = _seats.entries
+        .where((entry) => entry.value['user_id']?.toString() != currentUserId)
+        .map((entry) => <String, dynamic>{
+              'user_id': entry.value['user_id'].toString(),
+              'display_name': (entry.value['display_name'] ?? 'Fresh Live User').toString(),
+              'photo_url': (entry.value['photo_url'] ?? '').toString(),
+              'seat_number': entry.key,
+            })
+        .toList()
+      ..sort((a, b) => (a['seat_number'] as int).compareTo(b['seat_number'] as int));
+
+    String? selectedReceiver = receiverId;
+    if (selectedReceiver == null && recipients.length == 1) {
+      selectedReceiver = recipients.first['user_id'].toString();
+    }
+
+    const gifts = <String, List<Map<String, dynamic>>>{
+      'CP': [
+        {'name': 'Love Heart', 'emoji': '💗', 'price': 99},
+        {'name': 'Couple Ring', 'emoji': '💍', 'price': 520},
+        {'name': 'Love Bear', 'emoji': '🧸', 'price': 999},
+        {'name': 'Cupid', 'emoji': '💘', 'price': 1999},
+      ],
+      'Gift': [
+        {'name': 'Rose', 'emoji': '🌹', 'price': 100},
+        {'name': 'Heart', 'emoji': '💖', 'price': 500},
+        {'name': 'Flower', 'emoji': '💐', 'price': 1000},
+        {'name': 'Love', 'emoji': '💝', 'price': 2000},
+        {'name': 'Cake', 'emoji': '🎂', 'price': 3000},
+        {'name': 'Diamond', 'emoji': '💎', 'price': 5000},
+      ],
+      'Lucky': [
+        {'name': 'Lucky Clover', 'emoji': '🍀', 'price': 88},
+        {'name': 'Lucky Bag', 'emoji': '🧧', 'price': 888},
+        {'name': 'Golden Star', 'emoji': '🌟', 'price': 1888},
+        {'name': 'Treasure', 'emoji': '🏆', 'price': 8888},
+      ],
+      'Exclusive': [
+        {'name': 'Sports Car', 'emoji': '🏎️', 'price': 9999},
+        {'name': 'Yacht', 'emoji': '🛥️', 'price': 19999},
+        {'name': 'Castle', 'emoji': '🏰', 'price': 29999},
+        {'name': 'Galaxy', 'emoji': '🌌', 'price': 49999},
+      ],
+    };
+
+    String category = 'Gift';
+    Map<String, dynamic>? selectedGift = gifts[category]!.first;
+    int quantity = 1;
+    bool sending = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF21152B),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final giftItems = gifts[category]!;
+          final total = (selectedGift?['price'] as int? ?? 0) * quantity;
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: 14,
+                right: 14,
+                top: 12,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 12,
+              ),
+              child: SizedBox(
+                height: MediaQuery.of(ctx).size.height * .70,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.white30,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Gift Box',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.monetization_on, color: Colors.amber, size: 19),
+                        const SizedBox(width: 5),
+                        Text(
+                          '$_coins',
+                          style: const TextStyle(
+                            color: Colors.amber,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (receiverId == null)
+                      DropdownButtonFormField<String>(
+                        value: recipients.any((r) => r['user_id'] == selectedReceiver)
+                            ? selectedReceiver
+                            : null,
+                        dropdownColor: const Color(0xFF382544),
+                        decoration: InputDecoration(
+                          labelText: 'গিফট কাকে পাঠাবেন?',
+                          labelStyle: const TextStyle(color: Colors.white70),
+                          prefixIcon: const Icon(Icons.person, color: mint),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: Colors.white24),
+                          ),
+                        ),
+                        style: const TextStyle(color: Colors.white),
+                        items: recipients.map((recipient) {
+                          return DropdownMenuItem<String>(
+                            value: recipient['user_id'].toString(),
+                            child: Text(
+                              '${recipient['display_name']}  •  Seat ${recipient['seat_number']}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: sending
+                            ? null
+                            : (value) => setSheetState(() => selectedReceiver = value),
+                      )
+                    else
+                      Text(
+                        'Recipient: ${_seats.values.firstWhere(
+                          (item) => item['user_id']?.toString() == receiverId,
+                          orElse: () => <String, dynamic>{'display_name': 'Selected user'},
+                        )['display_name']}',
+                        style: const TextStyle(color: mint),
+                      ),
+                    const SizedBox(height: 12),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: gifts.keys.map((name) {
+                          final active = category == name;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(name),
+                              selected: active,
+                              selectedColor: purple,
+                              backgroundColor: const Color(0xFF382544),
+                              labelStyle: TextStyle(
+                                color: active ? Colors.white : Colors.white70,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              onSelected: sending
+                                  ? null
+                                  : (_) => setSheetState(() {
+                                        category = name;
+                                        selectedGift = gifts[name]!.first;
+                                      }),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: GridView.builder(
+                        itemCount: giftItems.length,
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          mainAxisSpacing: 9,
+                          crossAxisSpacing: 9,
+                          childAspectRatio: .95,
+                        ),
+                        itemBuilder: (context, index) {
+                          final item = giftItems[index];
+                          final active = selectedGift?['name'] == item['name'];
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: sending
+                                ? null
+                                : () => setSheetState(() => selectedGift = item),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? purple.withOpacity(.28)
+                                    : Colors.white.withOpacity(.055),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: active ? mint : Colors.white12,
+                                  width: active ? 1.6 : 1,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(item['emoji'].toString(),
+                                      style: const TextStyle(fontSize: 35)),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    item['name'].toString(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '🪙 ${item['price']}',
+                                    style: const TextStyle(
+                                      color: Colors.amber,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Text('Quantity', style: TextStyle(color: Colors.white70)),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: quantity > 1 && !sending
+                              ? () => setSheetState(() => quantity--)
+                              : null,
+                          icon: const Icon(Icons.remove_circle_outline, color: Colors.white),
+                        ),
+                        Text('$quantity',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                        IconButton(
+                          onPressed: quantity < 99 && !sending
+                              ? () => setSheetState(() => quantity++)
+                              : null,
+                          icon: const Icon(Icons.add_circle_outline, color: Colors.white),
+                        ),
+                        const Spacer(),
+                        Text(
+                          'Total: $total coins',
+                          style: const TextStyle(
+                            color: Colors.amber,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(
+                      height: 46,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFB85AE8),
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: sending ||
+                                selectedGift == null ||
+                                selectedReceiver == null ||
+                                total <= 0
+                            ? null
+                            : () async {
+                                if (total > _coins) {
+                                  _toast('পর্যাপ্ত কয়েন নেই।');
+                                  return;
+                                }
+                                setSheetState(() => sending = true);
+                                try {
+                                  final giftName = selectedGift!['name'].toString();
+                                  await _db.sendGift(
+                                    receiverId: selectedReceiver!,
+                                    roomId: roomId,
+                                    giftName: quantity == 1
+                                        ? giftName
+                                        : '$giftName x$quantity',
+                                    coinAmount: total,
+                                  );
+                                  final balanceRow = await Supabase.instance.client
+                                      .from('profiles')
+                                      .select('coin_balance')
+                                      .eq('user_id', currentUserId)
+                                      .maybeSingle();
+                                  final refreshedCoins = int.tryParse(
+                                    '${balanceRow?['coin_balance'] ?? (_coins - total)}',
+                                  ) ?? (_coins - total);
+                                  if (!mounted) return;
+                                  setState(() => _coins = refreshedCoins);
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  _toast('$giftName গিফট পাঠানো হয়েছে।');
+                                } catch (e) {
+                                  setSheetState(() => sending = false);
+                                  _toast('Gift পাঠানো যায়নি: $e');
+                                }
+                              },
+                        icon: sending
+                            ? const SizedBox(
+                                width: 17,
+                                height: 17,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.card_giftcard),
+                        label: Text(sending ? 'Sending...' : 'SEND GIFT'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Widget _memberTag(String label, Color color) {
