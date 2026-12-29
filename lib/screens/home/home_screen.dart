@@ -1107,10 +1107,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF35130F).withOpacity(.97),
+      backgroundColor: Colors.black.withOpacity(.94),
       barrierColor: Colors.black54,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SafeArea(
         top: false,
@@ -1118,20 +1118,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           builder: (ctx, refresh) => SizedBox(
             height: MediaQuery.of(ctx).size.height * .82,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 26),
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 42, height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.white38,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
                   const Text('Tools',
                     style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 18),
@@ -1146,23 +1136,23 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       _roomToolItem(Icons.dashboard_customize, 'Room Mode', () { Navigator.pop(ctx); _chooseRoomMode(); }),
                       _roomToolItem(Icons.card_giftcard, 'Red Packet', () { Navigator.pop(ctx); _openRedPacket(); }),
                       _roomToolItem(Icons.sports_kabaddi, 'PK', () { Navigator.pop(ctx); _createPk(); }),
-                      _roomToolItem(Icons.cleaning_services, 'Clean Chat', () { Navigator.pop(ctx); _clearRoomChat(); }),
-                      _roomToolItem(Icons.chair_alt, 'Seat Income', () { Navigator.pop(ctx); _showSeatCounter(); }),
+                      _roomToolItem(Icons.cleaning_services, 'Clean Chat', () { Navigator.pop(ctx); _showPublicScreen(); }),
+                      _roomToolItem(Icons.chair_alt, 'Seat', () { Navigator.pop(ctx); _openSeatTools(); }),
                       _roomToolItem(Icons.checkroom, 'Room Theme', () { Navigator.pop(ctx); _chooseRoomDecor(); }),
-                      _roomToolItem(Icons.graphic_eq, 'Sound Effect', () { Navigator.pop(ctx); _showSoundEffects(); }),
-                      _roomToolItem(Icons.auto_awesome, 'Effects', () { Navigator.pop(ctx); _showEffectsSettings(); }),
-                      _roomToolItem(Icons.share, 'Share', () { Navigator.pop(ctx); _shareRoom(); }),
-                      _roomToolItem(Icons.lock_open, _locked ? 'Unlock' : 'Lock', () { Navigator.pop(ctx); _toggleLock(); }),
-                      _roomToolItem(Icons.video_library, 'Videos', () { Navigator.pop(ctx); _showRoomVideos(); }),
-                      _roomToolItem(Icons.pan_tool_alt, 'Apply', () { Navigator.pop(ctx); _showApplyRequests(); }),
-                      _roomToolItem(Icons.tune, 'Voice Quality', () { Navigator.pop(ctx); _showVoiceQuality(); }),
-                      _roomToolItem(Icons.photo, 'Photo', () { Navigator.pop(ctx); _chooseRoomPhoto(); }),
+                      _roomToolItem(Icons.graphic_eq, 'Music', () { Navigator.pop(ctx); _openMusic(); }),
+                      _roomToolItem(Icons.auto_awesome, 'Effects', () { Navigator.pop(ctx); _openGames(); }),
+                      _roomToolItem(Icons.share, 'Share', () { Navigator.pop(ctx); _showInviteDialog(); }),
+                      _roomToolItem(_locked ? Icons.lock_open : Icons.lock, _locked ? 'Unlock' : 'Lock', () { Navigator.pop(ctx); _toggleLock(); }),
+                      _roomToolItem(Icons.emoji_events, 'Ranking', () { Navigator.pop(ctx); _openRanking(); }),
+                      _roomToolItem(Icons.videogame_asset, 'Games', () { Navigator.pop(ctx); _openGames(); }),
+                      _roomToolItem(Icons.settings, 'Settings', () { Navigator.pop(ctx); _openRoomSettings(); }),
+                      _roomToolItem(Icons.report, 'Report', () { Navigator.pop(ctx); _showRoomReport(); }),
                     ],
                   ),
-                  const SizedBox(height: 26),
+                  const SizedBox(height: 24),
                   const Text('Entertainment',
                     style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
                   GridView.count(
                     crossAxisCount: 4,
                     shrinkWrap: true,
@@ -1171,22 +1161,24 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     crossAxisSpacing: 8,
                     childAspectRatio: .82,
                     children: [
-                      _roomToolItem(Icons.local_florist, 'Lucky Number', () { Navigator.pop(ctx); _showLuckyNumber(); }),
-                      _roomToolItem(Icons.confirmation_number, 'Lucky Draw', () { Navigator.pop(ctx); _showLuckyDraw(); }),
-                      _roomToolItem(Icons.casino, 'Lucky Wheel', () { Navigator.pop(ctx); _showLuckyWheel(); }),
-                      _roomToolItem(Icons.stars, 'Super Win', () { Navigator.pop(ctx); _showSuperWin(); }),
+                      _roomToolItem(Icons.casino, 'Lucky Number', () { Navigator.pop(ctx); _showLuckyNumber(); }),
+                      _roomToolItem(Icons.flag, 'Launch Event', () { Navigator.pop(ctx); _launchRoomEvent(); }),
+                      _roomToolItem(Icons.card_giftcard, 'Treasure', () { Navigator.pop(ctx); _openTreasure(); }),
+                      _roomToolItem(Icons.group, 'Members', () { Navigator.pop(ctx); _openAdminPanel(); }),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 24),
                   const Text('Quick Settings',
-                    style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 14),
+                    style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 16),
                   Row(children: [
                     _toolItem(Icons.flash_off, 'Smooth Mode', _smoothMode, () {
-                      setState(() => _smoothMode = !_smoothMode); refresh(() {});
+                      setState(() => _smoothMode = !_smoothMode);
+                      refresh(() {});
                     }),
                     _toolItem(Icons.auto_awesome_motion, 'Block effects', _blockEffects, () {
-                      setState(() => _blockEffects = !_blockEffects); refresh(() {});
+                      setState(() => _blockEffects = !_blockEffects);
+                      refresh(() {});
                     }),
                     _toolItem(_soundEnabled ? Icons.volume_up : Icons.volume_off, 'Sound', _soundEnabled, () async {
                       setState(() => _soundEnabled = !_soundEnabled);
@@ -1195,7 +1187,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       refresh(() {});
                     }),
                     _toolItem(Icons.emoji_emotions, 'Mute emojis', _muteEmojiEffects, () {
-                      setState(() => _muteEmojiEffects = !_muteEmojiEffects); refresh(() {});
+                      setState(() => _muteEmojiEffects = !_muteEmojiEffects);
+                      refresh(() {});
                     }),
                   ]),
                 ],
@@ -1206,6 +1199,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
 
   Widget _toolItem(IconData icon, String label, bool active, VoidCallback onTap) {
     return Expanded(child: InkWell(
@@ -1266,7 +1260,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 20, 18, 12),
+                  padding: const EdgeInsets.fromLTRB(18, 18, 12, 8),
                   child: Row(
                     children: [
                       const Expanded(
@@ -1287,20 +1281,20 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     children: [
                       const Text('Room Mode',
                         style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                       SizedBox(
-                        height: 122,
+                        height: 118,
                         child: ListView(
                           scrollDirection: Axis.horizontal,
                           children: [
-                            _modeThemeCard('game', 'Game', Icons.sports_esports, selectedTheme, (v) => refresh(() => selectedTheme = v)),
-                            _modeThemeCard('default', 'Default', Icons.mic, selectedTheme, (v) => refresh(() => selectedTheme = v)),
-                            _modeThemeCard('birthday', 'Birthday Theme', Icons.cake, selectedTheme, (v) => refresh(() => selectedTheme = v)),
-                            _modeThemeCard('cp', 'CP Theme', Icons.favorite, selectedTheme, (v) => refresh(() => selectedTheme = v)),
+                            _roomModeThemeCard('game', 'Game', Icons.sports_esports, selectedTheme, (v) => refresh(() => selectedTheme = v)),
+                            _roomModeThemeCard('default', 'Default', Icons.mic, selectedTheme, (v) => refresh(() => selectedTheme = v)),
+                            _roomModeThemeCard('birthday', 'Birthday Theme', Icons.cake, selectedTheme, (v) => refresh(() => selectedTheme = v)),
+                            _roomModeThemeCard('cp', 'CP Theme', Icons.favorite, selectedTheme, (v) => refresh(() => selectedTheme = v)),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 22),
                       const Text('Seats',
                         style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 12),
@@ -1313,7 +1307,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         childAspectRatio: 1.18,
                         children: [
                           for (final count in _availableSeatModes)
-                            _seatModeCard(count, _roomSeatCount, () => Navigator.pop(ctx, count)),
+                            _roomModeSeatCard(count, _roomSeatCount, () => Navigator.pop(ctx, count)),
                         ],
                       ),
                     ],
@@ -1355,17 +1349,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       await _db.updateRoomSettings(
         roomId: roomId,
         roomMode: 'seats_$selected',
-        theme: selectedTheme,
       );
       if (!mounted) return;
       setState(() => _roomSeatCount = selected);
-      _toast('Room Mode ও $selected টি সিট সংরক্ষণ হয়েছে।');
+      _toast('Room Mode সংরক্ষণ হয়েছে।');
     } catch (e) {
       _toast('Room Mode সংরক্ষণ হয়নি: $e');
     }
   }
 
-  Widget _modeThemeCard(
+  Widget _roomModeThemeCard(
     String value,
     String label,
     IconData icon,
@@ -1397,12 +1390,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _seatModeCard(int count, int selected, VoidCallback onTap) {
+  Widget _roomModeSeatCard(int count, int selected, VoidCallback onTap) {
     final active = count == selected;
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(9),
         decoration: BoxDecoration(
           color: const Color(0xFF343644),
           borderRadius: BorderRadius.circular(18),
@@ -1425,8 +1418,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     alignment: WrapAlignment.center,
                     spacing: 5,
                     runSpacing: 5,
-                    children: List.generate(count, (_) => const Icon(
-                      Icons.mic, size: 17, color: Colors.white70)),
+                    children: List.generate(
+                      count,
+                      (_) => const Icon(Icons.mic, size: 17, color: Colors.white70),
+                    ),
                   ),
                 ),
               ),
@@ -1438,6 +1433,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
 
   Future<void> _launchRoomEvent() async {
     if (!_isAdmin) { _toast('Event চালু করতে Owner/Admin হতে হবে।'); return; }
