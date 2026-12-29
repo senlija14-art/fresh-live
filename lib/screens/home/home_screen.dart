@@ -13,6 +13,7 @@ import '../../services/zego_service.dart';
 class HomeScreen extends StatefulWidget {
   final bool miniVoiceMode;
   final String miniVoiceRoomName;
+  final String miniVoicePhotoUrl;
   final VoidCallback? onMiniVoiceReturn;
   final Future<void> Function()? onMiniVoiceExit;
 
@@ -20,6 +21,7 @@ class HomeScreen extends StatefulWidget {
     super.key,
     this.miniVoiceMode = false,
     this.miniVoiceRoomName = 'Fresh Live',
+    this.miniVoicePhotoUrl = '',
     this.onMiniVoiceReturn,
     this.onMiniVoiceExit,
   });
@@ -39,6 +41,8 @@ class _HomeScreenState extends State<HomeScreen> {
   int selectedTop = 1;
   int selectedCountry = 0;
   int selectedBottom = 0;
+  double _miniBubbleRight = 18;
+  double _miniBubbleBottom = 18;
 
   String searchQuery = '';
   bool _roomsLoading = true;
@@ -426,9 +430,22 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           if (widget.miniVoiceMode)
             Positioned(
-              right: 18,
-              bottom: 18,
-              child: _buildCircularMiniVoiceBubble(),
+              right: _miniBubbleRight,
+              bottom: _miniBubbleBottom,
+              child: GestureDetector(
+                onPanUpdate: (details) {
+                  final size = MediaQuery.of(context).size;
+                  setState(() {
+                    _miniBubbleRight = (_miniBubbleRight - details.delta.dx)
+                        .clamp(8.0, size.width > 82 ? size.width - 74 : 8.0)
+                        .toDouble();
+                    _miniBubbleBottom = (_miniBubbleBottom - details.delta.dy)
+                        .clamp(8.0, size.height > 150 ? size.height - 142 : 8.0)
+                        .toDouble();
+                  });
+                },
+                child: _buildCircularMiniVoiceBubble(),
+              ),
             ),
         ],
       ),
@@ -1252,7 +1269,22 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 30),
+              if (widget.miniVoicePhotoUrl.trim().isNotEmpty)
+                ClipOval(
+                  child: Image.network(
+                    widget.miniVoicePhotoUrl,
+                    width: 60,
+                    height: 60,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const Icon(
+                      Icons.graphic_eq_rounded,
+                      color: Colors.white,
+                      size: 30,
+                    ),
+                  ),
+                )
+              else
+                const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 30),
               Positioned(
                 right: 1,
                 bottom: 1,
