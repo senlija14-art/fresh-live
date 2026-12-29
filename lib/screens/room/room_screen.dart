@@ -32,6 +32,7 @@ class _RoomScreenState extends State<RoomScreen> {
   static const Color mint = Color(0xFF9EF4D7);
   static const Color glass = Color(0x66201828);
 
+
   int get _seatTotal => widget.seatCount < 20 ? 20 : widget.seatCount;
 
   String get roomId {
@@ -58,6 +59,7 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _muteEmojiEffects = false;
   bool _soundEnabled = true;
   bool _showForYou = false;
+  bool _isMinimized = false;
   bool _loadingForYou = false;
   List<Map<String, dynamic>> _forYouRooms = [];
 
@@ -1252,18 +1254,22 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _showPowerOptions() async {
-    final opening = !_showForYou;
-    setState(() => _showForYou = opening);
-    if (!opening || _loadingForYou || _forYouRooms.isNotEmpty) return;
+    if (!mounted || _leaving) return;
+    final open = !_showForYou;
+    setState(() => _showForYou = open);
+    if (open) await _loadForYouRooms();
+  }
 
+  Future<void> _loadForYouRooms() async {
+    if (!mounted) return;
     setState(() => _loadingForYou = true);
     try {
+      // Uses the same live_rooms source as the Home Screen.
       final rooms = await _db.getLiveRooms();
       if (!mounted) return;
       setState(() {
         _forYouRooms = rooms
-            .where((room) =>
-                (room['room_id']?.toString() ?? '').trim().isNotEmpty)
+            .where((room) => (room['room_id']?.toString() ?? '').trim().isNotEmpty)
             .toList();
         _loadingForYou = false;
       });
@@ -1272,6 +1278,63 @@ class _RoomScreenState extends State<RoomScreen> {
       setState(() => _loadingForYou = false);
       _toast('For You রুম লোড হয়নি: $e');
     }
+  }
+
+  Widget _buildMiniRoom() {
+    return Scaffold(
+      backgroundColor: const Color(0xFF24152D),
+      body: SafeArea(
+        child: Center(
+          child: Container(
+            width: 250,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xF51B1214),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: mint.withOpacity(.65)),
+              boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 18)],
+            ),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: glass,
+                  backgroundImage: _myPhoto.isEmpty ? null : NetworkImage(_myPhoto),
+                  child: _myPhoto.isEmpty ? const Icon(Icons.graphic_eq, color: mint) : null,
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_myName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                      Text(widget.roomName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 10)),
+                      Text(_mySeat > 0 ? 'Voice connected • Seat $_mySeat' : 'Room connected',
+                        maxLines: 1, style: const TextStyle(color: mint, fontSize: 9)),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Open room',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() => _isMinimized = false),
+                  icon: const Icon(Icons.open_in_full, color: Colors.white, size: 19),
+                ),
+                IconButton(
+                  tooltip: 'Exit room',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _leaveRoom,
+                  icon: const Icon(Icons.close, color: Colors.orangeAccent, size: 19),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _miniPanelButton(IconData icon, VoidCallback onTap,
@@ -1307,35 +1370,46 @@ class _RoomScreenState extends State<RoomScreen> {
         child: SafeArea(
           child: Column(
             children: [
+              // Two compact controls stay above the divider, as in the reference.
               Padding(
-                padding: const EdgeInsets.fromLTRB(9, 8, 8, 8),
+                padding: const EdgeInsets.fromLTRB(10, 18, 10, 14),
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Expanded(
-                      child: Text(
-                        'For you',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
                     _miniPanelButton(
-                      Icons.close,
-                      () => setState(() => _showForYou = false),
-                      tooltip: 'Close panel',
+                      Icons.picture_in_picture_alt_rounded,
+                      () {
+                        setState(() {
+                          _isMinimized = true;
+                          _showForYou = false;
+                        });
+                      },
+                      tooltip: 'Minimize room',
                     ),
-                    const SizedBox(width: 5),
+                    const SizedBox(width: 22),
                     _miniPanelButton(
-                      Icons.exit_to_app,
+                      Icons.logout_rounded,
                       _leaveRoom,
                       tooltip: 'Exit room',
                     ),
                   ],
                 ),
               ),
-              Container(height: 1, color: Colors.white24),
+              Container(height: 1, color: Colors.white38),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(18, 13, 8, 10),
+                  child: Text(
+                    'For you',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
               Expanded(
                 child: _loadingForYou
                     ? const Center(
@@ -1637,14 +1711,13 @@ class _RoomScreenState extends State<RoomScreen> {
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: const Color(0xFF091A2A).withOpacity(.94),
+                    color: const Color(0xFF777078).withOpacity(.34),
                     border: Border.all(
-                      color: speaking ? const Color(0xFF40FF9D) : const Color(0xFFFFD66B),
-                      width: speaking ? 2.5 : 2,
+                      color: speaking ? const Color(0xFF40FF9D) : Colors.white.withOpacity(.30),
+                      width: speaking ? 2.2 : 1.5,
                     ),
                     boxShadow: [
-                      BoxShadow(color: const Color(0xFFFFC94A).withOpacity(.30), blurRadius: 8, spreadRadius: 1),
-                      if (speaking) const BoxShadow(color: Color(0xFF00FF88), blurRadius: 12, spreadRadius: 2),
+                      if (speaking) const BoxShadow(color: Color(0x5500FF88), blurRadius: 8, spreadRadius: 1),
                     ],
                   ),
                   child: Stack(
@@ -1653,14 +1726,15 @@ class _RoomScreenState extends State<RoomScreen> {
                       Positioned.fill(
                         child: ClipOval(
                           child: profile == null
-                              ? (number == 1
-                                  ? CustomPaint(
-                                      painter: RoyalThronePainter(isHost: true),
-                                    )
-                                  : Image.asset(
-                                      'assets/images/royal_seat.png',
-                                      fit: BoxFit.cover,
-                                    ))
+                              ? Container(
+                                  color: Colors.white.withOpacity(.12),
+                                  alignment: Alignment.center,
+                                  child: const Icon(
+                                    Icons.mic_none_rounded,
+                                    color: Color(0xCCFFFFFF),
+                                    size: 30,
+                                  ),
+                                )
                               : photo.isEmpty
                                   ? Container(
                                       color: const Color(0xFF704B79),
@@ -1882,6 +1956,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isMinimized) return _buildMiniRoom();
     return Scaffold(
       backgroundColor: const Color(0xFF24152D),
       body: Stack(children: [
