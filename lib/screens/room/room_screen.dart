@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../services/room_data_service.dart';
 import '../../services/zego_service.dart';
@@ -27,7 +28,7 @@ class RoomScreen extends StatefulWidget {
   State<RoomScreen> createState() => _RoomScreenState();
 }
 
-class _RoomScreenState extends State<RoomScreen> {
+class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   static const Color purple = Color(0xFFB85AE8);
   static const Color mint = Color(0xFF9EF4D7);
   static const Color glass = Color(0x66201828);
@@ -85,10 +86,21 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Keep the display awake for the entire time this room screen is open.
+    unawaited(WakelockPlus.enable());
     _roomSeatCount = _availableSeatModes.contains(widget.seatCount)
         ? widget.seatCount
         : 20;
     _start();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Re-enable after returning to Fresh Live if Android resumes the app.
+    if (state == AppLifecycleState.resumed) {
+      unawaited(WakelockPlus.enable());
+    }
   }
 
   Future<void> _start() async {
@@ -1804,29 +1816,6 @@ class _RoomScreenState extends State<RoomScreen> {
                                     ),
                         ),
                       ),
-                      if (speaking)
-                        Positioned(
-                          right: -2,
-                          bottom: -1,
-                          child: Container(
-                            width: 23,
-                            height: 23,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF00B85C),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 1.5),
-                              boxShadow: const [
-                                BoxShadow(color: Color(0x8800FF88), blurRadius: 7, spreadRadius: 1),
-                              ],
-                            ),
-                            alignment: Alignment.center,
-                            child: const Icon(
-                              Icons.mic_rounded,
-                              color: Colors.white,
-                              size: 14,
-                            ),
-                          ),
-                        ),
                       ..._floatingReactions
                           .where((reaction) => reaction['seat'] == number)
                           .toList()
@@ -1894,6 +1883,9 @@ class _RoomScreenState extends State<RoomScreen> {
                     ],
                   ),
                 ),
+                if (speaking)
+                  const Text('Speaking',
+                    style: TextStyle(color: Color(0xFF62FFAC), fontSize: 8, fontWeight: FontWeight.bold)),
               ],
             );
           },
@@ -2151,6 +2143,9 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    // Restore normal screen-timeout behavior when leaving the room.
+    unawaited(WakelockPlus.disable());
     _seatSub?.cancel();
     _messageSub?.cancel();
     _muteSub?.cancel();
