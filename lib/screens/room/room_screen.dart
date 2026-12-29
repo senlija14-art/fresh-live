@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -58,6 +57,9 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _blockEffects = false;
   bool _muteEmojiEffects = false;
   bool _soundEnabled = true;
+  bool _showForYou = false;
+  bool _loadingForYou = false;
+  List<Map<String, dynamic>> _forYouRooms = [];
 
   String _myName = 'Fresh Live User';
   String _myPhoto = '';
@@ -1249,36 +1251,282 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  void _showPowerOptions() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF24152D),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+  Future<void> _showPowerOptions() async {
+    final opening = !_showForYou;
+    setState(() => _showForYou = opening);
+    if (!opening || _loadingForYou || _forYouRooms.isNotEmpty) return;
+
+    setState(() => _loadingForYou = true);
+    try {
+      final rooms = await _db.getLiveRooms();
+      if (!mounted) return;
+      setState(() {
+        _forYouRooms = rooms
+            .where((room) =>
+                (room['room_id']?.toString() ?? '').trim().isNotEmpty)
+            .toList();
+        _loadingForYou = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingForYou = false);
+      _toast('For You রুম লোড হয়নি: $e');
+    }
+  }
+
+  Widget _miniPanelButton(IconData icon, VoidCallback onTap,
+      {String? tooltip}) {
+    return Tooltip(
+      message: tooltip ?? '',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(30),
+        child: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(.10),
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white12),
+          ),
+          child: Icon(icon, color: Colors.white, size: 18),
+        ),
       ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+    );
+  }
+
+  Widget _buildForYouPanel() {
+    return Positioned(
+      top: 0,
+      right: 0,
+      bottom: 0,
+      width: MediaQuery.of(context).size.width * .54,
+      child: Material(
+        color: const Color(0xF51B1214),
+        elevation: 18,
+        child: SafeArea(
+          child: Column(
             children: [
-              _powerChoice(
-                icon: Icons.keyboard_double_arrow_down,
-                label: 'Keep',
-                onTap: () {
-                  Navigator.pop(ctx);
-                  // Keep the room and Zego connection alive; the parent
-                  // navigation must handle the returned keep-room result.
-                  Navigator.of(context).pop('keep_voice');
-                },
+              Padding(
+                padding: const EdgeInsets.fromLTRB(9, 8, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'For you',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    _miniPanelButton(
+                      Icons.close,
+                      () => setState(() => _showForYou = false),
+                      tooltip: 'Close panel',
+                    ),
+                    const SizedBox(width: 5),
+                    _miniPanelButton(
+                      Icons.exit_to_app,
+                      _leaveRoom,
+                      tooltip: 'Exit room',
+                    ),
+                  ],
+                ),
               ),
-              _powerChoice(
-                icon: Icons.power_settings_new,
-                label: 'Exit',
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _leaveRoom();
-                },
+              Container(height: 1, color: Colors.white24),
+              Expanded(
+                child: _loadingForYou
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: mint,
+                        ),
+                      )
+                    : _forYouRooms.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.live_tv,
+                                      color: Colors.white54, size: 28),
+                                  const SizedBox(height: 7),
+                                  const Text(
+                                    'এখন কোনো Live Room পাওয়া যায়নি',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _miniPanelButton(
+                                    Icons.refresh,
+                                    () async {
+                                      setState(() => _loadingForYou = true);
+                                      try {
+                                        final rooms = await _db.getLiveRooms();
+                                        if (!mounted) return;
+                                        setState(() {
+                                          _forYouRooms = rooms
+                                              .where((room) =>
+                                                  (room['room_id']?.toString() ?? '')
+                                                      .trim()
+                                                      .isNotEmpty)
+                                              .toList();
+                                          _loadingForYou = false;
+                                        });
+                                      } catch (e) {
+                                        if (!mounted) return;
+                                        setState(() => _loadingForYou = false);
+                                        _toast('Refresh হয়নি: $e');
+                                      }
+                                    },
+                                    tooltip: 'Refresh',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: () async {
+                              setState(() => _loadingForYou = true);
+                              try {
+                                final rooms = await _db.getLiveRooms();
+                                if (!mounted) return;
+                                setState(() {
+                                  _forYouRooms = rooms
+                                      .where((room) =>
+                                          (room['room_id']?.toString() ?? '')
+                                              .trim()
+                                              .isNotEmpty)
+                                      .toList();
+                                  _loadingForYou = false;
+                                });
+                              } catch (_) {
+                                if (mounted) {
+                                  setState(() => _loadingForYou = false);
+                                }
+                              }
+                            },
+                            child: ListView.separated(
+                              padding: const EdgeInsets.all(7),
+                              itemCount: _forYouRooms.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 9),
+                              itemBuilder: (context, index) {
+                                final room = _forYouRooms[index];
+                                final id =
+                                    room['room_id']?.toString() ?? '';
+                                final name =
+                                    room['room_name']?.toString() ??
+                                    room['name']?.toString() ??
+                                    'Live Room';
+                                final image =
+                                    room['room_image_url']?.toString() ?? '';
+                                final publicId =
+                                    room['public_id']?.toString() ?? '—';
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () {
+                                    setState(() => _showForYou = false);
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => RoomScreen(
+                                          roomName: name,
+                                          roomID: id,
+                                          seatCount: 20,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(5),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        AspectRatio(
+                                          aspectRatio: 1.05,
+                                          child: ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(9),
+                                            child: image.isNotEmpty
+                                                ? Image.network(
+                                                    image,
+                                                    fit: BoxFit.cover,
+                                                    errorBuilder:
+                                                        (_, __, ___) =>
+                                                            _forYouFallback(),
+                                                  )
+                                                : _forYouFallback(),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 5),
+                                        Text(
+                                          name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Color(0xFF201820),
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        Text(
+                                          'ID: $publicId',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.black54,
+                                            fontSize: 9,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          height: 27,
+                                          child: FilledButton(
+                                            style: FilledButton.styleFrom(
+                                              padding: EdgeInsets.zero,
+                                              backgroundColor:
+                                                  const Color(0xFF7B1FA2),
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                            ),
+                                            onPressed: () {
+                                              setState(
+                                                  () => _showForYou = false);
+                                              Navigator.of(context).push(
+                                                MaterialPageRoute(
+                                                  builder: (_) => RoomScreen(
+                                                    roomName: name,
+                                                    roomID: id,
+                                                    seatCount: 20,
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                            child: const Text(
+                                              'Join',
+                                              style: TextStyle(fontSize: 10),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
               ),
             ],
           ),
@@ -1287,31 +1535,11 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget _powerChoice({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        width: 88,
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(.09),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white24),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: mint, size: 25),
-            const SizedBox(height: 5),
-            Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
-          ],
-        ),
-      ),
+  Widget _forYouFallback() {
+    return Container(
+      color: const Color(0xFF42213D),
+      alignment: Alignment.center,
+      child: const Icon(Icons.mic, color: Colors.white70, size: 30),
     );
   }
 
@@ -1381,7 +1609,7 @@ class _RoomScreenState extends State<RoomScreen> {
           ),
         ),
         const SizedBox(width: 5),
-        _glassButton(Icons.power_settings_new, _showPowerOptions, color: Colors.white),
+        _miniPanelButton(Icons.power_settings_new, _showPowerOptions, tooltip: 'For you'),
       ]),
     );
   }
@@ -1403,32 +1631,20 @@ class _RoomScreenState extends State<RoomScreen> {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
+                Container(
                   width: 58,
                   height: 58,
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: const Color(0xFF160D12).withOpacity(.96),
+                    color: const Color(0xFF091A2A).withOpacity(.94),
                     border: Border.all(
-                      color: speaking
-                          ? const Color(0xFF40FF9D)
-                          : const Color(0xFFFFD66B),
+                      color: speaking ? const Color(0xFF40FF9D) : const Color(0xFFFFD66B),
                       width: speaking ? 2.5 : 2,
                     ),
                     boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFFFFC94A).withOpacity(.32),
-                        blurRadius: 9,
-                        spreadRadius: 1,
-                      ),
-                      if (speaking)
-                        const BoxShadow(
-                          color: Color(0xFF00FF88),
-                          blurRadius: 12,
-                          spreadRadius: 2,
-                        ),
+                      BoxShadow(color: const Color(0xFFFFC94A).withOpacity(.30), blurRadius: 8, spreadRadius: 1),
+                      if (speaking) const BoxShadow(color: Color(0xFF00FF88), blurRadius: 12, spreadRadius: 2),
                     ],
                   ),
                   child: Stack(
@@ -1437,27 +1653,23 @@ class _RoomScreenState extends State<RoomScreen> {
                       Positioned.fill(
                         child: ClipOval(
                           child: profile == null
-                              ? Image.asset(
-                                  'assets/images/royal_seat.png',
-                                  fit: BoxFit.cover,
-                                )
+                              ? (number == 1
+                                  ? CustomPaint(
+                                      painter: RoyalThronePainter(isHost: true),
+                                    )
+                                  : Image.asset(
+                                      'assets/images/royal_seat.png',
+                                      fit: BoxFit.cover,
+                                    ))
                               : photo.isEmpty
                                   ? Container(
                                       color: const Color(0xFF704B79),
-                                      child: const Icon(
-                                        Icons.person,
-                                        color: Colors.white,
-                                        size: 27,
-                                      ),
+                                      child: const Icon(Icons.person, color: Colors.white, size: 27),
                                     )
                                   : Image.network(
                                       photo,
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) =>
-                                          const Icon(
-                                        Icons.person,
-                                        color: Colors.white,
-                                      ),
+                                      errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white),
                                     ),
                         ),
                       ),
@@ -1476,32 +1688,22 @@ class _RoomScreenState extends State<RoomScreen> {
                             child: TweenAnimationBuilder<double>(
                               key: ValueKey(reaction['id']),
                               tween: Tween(begin: 0, end: 1),
-                              duration: Duration(
-                                milliseconds: _smoothMode ? 2100 : 1300,
-                              ),
+                              duration: Duration(milliseconds: _smoothMode ? 2100 : 1300),
                               curve: Curves.easeOut,
                               builder: (context, value, child) => Opacity(
                                 opacity: (1 - value).clamp(0.0, 1.0),
                                 child: Transform.translate(
                                   offset: Offset(offset * value, -58 * value),
                                   child: Transform.rotate(
-                                    angle: (value * 0.45) *
-                                        (entry.key.isEven ? 1 : -1),
+                                    angle: (value * 0.45) * (entry.key.isEven ? 1 : -1),
                                     child: child,
                                   ),
                                 ),
                               ),
-                              child: Text(
-                                reaction['emoji'].toString(),
-                                style: const TextStyle(
-                                  fontSize: 27,
-                                  shadows: [
-                                    Shadow(
-                                      color: Colors.black54,
-                                      blurRadius: 5,
-                                    ),
-                                  ],
-                                ),
+                              child: Text(reaction['emoji'].toString(),
+                                style: const TextStyle(fontSize: 27, shadows: [
+                                  Shadow(color: Colors.black54, blurRadius: 5),
+                                ]),
                               ),
                             ),
                           ),
@@ -1512,53 +1714,35 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  profile == null
-                      ? (number == 1 ? 'Host' : 'No.$number')
-                      : (name.isEmpty ? 'User' : name),
+                  profile == null ? (number == 1 ? 'Host' : 'No.$number') : (name.isEmpty ? 'User' : name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                   decoration: BoxDecoration(
                     color: const Color(0xAA251018),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: const Color(0x66FFD66B),
-                      width: .6,
-                    ),
+                    border: Border.all(color: const Color(0x66FFD66B), width: .6),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(Icons.favorite, color: Color(0xFFFF4F91), size: 10),
                       SizedBox(width: 3),
-                      Text(
-                        '0',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      Text('0', style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                      )),
                     ],
                   ),
                 ),
                 if (speaking)
-                  const Text(
-                    'Speaking',
-                    style: TextStyle(
-                      color: Color(0xFF62FFAC),
-                      fontSize: 8,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  const Text('Speaking',
+                    style: TextStyle(color: Color(0xFF62FFAC), fontSize: 8, fontWeight: FontWeight.bold)),
               ],
             );
           },
@@ -1596,10 +1780,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            _glassButton(
-              Icons.bar_chart,
-              () => _toast('Room statistics'),
-            ),
+            _glassButton(Icons.bar_chart, () => _toast('Room statistics')),
           ],
         ),
         const SizedBox(height: 16),
@@ -1726,6 +1907,7 @@ class _RoomScreenState extends State<RoomScreen> {
               ]),
             ),
             _buildRightShortcuts(),
+            if (_showForYou) _buildForYouPanel(),
           ])),
           Container(
             padding: const EdgeInsets.fromLTRB(3, 5, 3, 5),
@@ -1815,147 +1997,65 @@ class RoyalThronePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final c = size.width;
-    final center = Offset(c / 2, c / 2);
-    final gold = const Color(0xFFFFD978);
-    final brightGold = const Color(0xFFFFE9A6);
-    final darkGold = const Color(0xFF8C4B0B);
-    final chair = isHost
-        ? const Color(0xFFB20D28)
-        : const Color(0xFFE7A928);
+    final gold = const Color(0xFFFFD66B);
+    final deepGold = const Color(0xFF9B5B12);
+    final red = const Color(0xFFB51222);
+    final fill = Paint()..style = PaintingStyle.fill;
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..color = gold;
 
-    // Dark circular seat face and double gold rim.
-    canvas.drawCircle(center, c * .49, Paint()..color = const Color(0xFF170D10));
-    canvas.drawCircle(
-      center,
-      c * .475,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = c * .035
-        ..color = gold,
+    final center = Offset(size.width / 2, size.height / 2);
+    canvas.drawCircle(center, size.width * .47, Paint()
+      ..color = const Color(0xFF07182A)
+      ..style = PaintingStyle.fill);
+    canvas.drawCircle(center, size.width * .46, stroke);
+    canvas.drawCircle(center, size.width * .40, Paint()
+      ..color = deepGold
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1);
+
+    final chairColor = isHost ? red : const Color(0xFFE8A72B);
+    fill.color = chairColor;
+    final back = RRect.fromRectAndRadius(
+      Rect.fromLTWH(size.width * .32, size.height * .28, size.width * .36, size.height * .39),
+      Radius.circular(size.width * .10),
     );
-    canvas.drawCircle(
-      center,
-      c * .425,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = c * .012
-        ..color = darkGold,
-    );
+    canvas.drawRRect(back, fill);
+    canvas.drawRRect(back, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = gold);
 
-    // Dotted inner ring like the supplied seat reference.
-    final dotPaint = Paint()..color = const Color(0xFFFFE8C0);
-    for (int i = 0; i < 44; i++) {
-      final angle = (i * 2 * 3.141592653589793) / 44;
-      final point = Offset(
-        center.dx + c * .385 * math.cos(angle),
-        center.dy + c * .385 * math.sin(angle),
-      );
-      canvas.drawCircle(point, c * .012, dotPaint);
-    }
-
-    // Throne back, curved shoulders and ornate arms.
-    final back = Path()
-      ..moveTo(c * .31, c * .66)
-      ..lineTo(c * .27, c * .39)
-      ..cubicTo(c * .20, c * .30, c * .26, c * .18, c * .36, c * .22)
-      ..cubicTo(c * .40, c * .10, c * .47, c * .15, c * .50, c * .08)
-      ..cubicTo(c * .54, c * .15, c * .61, c * .10, c * .64, c * .22)
-      ..cubicTo(c * .75, c * .18, c * .80, c * .30, c * .73, c * .39)
-      ..lineTo(c * .69, c * .66)
-      ..close();
-    canvas.drawPath(back, Paint()..color = chair);
-    canvas.drawPath(
-      back,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = c * .035
-        ..color = gold,
-    );
-
-    // Crown points and jewels.
+    // Crown points and ornate top rail.
     final crown = Path()
-      ..moveTo(c * .29, c * .34)
-      ..lineTo(c * .27, c * .20)
-      ..lineTo(c * .39, c * .27)
-      ..lineTo(c * .50, c * .11)
-      ..lineTo(c * .61, c * .27)
-      ..lineTo(c * .73, c * .20)
-      ..lineTo(c * .71, c * .34)
+      ..moveTo(size.width * .28, size.height * .35)
+      ..lineTo(size.width * .25, size.height * .15)
+      ..lineTo(size.width * .39, size.height * .25)
+      ..lineTo(size.width * .50, size.height * .09)
+      ..lineTo(size.width * .61, size.height * .25)
+      ..lineTo(size.width * .75, size.height * .15)
+      ..lineTo(size.width * .72, size.height * .35)
       ..close();
     canvas.drawPath(crown, Paint()..color = gold);
-    canvas.drawPath(
-      crown,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = c * .018
-        ..color = darkGold,
-    );
+    canvas.drawPath(crown, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = deepGold);
 
-    // Decorative curls along the crown.
-    final curlPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = c * .035
-      ..strokeCap = StrokeCap.round
-      ..color = brightGold;
-    for (final x in [.34, .42, .58, .66]) {
-      canvas.drawArc(
-        Rect.fromCircle(center: Offset(c * x, c * .30), radius: c * .045),
-        0.2,
-        4.8,
-        false,
-        curlPaint,
-      );
-    }
-    canvas.drawCircle(
-      Offset(c * .50, c * .20),
-      c * .035,
-      Paint()..color = const Color(0xFFFFF4C7),
-    );
-
-    // Seat cushion and curved arm rests.
-    final arms = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = c * .075
-      ..strokeCap = StrokeCap.round
-      ..color = gold;
-    canvas.drawLine(Offset(c * .30, c * .47), Offset(c * .24, c * .68), arms);
-    canvas.drawLine(Offset(c * .70, c * .47), Offset(c * .76, c * .68), arms);
-
+    // Arm rests and seat cushion.
+    final armPaint = Paint()..color = gold..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(size.width * .27, size.height * .43), Offset(size.width * .27, size.height * .70), armPaint);
+    canvas.drawLine(Offset(size.width * .73, size.height * .43), Offset(size.width * .73, size.height * .70), armPaint);
     final cushion = RRect.fromRectAndRadius(
-      Rect.fromLTWH(c * .25, c * .55, c * .50, c * .19),
-      Radius.circular(c * .07),
+      Rect.fromLTWH(size.width * .25, size.height * .57, size.width * .50, size.height * .18),
+      Radius.circular(size.width * .06),
     );
-    canvas.drawRRect(cushion, Paint()..color = chair);
-    canvas.drawRRect(
-      cushion,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = c * .035
-        ..color = brightGold,
-    );
-
-    final base = Path()
-      ..moveTo(c * .29, c * .73)
-      ..quadraticBezierTo(c * .50, c * .83, c * .71, c * .73)
-      ..lineTo(c * .66, c * .84)
-      ..quadraticBezierTo(c * .50, c * .91, c * .34, c * .84)
-      ..close();
-    canvas.drawPath(base, Paint()..color = darkGold);
-    canvas.drawPath(
-      base,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = c * .025
-        ..color = gold,
-    );
-
-    canvas.drawLine(Offset(c * .35, c * .82), Offset(c * .31, c * .90), arms);
-    canvas.drawLine(Offset(c * .65, c * .82), Offset(c * .69, c * .90), arms);
+    canvas.drawRRect(cushion, Paint()..color = chairColor);
+    canvas.drawRRect(cushion, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = gold);
+    canvas.drawLine(Offset(size.width * .34, size.height * .74), Offset(size.width * .30, size.height * .86), armPaint);
+    canvas.drawLine(Offset(size.width * .66, size.height * .74), Offset(size.width * .70, size.height * .86), armPaint);
+    canvas.drawCircle(Offset(size.width * .50, size.height * .32), size.width * .035, Paint()..color = const Color(0xFFFFF0B4));
   }
 
-
   @override
-  bool shouldRepaint(covariant RoyalThronePainter oldDelegate) =>
-      oldDelegate.isHost != isHost;
+  bool shouldRepaint(covariant RoyalThronePainter oldDelegate) => oldDelegate.isHost != isHost;
 }
