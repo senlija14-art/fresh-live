@@ -1804,6 +1804,29 @@ class _RoomScreenState extends State<RoomScreen> {
                                     ),
                         ),
                       ),
+                      if (speaking)
+                        Positioned(
+                          right: -2,
+                          bottom: -1,
+                          child: Container(
+                            width: 23,
+                            height: 23,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF00B85C),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 1.5),
+                              boxShadow: const [
+                                BoxShadow(color: Color(0x8800FF88), blurRadius: 7, spreadRadius: 1),
+                              ],
+                            ),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.mic_rounded,
+                              color: Colors.white,
+                              size: 14,
+                            ),
+                          ),
+                        ),
                       ..._floatingReactions
                           .where((reaction) => reaction['seat'] == number)
                           .toList()
@@ -1871,9 +1894,6 @@ class _RoomScreenState extends State<RoomScreen> {
                     ],
                   ),
                 ),
-                if (speaking)
-                  const Text('Speaking',
-                    style: TextStyle(color: Color(0xFF62FFAC), fontSize: 8, fontWeight: FontWeight.bold)),
               ],
             );
           },
