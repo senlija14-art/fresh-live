@@ -9,8 +9,8 @@ import '../../services/room_data_service.dart';
 import '../../services/zego_service.dart';
 import '../../game/game_center_screen.dart';
 
-/// Fresh Live room screen redesigned to follow the supplied purple-flower
-/// seaside reference. ZegoService is intentionally used without changing it.
+/// Fresh Live room screen. This file keeps the existing Zego service API.
+/// In-app compact view is included here; Android floating overlay is a later step.
 class RoomScreen extends StatefulWidget {
   final String roomName;
   final String roomID;
@@ -69,6 +69,7 @@ class _RoomScreenState extends State<RoomScreen> {
   String _myPhoto = '';
   String _myPublicId = '—';
   String _roomBackground = '';
+  String _roomDisplayName = '';
   String _announcement = 'Welcome to the party';
   int _mySeat = -1;
   int _coins = 0;
@@ -113,6 +114,8 @@ class _RoomScreenState extends State<RoomScreen> {
 
       final room = await _db.getLiveRoom(roomId);
       _roomBackground = room?['room_image_url']?.toString() ?? '';
+      _roomDisplayName = (room?['room_name'] ?? widget.roomName).toString().trim();
+      if (_roomDisplayName.isEmpty) _roomDisplayName = 'Fresh Live';
 
       final settings = await _db.getRoomSettings(roomId);
       if (settings != null) {
@@ -1367,7 +1370,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     children: [
                       Text(_myName, maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                      Text(widget.roomName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      Text(_roomDisplayName.isEmpty ? widget.roomName : _roomDisplayName, maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white70, fontSize: 10)),
                       Text(_mySeat > 0 ? 'Voice connected • Seat $_mySeat' : 'Room connected',
                         maxLines: 1, style: const TextStyle(color: mint, fontSize: 9)),
@@ -1714,34 +1717,62 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Widget _buildTop() {
+    final displayRoomName = _roomDisplayName.isEmpty ? widget.roomName : _roomDisplayName;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 5, 8, 0),
-      child: Row(children: [
-        Expanded(
-          child: InkWell(
-            onTap: () => _showMember({
-              'display_name': _myName, 'photo_url': _myPhoto, 'public_id': _myPublicId,
-              'user_id': _db.currentUserId,
-            }),
-            child: Container(
-              padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(color: glass, borderRadius: BorderRadius.circular(14)),
-              child: Row(children: [
-                CircleAvatar(radius: 20, backgroundImage: _myPhoto.isEmpty ? null : NetworkImage(_myPhoto),
-                  child: _myPhoto.isEmpty ? const Icon(Icons.person) : null),
-                const SizedBox(width: 9),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_myName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
-                  Text('ID : $_myPublicId', style: const TextStyle(color: Colors.white70, fontSize: 10)),
-                ])),
-              ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 5),
+            child: Row(
+              children: [
+                const Icon(Icons.meeting_room, color: mint, size: 15),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    displayRoomName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-        const SizedBox(width: 5),
-        _miniPanelButton(Icons.power_settings_new, _showPowerOptions, tooltip: 'For you'),
-      ]),
+          Row(children: [
+            Expanded(
+              child: InkWell(
+                onTap: () => _showMember({
+                  'display_name': _myName, 'photo_url': _myPhoto, 'public_id': _myPublicId,
+                  'user_id': _db.currentUserId,
+                }),
+                child: Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(color: glass, borderRadius: BorderRadius.circular(14)),
+                  child: Row(children: [
+                    CircleAvatar(radius: 20, backgroundImage: _myPhoto.isEmpty ? null : NetworkImage(_myPhoto),
+                      child: _myPhoto.isEmpty ? const Icon(Icons.person) : null),
+                    const SizedBox(width: 9),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(_myName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                      Text('ID : $_myPublicId', style: const TextStyle(color: Colors.white70, fontSize: 10)),
+                    ])),
+                  ]),
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+            _miniPanelButton(Icons.picture_in_picture_alt_rounded, () {
+              if (_showForYou) setState(() => _showForYou = false);
+              setState(() => _isMinimized = true);
+            }, tooltip: 'Minimize room'),
+            const SizedBox(width: 5),
+            _miniPanelButton(Icons.power_settings_new, _showPowerOptions, tooltip: 'For you'),
+          ]),
+        ],
+      ),
     );
   }
 
@@ -1871,9 +1902,13 @@ class _RoomScreenState extends State<RoomScreen> {
                     ],
                   ),
                 ),
-                if (speaking)
-                  const Text('Speaking',
-                    style: TextStyle(color: Color(0xFF62FFAC), fontSize: 8, fontWeight: FontWeight.bold)),
+                SizedBox(
+                  height: 10,
+                  child: speaking
+                      ? const Text('Speaking',
+                          style: TextStyle(color: Color(0xFF62FFAC), fontSize: 8, fontWeight: FontWeight.bold))
+                      : const SizedBox.shrink(),
+                ),
               ],
             );
           },
