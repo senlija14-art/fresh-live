@@ -9,7 +9,6 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../services/room_data_service.dart';
 import '../../services/zego_service.dart';
 import '../../game/game_center_screen.dart';
-import '../home/home_screen.dart';
 
 /// Fresh Live room screen redesigned to follow the supplied purple-flower
 /// seaside reference. ZegoService is intentionally used without changing it.
@@ -30,9 +29,9 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
-  static const Color purple = Color(0xFFB85AE8);
-  static const Color mint = Color(0xFF9EF4D7);
-  static const Color glass = Color(0x66201828);
+  static const Color purple = Color(0xFF8E45D8);
+  static const Color mint = Color(0xFFFFD66B);
+  static const Color glass = Color(0xAA101B2B);
 
 
   int _roomSeatCount = 20;
@@ -64,7 +63,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   bool _soundEnabled = true;
   bool _showForYou = false;
   bool _isMinimized = false;
-  int _selectedFeedTab = 0;
   bool _loadingForYou = false;
   List<Map<String, dynamic>> _forYouRooms = [];
 
@@ -86,10 +84,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   StreamSubscription<List<Map<String, dynamic>>>? _muteSub;
   RealtimeChannel? _giftChannel;
   final List<Map<String, dynamic>> _floatingGifts = [];
-  // Live room gift feed is populated only from real gift_transactions inserts.
-  final List<Map<String, dynamic>> _winningFeed = [];
-  int _rocketGiftCoins = 0;
-  static const int _rocketGoalCoins = 100000;
+  final List<Map<String, dynamic>> _roomGiftFeed = [];
+  int _roomGiftTotalCoins = 0;
+  int _roomFeedTab = 0;
 
   @override
   void initState() {
@@ -270,28 +267,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }, onError: (e) => debugPrint('Mute stream: $e'));
   }
 
-  String _firstGiftText(Map<String, dynamic> row, List<String> keys, String fallback) {
-    for (final key in keys) {
-      final value = row[key];
-      if (value != null && value.toString().trim().isNotEmpty) {
-        return value.toString().trim();
-      }
-    }
-    return fallback;
-  }
-
-  int _firstGiftInt(Map<String, dynamic> row, List<String> keys) {
-    for (final key in keys) {
-      final value = row[key];
-      if (value is num) return value.round();
-      if (value != null) {
-        final parsed = int.tryParse(value.toString());
-        if (parsed != null) return parsed;
-      }
-    }
-    return 0;
-  }
-
   void _listenRoomGifts() {
     _giftChannel = Supabase.instance.client
         .channel('room-gifts-$roomId')
@@ -318,42 +293,45 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             };
             final emoji = emojiByGift[cleanName] ?? '🎁';
             final id = (row['id'] ?? '${DateTime.now().microsecondsSinceEpoch}').toString();
-            final sender = _firstGiftText(row, const [
-              'sender_name', 'sender_display_name', 'from_name', 'display_name', 'user_name'
-            ], 'A user');
-            final receiver = _firstGiftText(row, const [
-              'receiver_name', 'receiver_display_name', 'to_name', 'recipient_name'
-            ], 'room');
-            final amount = _firstGiftInt(row, const [
-              'total_amount', 'coin_amount', 'amount', 'coins', 'gift_price', 'price'
-            ]);
-            final winAmount = _firstGiftInt(row, const [
-              'win_amount', 'winning_amount', 'reward_amount'
-            ]);
-            final multiplier = _firstGiftText(row, const [
-              'multiplier', 'win_multiplier', 'times'
-            ], '');
-            if (!mounted) return;
+            if (!mounted || _blockEffects) return;
+            final senderName = (row['sender_name'] ??
+                    row['sender_display_name'] ??
+                    row['from_name'] ??
+                    row['display_name'] ??
+                    'A member').toString();
+            final receiverName = (row['receiver_name'] ??
+                    row['to_name'] ??
+                    row['recipient_name'] ??
+                    'room member').toString();
+            final coinValue = int.tryParse(
+                  '${row['coin_amount'] ?? row['total_coins'] ?? row['amount'] ?? row['price'] ?? 0}',
+                ) ??
+                0;
+            final winValue = int.tryParse(
+                  '${row['win_amount'] ?? row['won_coins'] ?? row['winning_coins'] ?? 0}',
+                ) ??
+                0;
+            final multiplier = row['multiplier'] ?? row['win_multiplier'];
             setState(() {
-              if (amount > 0) _rocketGiftCoins += amount;
-              _winningFeed.insert(0, {
+              _floatingGifts.add({
                 'id': id,
-                'sender': sender,
-                'receiver': receiver,
-                'gift': cleanName,
                 'emoji': emoji,
-                'amount': amount,
-                'win_amount': winAmount,
-                'multiplier': multiplier,
+                'name': cleanName,
               });
-              if (_winningFeed.length > 8) _winningFeed.removeLast();
-              if (!_blockEffects) {
-                _floatingGifts.add({
-                  'id': id,
-                  'emoji': emoji,
-                  'name': cleanName,
-                });
+              _roomGiftFeed.insert(0, {
+                'id': id,
+                'sender': senderName,
+                'receiver': receiverName,
+                'gift': cleanName,
+                'coins': coinValue,
+                'win': winValue,
+                'multiplier': multiplier,
+                'created_at': row['created_at'],
+              });
+              if (_roomGiftFeed.length > 12) {
+                _roomGiftFeed.removeLast();
               }
+              _roomGiftTotalCoins += coinValue;
             });
             Timer(const Duration(milliseconds: 3200), () {
               if (!mounted) return;
@@ -1285,14 +1263,14 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         onTap: onTap,
         child: Column(children: [
           Container(
-            width: 44, height: 44,
+            width: 58, height: 58,
             decoration: const BoxDecoration(color: Color(0xFF202024), shape: BoxShape.circle),
-            child: Icon(icon, color: Colors.white, size: 22),
+            child: Icon(icon, color: Colors.white, size: 29),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 8),
           Text(label, textAlign: TextAlign.center, maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white70, fontSize: 9)),
+            style: const TextStyle(color: Colors.white70, fontSize: 10.5)),
         ]),
       ),
     );
@@ -1917,32 +1895,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _minimizeRoomToHome() async {
-    if (!mounted) return;
-    setState(() => _showForYou = false);
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => HomeScreen(
-          miniVoiceMode: true,
-          miniVoiceRoomName: widget.roomName,
-          miniVoicePhotoUrl: _myPhoto,
-          onMiniVoiceReturn: () {
-            if (Navigator.of(context).canPop()) {
-              Navigator.of(context).pop();
-            }
-          },
-          onMiniVoiceExit: () async {
-            if (Navigator.of(context).canPop()) {
-              Navigator.of(context).pop();
-            }
-            await Future<void>.delayed(const Duration(milliseconds: 80));
-            await _leaveRoom();
-          },
-        ),
-      ),
-    );
-  }
-
   Widget _buildMiniRoom() {
     return Scaffold(
       backgroundColor: const Color(0xFF24152D),
@@ -2041,7 +1993,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   children: [
                     _miniPanelButton(
                       Icons.picture_in_picture_alt_rounded,
-                      _minimizeRoomToHome,
+                      () {
+                        setState(() {
+                          _isMinimized = true;
+                          _showForYou = false;
+                        });
+                      },
                       tooltip: 'Minimize room',
                     ),
                     const SizedBox(width: 22),
@@ -2314,39 +2271,119 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     );
   }
 
+
   Widget _buildTop() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 5, 8, 0),
-      child: Row(children: [
-        Expanded(
-          child: InkWell(
-            onTap: () => _showMember({
-              'display_name': _myName, 'photo_url': _myPhoto, 'public_id': _myPublicId,
-              'user_id': _db.currentUserId,
-            }),
-            child: Container(
-              padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(color: glass, borderRadius: BorderRadius.circular(14)),
-              child: Row(children: [
-                CircleAvatar(radius: 20, backgroundImage: _myPhoto.isEmpty ? null : NetworkImage(_myPhoto),
-                  child: _myPhoto.isEmpty ? const Icon(Icons.person) : null),
-                const SizedBox(width: 9),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_myName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
-                  Text('ID : $_myPublicId', style: const TextStyle(color: Colors.white70, fontSize: 10)),
-                ])),
-              ]),
-            ),
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: () => _showMember({
+                    'display_name': _myName,
+                    'photo_url': _myPhoto,
+                    'public_id': _myPublicId,
+                    'user_id': _db.currentUserId,
+                  }),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: const Color(0xFFFFD76A), width: 2),
+                        ),
+                        child: CircleAvatar(
+                          radius: 21,
+                          backgroundColor: const Color(0xFF152A42),
+                          backgroundImage: _myPhoto.isEmpty ? null : NetworkImage(_myPhoto),
+                          child: _myPhoto.isEmpty
+                              ? const Icon(Icons.person, color: Colors.white)
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _myName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              'UID: $_myPublicId',
+                              maxLines: 1,
+                              style: const TextStyle(color: Color(0xFFB9C6D6), fontSize: 10),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              _miniPanelButton(
+                _speakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                _toggleSpeaker,
+                tooltip: 'Speaker',
+              ),
+              const SizedBox(width: 5),
+              _miniPanelButton(Icons.ios_share_rounded, _showInviteDialog, tooltip: 'Share'),
+              const SizedBox(width: 5),
+              _miniPanelButton(Icons.power_settings_new_rounded, _leaveRoom, tooltip: 'Exit'),
+            ],
           ),
-        ),
-        const SizedBox(width: 5),
-        _miniPanelButton(Icons.campaign_outlined, _editAnnouncement, tooltip: 'Announcement'),
-        const SizedBox(width: 4),
-        _miniPanelButton(Icons.share, _showInviteDialog, tooltip: 'Share room'),
-        const SizedBox(width: 4),
-        _miniPanelButton(Icons.power_settings_new, _showPowerOptions, tooltip: 'Room options'),
-      ]),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xCC111C2D),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0x66F6C85D)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const [
+                    Icon(Icons.emoji_events_rounded, color: Color(0xFFFFD34E), size: 18),
+                    SizedBox(width: 5),
+                    Text('No ranking', style: TextStyle(color: Color(0xFFFFD34E), fontSize: 11)),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE6E8EC),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.person, color: Color(0xFF555B66), size: 17),
+                    const SizedBox(width: 5),
+                    Text(
+                      '${_seats.length + 1}',
+                      style: const TextStyle(color: Color(0xFF30343B), fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -2359,7 +2396,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     return GestureDetector(
       onTap: () => profile == null ? _takeSeat(number) : _showMember(profile),
       child: SizedBox(
-        width: 66,
+        width: 62,
         child: ValueListenableBuilder<Set<String>>(
           valueListenable: ZegoService.instance.speakingUserIds,
           builder: (context, speakingUsers, _) {
@@ -2367,56 +2404,52 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 62,
-                  height: 62,
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFF777078).withOpacity(.34),
-                    border: Border.all(
-                      color: speaking ? const Color(0xFF40FF9D) : Colors.white.withOpacity(.30),
-                      width: speaking ? 2.2 : 1.5,
-                    ),
-                    boxShadow: [
-                      if (speaking) const BoxShadow(color: Color(0x5500FF88), blurRadius: 8, spreadRadius: 1),
-                    ],
-                  ),
+                SizedBox(
+                  width: 58,
+                  height: 58,
                   child: Stack(
                     clipBehavior: Clip.none,
+                    alignment: Alignment.center,
                     children: [
-                      Positioned.fill(
-                        child: ClipOval(
-                          child: profile == null
-                              ? CustomPaint(
-                                  size: const Size(62, 62),
-                                  painter: RoyalThronePainter(isHost: number == 1),
-                                )
-                              : photo.isEmpty
-                                  ? Container(
-                                      color: const Color(0xFF704B79),
-                                      child: const Icon(Icons.person, color: Colors.white, size: 27),
-                                    )
-                                  : Image.network(
-                                      photo,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white),
-                                    ),
-                        ),
-                      ),
-                      if (speaking && profile != null)
-                        Positioned(
-                          right: -1,
-                          bottom: -1,
-                          child: Container(
-                            width: 20,
-                            height: 20,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF18D878),
-                              shape: BoxShape.circle,
-                              border: Border.fromBorderSide(BorderSide(color: Colors.white, width: 1.4)),
+                      if (profile == null)
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: RoyalThronePainter(isHost: number == 1),
+                          ),
+                        )
+                      else
+                        Container(
+                          width: 54,
+                          height: 54,
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: speaking
+                                  ? const Color(0xFFB8FF36)
+                                  : const Color(0xFFFFD66B),
+                              width: speaking ? 2.5 : 2,
                             ),
-                            child: const Icon(Icons.mic, color: Colors.white, size: 12),
+                            boxShadow: [
+                              if (speaking)
+                                const BoxShadow(
+                                  color: Color(0xAA8DFF22),
+                                  blurRadius: 12,
+                                  spreadRadius: 2,
+                                ),
+                            ],
+                          ),
+                          child: ClipOval(
+                            child: photo.isEmpty
+                                ? Container(
+                                    color: const Color(0xFF26354A),
+                                    child: const Icon(Icons.person, color: Colors.white, size: 27),
+                                  )
+                                : Image.network(
+                                    photo,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white),
+                                  ),
                           ),
                         ),
                       ..._floatingReactions
@@ -2440,14 +2473,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                                 opacity: (1 - value).clamp(0.0, 1.0),
                                 child: Transform.translate(
                                   offset: Offset(offset * value, -58 * value),
-                                  child: Transform.rotate(
-                                    angle: (value * 0.45) * (entry.key.isEven ? 1 : -1),
-                                    child: child,
-                                  ),
+                                  child: child,
                                 ),
                               ),
-                              child: Text(reaction['emoji'].toString(),
-                                style: const TextStyle(fontSize: 27, shadows: [
+                              child: Text(
+                                reaction['emoji'].toString(),
+                                style: const TextStyle(fontSize: 24, shadows: [
                                   Shadow(color: Colors.black54, blurRadius: 5),
                                 ]),
                               ),
@@ -2455,34 +2486,43 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                           ),
                         );
                       }),
+                      if (speaking)
+                        Positioned(
+                          right: -1,
+                          bottom: -1,
+                          child: Container(
+                            width: 19,
+                            height: 19,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFFFD34E),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.mic, color: Color(0xFF101B2B), size: 12),
+                          ),
+                        ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Text(
                   profile == null ? (number == 1 ? 'Host' : 'No.$number') : (name.isEmpty ? 'User' : name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600),
+                  style: const TextStyle(color: Color(0xFFBEC9D7), fontSize: 9, fontWeight: FontWeight.w500),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 1),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0.5),
                   decoration: BoxDecoration(
-                    color: const Color(0xAA251018),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0x66FFD66B), width: .6),
+                    color: const Color(0xAA101B2B),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.favorite, color: Color(0xFFFF4F91), size: 10),
-                      SizedBox(width: 3),
-                      Text('0', style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
-                      )),
+                      Icon(Icons.favorite, color: Color(0xFFFF4F91), size: 9),
+                      SizedBox(width: 2),
+                      Text('0', style: TextStyle(color: Colors.white, fontSize: 8)),
                     ],
                   ),
                 ),
@@ -2495,483 +2535,505 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildSeats() {
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: const Color(0xCC005C4A),
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: const Text(
-                '🎁  0',
-                style: TextStyle(
-                  color: Colors.amber,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-              decoration: BoxDecoration(
-                color: const Color(0xAA07172D),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: const Color(0x66FFD66B)),
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.emoji_events, color: Color(0xFFFFD45C), size: 17),
-                const SizedBox(width: 5),
-                Text(_isOwner ? 'No ranking' : 'Room ranking',
-                  style: const TextStyle(color: Color(0xFFFFD45C), fontSize: 12, fontWeight: FontWeight.w600)),
-              ]),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(20)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.person, color: Colors.white, size: 16),
-                const SizedBox(width: 4),
-                Text('${_seats.length + 1}', style: const TextStyle(color: Colors.white, fontSize: 12)),
-              ]),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        for (int row = 0; row < (_seatTotal / 5).ceil(); row++) ...[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (int col = 0; col < 5; col++)
-                if (row * 5 + col < _seatTotal)
-                  _seatWidget(row * 5 + col + 1)
-                else
-                  const SizedBox(width: 62),
-            ],
-          ),
-          if (row < (_seatTotal / 5).ceil() - 1)
-            const SizedBox(height: 13),
-        ],
-        if (_mySeat > 0)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: _leaveSeat,
-              icon: const Icon(
-                Icons.exit_to_app,
-                color: Colors.orangeAccent,
-                size: 16,
-              ),
-              label: const Text(
-                'Leave seat',
-                style: TextStyle(color: Colors.orangeAccent),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildWinningFeed() {
-    if (_winningFeed.isEmpty) {
-      return Container(
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          gradient: const LinearGradient(colors: [Color(0xCC253B66), Color(0xCC54245E)]),
-          border: Border.all(color: const Color(0x88D8B8FF)),
-        ),
-        child: const Row(children: [
-          Icon(Icons.card_giftcard, color: Color(0xFFFFD45C), size: 20),
-          SizedBox(width: 8),
-          Expanded(child: Text('Gift activity will appear here when members send gifts.',
-            style: TextStyle(color: Colors.white70, fontSize: 10))),
-        ]),
-      );
-    }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Padding(
-        padding: EdgeInsets.only(top: 9, bottom: 5),
-        child: Row(children: [
-          Icon(Icons.local_fire_department, color: Color(0xFFFFD45C), size: 16),
-          SizedBox(width: 5),
-          Text('LIVE GIFT / WIN FEED', style: TextStyle(
-            color: Color(0xFFFFD45C), fontSize: 10, fontWeight: FontWeight.w900,
-            letterSpacing: .4)),
-        ]),
-      ),
-      ..._winningFeed.take(4).map((item) {
-        final amount = item['amount'] as int? ?? 0;
-        final winAmount = item['win_amount'] as int? ?? 0;
-        final multiplier = (item['multiplier'] ?? '').toString();
-        final hasWin = winAmount > 0;
-        return Container(
-          margin: const EdgeInsets.only(bottom: 5),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
-            gradient: const LinearGradient(colors: [Color(0xCC284C70), Color(0xCC57245E)]),
-            border: Border.all(color: const Color(0x99E8C56A), width: .8),
-          ),
-          child: Row(children: [
-            Text(item['emoji']?.toString() ?? '🎁', style: const TextStyle(fontSize: 22)),
-            const SizedBox(width: 7),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${item['sender']}  ${hasWin ? 'won' : 'sent'}', maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
-              Text(hasWin
-                  ? 'Won $winAmount coins${multiplier.isNotEmpty ? ' • x$multiplier' : ''}'
-                  : '${item['gift']} to ${item['receiver']}${amount > 0 ? ' • $amount coins' : ''}',
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white70, fontSize: 9)),
-            ])),
-            if (hasWin || amount > 0)
-              Text(hasWin ? 'WIN' : 'GIFT', style: TextStyle(
-                color: hasWin ? const Color(0xFFFFD45C) : const Color(0xFF9EF4D7),
-                fontSize: 9, fontWeight: FontWeight.w900)),
-          ]),
-        );
-      }),
-    ]);
-  }
-
-  Widget _buildRocketAndBanner() {
-    final progress = (_rocketGiftCoins / _rocketGoalCoins).clamp(0.0, 1.0);
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        Expanded(
-          flex: 5,
-          child: InkWell(
-            onTap: _openGames,
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                gradient: const LinearGradient(colors: [Color(0xDD17334F), Color(0xDD6A315E)]),
-                border: Border.all(color: const Color(0x99E7C36B)),
-              ),
-              child: Row(children: [
-                const Text('🚀', style: TextStyle(fontSize: 25)),
-                const SizedBox(width: 6),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('ROOM GIFT PROGRESS', maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
-                  ClipRRect(borderRadius: BorderRadius.circular(5), child: LinearProgressIndicator(
-                    value: progress, minHeight: 5, backgroundColor: Colors.white24,
-                    valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFFFD45C)))),
-                  const SizedBox(height: 3),
-                  Text('$_rocketGiftCoins / $_rocketGoalCoins coins',
-                    style: const TextStyle(color: Colors.white70, fontSize: 8)),
-                ])),
-              ]),
-            ),
-          ),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: _seatTotal,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 5,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 1,
+          childAspectRatio: .86,
         ),
-        const SizedBox(width: 7),
-        Expanded(
-          flex: 3,
-          child: InkWell(
-            onTap: _openGames,
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              height: 57,
-              alignment: Alignment.center,
-              padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                gradient: const LinearGradient(begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFF7A3A1D), Color(0xFF321A42), Color(0xFFB17A2D)]),
-                border: Border.all(color: const Color(0xFFFFD45C), width: 1.1),
-              ),
-              child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(Icons.celebration, color: Color(0xFFFFE08A), size: 19),
-                SizedBox(height: 2),
-                Text('EVENT & GAMES', textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w900)),
-              ]),
-            ),
-          ),
-        ),
-      ]),
+        itemBuilder: (context, index) => Center(child: _seatWidget(index + 1)),
+      ),
     );
   }
 
   Widget _buildRoomText() {
-    final visibleMessages = _selectedFeedTab == 0 ? _messages.take(4) : _messages.take(8);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-      decoration: BoxDecoration(
-        color: const Color(0xAA06152A),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
-        border: Border.all(color: const Color(0x55D9B65B)),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 7),
-          child: Row(children: [
-            InkWell(
-              onTap: () => setState(() => _selectedFeedTab = 0),
-              child: Padding(
-                padding: const EdgeInsets.only(right: 18, bottom: 4),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text('All', style: TextStyle(color: _selectedFeedTab == 0 ? Colors.white : Colors.white60, fontSize: 13, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 3),
-                  Container(height: 2, width: 23, color: _selectedFeedTab == 0 ? const Color(0xFFB85AE8) : Colors.transparent),
-                ]),
-              ),
-            ),
-            InkWell(
-              onTap: () => setState(() => _selectedFeedTab = 1),
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text('Chat', style: TextStyle(color: _selectedFeedTab == 1 ? Colors.white : Colors.white60, fontSize: 13, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 3),
-                  Container(height: 2, width: 30, color: _selectedFeedTab == 1 ? const Color(0xFFB85AE8) : Colors.transparent),
-                ]),
-              ),
-            ),
-            const Spacer(),
-            if (_isAdmin)
-              InkWell(onTap: _editAnnouncement, child: const Icon(Icons.campaign_outlined, color: Colors.white70, size: 18)),
-          ]),
-        ),
-        Container(height: 1, color: Colors.white12),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (_selectedFeedTab == 0)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 7),
-                child: Text(_announcement, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Color(0xFFFFD45C), fontSize: 11, fontWeight: FontWeight.w600)),
-              ),
-            if (visibleMessages.isEmpty)
-              const Text('No messages yet', style: TextStyle(color: Colors.white60, fontSize: 12))
-            else
-              ...visibleMessages.map((m) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Icon(Icons.account_circle, color: Color(0xFFB9A5D7), size: 19),
-                  const SizedBox(width: 7),
-                  Expanded(child: RichText(maxLines: 2, overflow: TextOverflow.ellipsis,
-                    text: TextSpan(children: [
-                      TextSpan(text: '${m['display_name'] ?? 'User'}  ', style: const TextStyle(color: Color(0xFFFFD45C), fontSize: 11, fontWeight: FontWeight.bold)),
-                      TextSpan(text: '${m['message'] ?? ''}', style: const TextStyle(color: Colors.white, fontSize: 11)),
-                    ]))),
-                ]),
-              )),
-            if (_selectedFeedTab == 0) ...[
-              _buildWinningFeed(),
-              _buildRocketAndBanner(),
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 5),
+          child: Row(
+            children: [
+              _feedTabButton('All', 0),
+              const SizedBox(width: 18),
+              _feedTabButton('Chat', 1),
             ],
-          ]),
+          ),
         ),
-      ]),
+        if (_roomFeedTab == 0) ...[
+          ..._roomGiftFeed.map(_buildWinningCard),
+          if (_roomGiftFeed.isEmpty)
+            const SizedBox(height: 46),
+          if (_roomGiftFeed.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                'Live gift activity will appear here',
+                style: TextStyle(color: Color(0xFF9AA8BA), fontSize: 10),
+              ),
+            ),
+          ..._messages.take(3).map((m) => _buildChatLine(m)),
+        ] else ...[
+          ..._messages.map(_buildChatLine),
+          if (_messages.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('No messages yet', style: TextStyle(color: Colors.white60, fontSize: 11)),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _feedTabButton(String label, int index) {
+    final selected = _roomFeedTab == index;
+    return InkWell(
+      onTap: () => setState(() => _roomFeedTab = index),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 5),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? Colors.white : const Color(0xFF8896A8),
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Container(
+              width: selected ? 24 : 0,
+              height: 2,
+              decoration: BoxDecoration(
+                color: const Color(0xFFB64AFF),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChatLine(Map<String, dynamic> message) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: Row(
+        children: [
+          const CircleAvatar(
+            radius: 13,
+            backgroundColor: Color(0xFF27384D),
+            child: Icon(Icons.person, color: Colors.white, size: 14),
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              '${message['display_name'] ?? 'User'}: ${message['message'] ?? ''}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 10),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWinningCard(Map<String, dynamic> gift) {
+    final coins = int.tryParse('${gift['coins'] ?? 0}') ?? 0;
+    final win = int.tryParse('${gift['win'] ?? 0}') ?? 0;
+    final multiplier = gift['multiplier'];
+    final hasWin = win > 0;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 4, 10, 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF263C72), Color(0xFF482B70), Color(0xFF9A465D)],
+        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFFD66B), width: 1),
+        boxShadow: const [BoxShadow(color: Color(0x553A73FF), blurRadius: 7)],
+      ),
+      child: Row(
+        children: [
+          const CircleAvatar(
+            radius: 13,
+            backgroundColor: Color(0xFF152A42),
+            child: Icon(Icons.person, color: Colors.white, size: 14),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${gift['sender'] ?? 'Member'}  ${gift['gift'] ?? 'Gift'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  hasWin
+                      ? 'Won $win coins by sending ${gift['gift'] ?? 'gift'}'
+                      : "Sent ${gift['gift'] ?? 'gift'} ${coins > 0 ? '($coins coins)' : ''}",
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 10),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 4),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (hasWin)
+                Text(
+                  multiplier == null ? 'WIN' : 'x$multiplier',
+                  style: const TextStyle(color: Color(0xFFFFD34E), fontSize: 19, fontWeight: FontWeight.w900),
+                )
+              else
+                Text(
+                  coins > 0 ? '$coins' : 'GIFT',
+                  style: const TextStyle(color: Color(0xFFFFD34E), fontSize: 15, fontWeight: FontWeight.w900),
+                ),
+              const Text('Highest', style: TextStyle(color: Color(0xFFFFD34E), fontSize: 8)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRocketPanel() {
+    final progress = (_roomGiftTotalCoins / 100000).clamp(0.0, 1.0);
+    return Container(
+      width: 86,
+      margin: const EdgeInsets.only(right: 8, top: 20),
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: const Color(0xAA07182A),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0x66FFD66B)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('🚀', style: TextStyle(fontSize: 35)),
+          Text('${(progress * 100).round()}%', style: const TextStyle(color: Color(0xFFFFD34E), fontSize: 13, fontWeight: FontWeight.bold)),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 5,
+              backgroundColor: const Color(0xFF3B3440),
+              valueColor: const AlwaysStoppedAnimation(Color(0xFFFFD34E)),
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text('Gift goal', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 8)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEventBanner() {
+    return InkWell(
+      onTap: _openGames,
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        height: 48,
+        margin: const EdgeInsets.fromLTRB(9, 3, 9, 4),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [Color(0xFF271C77), Color(0xFF8D35B7), Color(0xFF332A84)]),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: const Color(0xFFFFD66B), width: 1),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(width: 8),
+            Text('🎮', style: TextStyle(fontSize: 27)),
+            SizedBox(width: 7),
+            Expanded(
+              child: Text('Play Lucky Game & Win', maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+            ),
+            Text('EVENT  ›', style: TextStyle(color: Color(0xFFFFD34E), fontSize: 10, fontWeight: FontWeight.bold)),
+            SizedBox(width: 9),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBigGiftBanner() {
+    return InkWell(
+      onTap: _sendGift,
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        height: 48,
+        margin: const EdgeInsets.fromLTRB(0, 3, 9, 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [Color(0xFF8D341B), Color(0xFFD69A31), Color(0xFF65221D)]),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: const Color(0xFFFFD66B)),
+        ),
+        child: const Row(
+          children: [
+            Text('🎁', style: TextStyle(fontSize: 25)),
+            SizedBox(width: 5),
+            Expanded(child: Text('Big Gift\nBig Win', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold))),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildRightShortcuts() {
-    return Positioned(
-      right: 7, bottom: 94,
-      child: Column(children: [
-        _glassButton(Icons.sports_esports, _openGames, color: mint),
-        const SizedBox(height: 8),
-        _glassButton(Icons.card_giftcard, _openRedPacket),
-      ]),
+    return const SizedBox.shrink();
+  }
+
+
+  Widget _bottomAction(IconData icon, VoidCallback action,
+      {bool active = false, String? label, Widget? custom}) {
+    return Expanded(
+      child: InkWell(
+        onTap: action,
+        borderRadius: BorderRadius.circular(40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 39,
+              height: 39,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: active ? const Color(0xFF211D3B) : const Color(0xAA101A2B),
+                border: Border.all(
+                  color: active ? const Color(0xFFFFD66B) : const Color(0x66AEB8C9),
+                  width: active ? 1.6 : 1,
+                ),
+                boxShadow: active
+                    ? const [BoxShadow(color: Color(0x886D42FF), blurRadius: 10)]
+                    : null,
+              ),
+              child: Center(
+                child: custom ?? Icon(
+                  icon,
+                  color: active ? const Color(0xFFFFD34E) : Colors.white,
+                  size: 21,
+                ),
+              ),
+            ),
+            if (label != null) ...[
+              const SizedBox(height: 2),
+              Text(label, style: const TextStyle(color: Colors.white, fontSize: 8)),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _bottomAction(IconData icon, VoidCallback action, {bool active = false}) {
-    return Expanded(child: Center(child: InkWell(
-      onTap: action,
-      borderRadius: BorderRadius.circular(40),
-      child: Container(
-        width: 36, height: 36,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: active ? const Color(0xFF6637E8) : glass,
-          border: Border.all(color: Colors.white24),
-          boxShadow: active ? [const BoxShadow(color: purple, blurRadius: 12)] : null,
-        ),
-        child: Icon(icon, color: active ? Colors.amber : mint, size: 19),
+  Widget _buildBottomBar() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 5, 4, 3),
+      decoration: const BoxDecoration(
+        color: Color(0xCC071426),
+        border: Border(top: BorderSide(color: Color(0x553D4E6C))),
       ),
-    )));
+      child: Row(
+        children: [
+          _bottomAction(Icons.chat_bubble_outline, _openChat, label: 'Chat'),
+          _bottomAction(Icons.mic_none_rounded, _toggleMic, label: 'Mic', active: _mySeat > 0 && !_muted && !_roomMuted),
+          _bottomAction(Icons.emoji_emotions_outlined, _openEmojiPicker, label: 'Emoji'),
+          _bottomAction(Icons.card_giftcard_rounded, _sendGift, label: 'Gift', active: true),
+          _bottomAction(Icons.sports_esports_rounded, _openGames, label: 'Game'),
+          _bottomAction(Icons.mail_outline_rounded, _openChat, label: 'Message'),
+          _bottomAction(Icons.grid_view_rounded, _openMore, label: 'Tools'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoomContent() {
+    return Column(
+      children: [
+        _buildSeats(),
+        const SizedBox(height: 2),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 5,
+                child: Container(
+                  decoration: const BoxDecoration(
+                    color: Color(0x66101B2D),
+                    border: Border(top: BorderSide(color: Color(0x334E5F78))),
+                  ),
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: _buildRoomText(),
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 2,
+                child: Column(
+                  children: [
+                    _buildRocketPanel(),
+                    const Spacer(),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Row(
+          children: [
+            Expanded(child: _buildEventBanner()),
+            SizedBox(width: 116, child: _buildBigGiftBanner()),
+          ],
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_isMinimized) return _buildMiniRoom();
     return Scaffold(
-      backgroundColor: const Color(0xFF24152D),
-      body: Stack(children: [
-        Positioned.fill(
-          child: _roomBackground.isNotEmpty
-              ? Image.network(_roomBackground, fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => _fallbackBackground())
-              : _fallbackBackground(),
-        ),
-        Positioned.fill(child: Container(color: Colors.black.withOpacity(.24))),
-        SafeArea(child: Column(children: [
-          _buildTop(),
-          const SizedBox(height: 10),
-          Expanded(child: Stack(children: [
-            // Seat area is deliberately non-scrollable. The complete seat grid
-            // scales down to fit the available height, so dragging over seats
-            // cannot move the room content.
-            Column(children: [
-              Expanded(
-                flex: 3,
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.topCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: _buildSeats(),
-                    ),
-                  ),
-                ),
-              ),
-              // Announcement/chat text can scroll independently; the seats
-              // above remain fixed in place.
-              Expanded(
-                flex: 2,
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _buildRoomText(),
-                ),
-              ),
-            ]),
-            _buildRightShortcuts(),
-            if (_showForYou) _buildForYouPanel(),
-          ])),
-          Container(
-            padding: const EdgeInsets.fromLTRB(3, 5, 3, 5),
-            decoration: BoxDecoration(
-              color: const Color(0x7720162B),
-              border: Border(top: BorderSide(color: Colors.white.withOpacity(.12))),
-            ),
-            child: Row(children: [
-              _bottomAction(Icons.chat_bubble_outline, _openChat),
-              _bottomAction(_muted || _roomMuted ? Icons.mic_off : Icons.mic, _toggleMic),
-              _bottomAction(Icons.emoji_emotions_outlined, _openEmojiPicker),
-              _bottomAction(Icons.card_giftcard, _sendGift, active: true),
-              _bottomAction(Icons.videogame_asset_rounded, _openGames),
-              _bottomAction(Icons.mail_outline_rounded, _openChat),
-              _bottomAction(Icons.grid_view_rounded, _openMore),
-            ]),
+      backgroundColor: const Color(0xFF06162A),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: _roomBackground.isNotEmpty
+                ? Image.network(
+                    _roomBackground,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => _fallbackBackground(),
+                  )
+                : _fallbackBackground(),
           ),
-        ])),
-        ..._floatingReactions.asMap().entries.map((entry) {
-          final item = entry.value;
-          final offset = (item['id'].toString().hashCode.abs() % 4) * 38.0;
-          return Positioned(
-            left: 18 + offset,
-            bottom: 112,
-            child: IgnorePointer(
-              child: TweenAnimationBuilder<double>(
-                key: ValueKey(item['id']),
-                tween: Tween(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 1800),
-                builder: (context, value, child) => Opacity(
-                  opacity: (1 - value).clamp(0.0, 1.0),
-                  child: Transform.translate(
-                    offset: Offset(0, -75 * value),
-                    child: child,
+          Positioned.fill(child: Container(color: const Color(0x66030D1B))),
+          SafeArea(
+            child: Column(
+              children: [
+                _buildTop(),
+                const SizedBox(height: 4),
+                Expanded(child: _buildRoomContent()),
+                _buildBottomBar(),
+              ],
+            ),
+          ),
+          ..._floatingReactions.asMap().entries.map((entry) {
+            final item = entry.value;
+            final offset = (item['id'].toString().hashCode.abs() % 4) * 38.0;
+            return Positioned(
+              left: 18 + offset,
+              bottom: 112,
+              child: IgnorePointer(
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey(item['id']),
+                  tween: Tween(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 1800),
+                  builder: (context, value, child) => Opacity(
+                    opacity: (1 - value).clamp(0.0, 1.0),
+                    child: Transform.translate(offset: Offset(0, -75 * value), child: child),
                   ),
-                ),
-                child: Text(
-                  item['emoji'].toString(),
-                  style: const TextStyle(fontSize: 38, shadows: [
-                    Shadow(color: Colors.black54, blurRadius: 8),
-                  ]),
+                  child: Text(item['emoji'].toString(), style: const TextStyle(fontSize: 38)),
                 ),
               ),
-            ),
-          );
-        }),
-        ..._floatingGifts.asMap().entries.map((entry) {
-          final item = entry.value;
-          final offset = (item['id'].toString().hashCode.abs() % 3) * 70.0;
-          return Positioned(
-            left: 20 + offset,
-            right: 20,
-            bottom: 150 + (entry.key % 2) * 34.0,
-            child: IgnorePointer(
-              child: TweenAnimationBuilder<double>(
-                key: ValueKey('gift-${item['id']}'),
-                tween: Tween(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 3000),
-                builder: (context, value, child) => Opacity(
-                  opacity: (1 - value).clamp(0.0, 1.0),
-                  child: Transform.translate(
-                    offset: Offset(0, -90 * value),
-                    child: child,
+            );
+          }),
+          ..._floatingGifts.asMap().entries.map((entry) {
+            final item = entry.value;
+            return Positioned(
+              left: 20,
+              right: 20,
+              bottom: 150 + (entry.key % 2) * 34.0,
+              child: IgnorePointer(
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey('gift-${item['id']}'),
+                  tween: Tween(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 3000),
+                  builder: (context, value, child) => Opacity(
+                    opacity: (1 - value).clamp(0.0, 1.0),
+                    child: Transform.translate(offset: Offset(0, -90 * value), child: child),
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(item['emoji'].toString(),
-                      style: const TextStyle(fontSize: 42,
-                        shadows: [Shadow(color: Colors.black87, blurRadius: 9)])),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: const Color(0xDD321B43),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: Colors.amber),
-                        ),
-                        child: Text(
-                          '${item['name']} sent!',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white,
-                            fontWeight: FontWeight.bold, fontSize: 12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(item['emoji'].toString(), style: const TextStyle(fontSize: 42)),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: const Color(0xDD142C4B),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: const Color(0xFFFFD66B)),
+                          ),
+                          child: Text(
+                            '${item['name']} sent!',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
+            );
+          }),
+          if (_showForYou) _buildForYouPanel(),
+          if (_loading)
+            Container(
+              color: Colors.black45,
+              child: const Center(child: CircularProgressIndicator(color: Color(0xFFFFD66B))),
             ),
-          );
-        }),
-        if (_loading)
-          Container(
-            color: Colors.black45,
-            child: const Center(child: CircularProgressIndicator(color: mint)),
-          ),
-      ]),
+        ],
+      ),
     );
   }
+
 
   Widget _fallbackBackground() {
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          begin: Alignment.topCenter, end: Alignment.bottomCenter,
-          colors: [Color(0xFF03152D), Color(0xFF06264A), Color(0xFF071B36), Color(0xFF020B1B)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFF071B34),
+            Color(0xFF06172D),
+            Color(0xFF0A2340),
+            Color(0xFF030E1C),
+          ],
         ),
       ),
-      child: const Stack(children: [
-        Positioned(top: 12, left: 5, child: Text('💜 🌸 🌿 🌸 💜', style: TextStyle(fontSize: 30))),
-        Positioned(top: 90, right: -10, child: Text('🌺 🌿 🌺', style: TextStyle(fontSize: 30))),
-        Positioned(bottom: 130, left: -8, child: Text('🌸 💜 🌿', style: TextStyle(fontSize: 34))),
-        Positioned(bottom: 18, right: 8, child: Text('🌺 🌸', style: TextStyle(fontSize: 28))),
-      ]),
+      child: Stack(
+        children: const [
+          Positioned(top: 35, left: 15, child: Text('☾', style: TextStyle(color: Color(0xFFFFD66B), fontSize: 76))),
+          Positioned(top: 80, right: 25, child: Text('🏮', style: TextStyle(fontSize: 38))),
+          Positioned(top: 210, left: 5, child: Text('✦  ·  ✧  ·  ✦', style: TextStyle(color: Color(0x99D5E8FF), fontSize: 20))),
+          Positioned(bottom: 170, right: 8, child: Text('🏮', style: TextStyle(fontSize: 42))),
+          Positioned(bottom: 75, left: 18, child: Text('✧  ·  ✦  ·  ✧', style: TextStyle(color: Color(0x99D5E8FF), fontSize: 22))),
+        ],
+      ),
     );
   }
 
