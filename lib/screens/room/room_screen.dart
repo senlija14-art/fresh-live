@@ -63,6 +63,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   bool _soundEnabled = true;
   bool _showForYou = false;
   bool _isMinimized = false;
+  Offset _miniBubbleOffset = Offset.zero;
   bool _loadingForYou = false;
   List<Map<String, dynamic>> _forYouRooms = [];
 
@@ -1708,56 +1709,138 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   Widget _buildMiniRoom() {
     return Scaffold(
       backgroundColor: const Color(0xFF24152D),
-      body: SafeArea(
-        child: Center(
-          child: Container(
-            width: 250,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xF51B1214),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: mint.withOpacity(.65)),
-              boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 18)],
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: glass,
-                  backgroundImage: _myPhoto.isEmpty ? null : NetworkImage(_myPhoto),
-                  child: _myPhoto.isEmpty ? const Icon(Icons.graphic_eq, color: mint) : null,
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(_myName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                      Text(widget.roomName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white70, fontSize: 10)),
-                      Text(_mySeat > 0 ? 'Voice connected • Seat $_mySeat' : 'Room connected',
-                        maxLines: 1, style: const TextStyle(color: mint, fontSize: 9)),
-                    ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          const bubbleSize = 82.0;
+          final maxLeft = (constraints.maxWidth - bubbleSize).clamp(0.0, double.infinity);
+          final maxTop = (constraints.maxHeight - bubbleSize - 24).clamp(0.0, double.infinity);
+          final left = (18.0 + _miniBubbleOffset.dx).clamp(0.0, maxLeft).toDouble();
+          final top = (100.0 + _miniBubbleOffset.dy).clamp(0.0, maxTop).toDouble();
+
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: .18,
+                    child: _roomBackground.isNotEmpty
+                        ? Image.network(
+                            _roomBackground,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => _fallbackBackground(),
+                          )
+                        : _fallbackBackground(),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Open room',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() => _isMinimized = false),
-                  icon: const Icon(Icons.open_in_full, color: Colors.white, size: 19),
+              ),
+              Positioned(
+                left: left,
+                top: top,
+                child: GestureDetector(
+                  onPanUpdate: (details) {
+                    setState(() {
+                      _miniBubbleOffset = Offset(
+                        (left + details.delta.dx - 18.0).clamp(-18.0, maxLeft - 18.0).toDouble(),
+                        (top + details.delta.dy - 100.0).clamp(-100.0, maxTop - 100.0).toDouble(),
+                      );
+                    });
+                  },
+                  onTap: () => setState(() => _isMinimized = false),
+                  child: Container(
+                    width: bubbleSize,
+                    height: bubbleSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xF51B1214),
+                      border: Border.all(color: mint, width: 2.5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: mint.withOpacity(.45),
+                          blurRadius: 18,
+                          spreadRadius: 2,
+                        ),
+                        const BoxShadow(color: Colors.black54, blurRadius: 12),
+                      ],
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        ClipOval(
+                          child: SizedBox(
+                            width: 68,
+                            height: 68,
+                            child: _myPhoto.isEmpty
+                                ? const ColoredBox(
+                                    color: Color(0xFF392642),
+                                    child: Icon(Icons.graphic_eq, color: mint, size: 34),
+                                  )
+                                : Image.network(
+                                    _myPhoto,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Icon(
+                                      Icons.graphic_eq,
+                                      color: mint,
+                                      size: 34,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        Positioned(
+                          right: 1,
+                          bottom: 1,
+                          child: Container(
+                            width: 25,
+                            height: 25,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF087A49),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 1.5),
+                            ),
+                            child: const Icon(
+                              Icons.open_in_full_rounded,
+                              color: Colors.white,
+                              size: 13,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          child: GestureDetector(
+                            onTap: _leaveRoom,
+                            child: Container(
+                              width: 23,
+                              height: 23,
+                              decoration: const BoxDecoration(
+                                color: Colors.redAccent,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.close, color: Colors.white, size: 15),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                IconButton(
-                  tooltip: 'Exit room',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _leaveRoom,
-                  icon: const Icon(Icons.close, color: Colors.orangeAccent, size: 19),
+              ),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 24,
+                child: IgnorePointer(
+                  child: Text(
+                    '${widget.roomName}  •  ${_mySeat > 0 ? 'Seat $_mySeat' : 'Room connected'}',
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
                 ),
-              ],
-            ),
-          ),
-        ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -2172,6 +2255,27 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                                     ),
                         ),
                       ),
+                      if (profile != null)
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            width: 20,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              color: speaking
+                                  ? const Color(0xFF13B96B)
+                                  : const Color(0xFF34313B),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 1.2),
+                            ),
+                            child: Icon(
+                              speaking ? Icons.mic_rounded : Icons.mic_off_rounded,
+                              color: Colors.white,
+                              size: 12,
+                            ),
+                          ),
+                        ),
                       ..._floatingReactions
                           .where((reaction) => reaction['seat'] == number)
                           .toList()
@@ -2239,9 +2343,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     ],
                   ),
                 ),
-                if (speaking)
-                  const Text('Speaking',
-                    style: TextStyle(color: Color(0xFF62FFAC), fontSize: 8, fontWeight: FontWeight.bold)),
               ],
             );
           },
