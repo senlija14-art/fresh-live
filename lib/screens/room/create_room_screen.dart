@@ -14,9 +14,10 @@ class CreateRoomScreen extends StatefulWidget {
 }
 
 class _CreateRoomScreenState extends State<CreateRoomScreen> {
-  static const Color darkGreen = Color(0xFF003D25);
-  static const Color mainGreen = Color(0xFF008B45);
-  static const Color gold = Color(0xFFFFD45C);
+  static const Color darkGreen = Color(0xFF005B66);
+  static const Color mainGreen = Color(0xFF00AFC1);
+  static const Color gold = Color(0xFF39D9E8);
+  static const Color paleAqua = Color(0xFFE8FAFC);
 
   final TextEditingController roomNameController =
       TextEditingController();
@@ -27,7 +28,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   Uint8List? selectedImageBytes;
 
   String selectedCategory = 'আড্ডা';
-  int selectedSeats = 12;
+
   bool isPrivate = false;
   bool creating = false;
 
@@ -46,6 +47,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   }
 
   Future<void> _chooseImage(ImageSource source) async {
+    if (creating) return;
+
     try {
       final image = await _picker.pickImage(
         source: source,
@@ -75,6 +78,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   }
 
   Future<void> _showImageOptions() async {
+    if (creating) return;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -137,16 +142,9 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     if (roomName.length < 3) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('রুমের নাম কমপক্ষে ৩ অক্ষরের হতে হবে'),
-        ),
-      );
-      return;
-    }
-
-    if (selectedImage == null || selectedImageBytes == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('প্রথমে রুমের একটি ছবি নির্বাচন করুন'),
+          content: Text(
+            'রুমের নাম কমপক্ষে ৩ অক্ষরের হতে হবে',
+          ),
         ),
       );
       return;
@@ -154,18 +152,74 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
     setState(() => creating = true);
 
-    final roomID =
-        'room_${DateTime.now().microsecondsSinceEpoch}';
-
     try {
       final service = RoomDataService.instance;
 
       final profile = await service.ensureProfile();
+      final userId = service.currentUserId;
 
+      if (userId == null || userId.isEmpty) {
+        throw Exception('ব্যবহারকারী লগইন করা নেই।');
+      }
+
+      // আগে নিজের রুম তৈরি থাকলে নতুন রুম তৈরি হবে না।
+      final rooms = await service.getLiveRooms();
+
+      Map<String, dynamic>? existingRoom;
+
+      for (final room in rooms) {
+        if (room['owner_id']?.toString() == userId &&
+            (room['room_id']?.toString().isNotEmpty ?? false)) {
+          existingRoom = room;
+          break;
+        }
+      }
+
+      // পুরোনো রুম পাওয়া গেলে সেটি খুলবে।
+      if (existingRoom != null) {
+        final existingId =
+            existingRoom['room_id'].toString();
+
+        final existingName =
+            (existingRoom['room_name'] ?? roomName).toString();
+
+        if (!mounted) return;
+
+        Navigator.pop(context, {
+          'name': existingName,
+          'roomID': existingId,
+          'category':
+              existingRoom['category'] ?? selectedCategory,
+          'seats': existingRoom['seat_count'] ?? 20,
+          'isPrivate':
+              existingRoom['is_private'] ?? false,
+          'imageUrl':
+              existingRoom['room_image_url'] ?? '',
+          'host':
+              profile['display_name'] ?? 'Fresh Live User',
+          'isHost': true,
+          'existingRoom': true,
+        });
+
+        return;
+      }
+
+      // নতুন রুমের জন্য ছবি প্রয়োজন।
+      if (selectedImage == null ||
+          selectedImageBytes == null) {
+        throw Exception(
+          'নতুন রুম তৈরির আগে রুমের ছবি নির্বাচন করুন।',
+        );
+      }
+
+      final roomID =
+          'room_${DateTime.now().microsecondsSinceEpoch}';
+
+      // নতুন রুম তৈরি: নির্দিষ্ট ২০টি সিট।
       await service.createLiveRoom(
         roomId: roomID,
         roomName: roomName,
-        seatCount: selectedSeats,
+        seatCount: 20,
         category: selectedCategory,
         isPrivate: isPrivate,
       );
@@ -181,10 +235,11 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         'name': roomName,
         'roomID': roomID,
         'category': selectedCategory,
-        'seats': selectedSeats,
+        'seats': 20,
         'isPrivate': isPrivate,
         'imageUrl': imageUrl,
-        'host': profile['display_name'] ?? 'Fresh Live User',
+        'host':
+            profile['display_name'] ?? 'Fresh Live User',
         'isHost': true,
       });
     } catch (e) {
@@ -194,7 +249,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('রুম তৈরি হয়নি: $e'),
+          content: Text('রুম তৈরি/খোলা যায়নি: $e'),
           backgroundColor: Colors.red,
         ),
       );
@@ -204,23 +259,28 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4FBF6),
+      backgroundColor: paleAqua,
+
       appBar: AppBar(
         title: const Text('Create Room'),
         backgroundColor: darkGreen,
         foregroundColor: Colors.white,
       ),
+
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
+
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Center(
               child: GestureDetector(
                 onTap: creating ? null : _showImageOptions,
+
                 child: Container(
                   width: 190,
                   height: 145,
+
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
@@ -229,10 +289,13 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                       width: 1.5,
                     ),
                   ),
+
                   clipBehavior: Clip.antiAlias,
+
                   child: selectedImageBytes == null
                       ? const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisAlignment:
+                              MainAxisAlignment.center,
                           children: [
                             Icon(
                               Icons.add_a_photo,
@@ -274,18 +337,26 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 ),
               ),
             ),
+
             const SizedBox(height: 10),
+
             Center(
               child: TextButton.icon(
-                onPressed: creating ? null : _showImageOptions,
-                icon: const Icon(Icons.edit, color: mainGreen),
+                onPressed:
+                    creating ? null : _showImageOptions,
+                icon: const Icon(
+                  Icons.edit,
+                  color: mainGreen,
+                ),
                 label: const Text(
                   'ছবি নির্বাচন / পরিবর্তন করুন',
                   style: TextStyle(color: mainGreen),
                 ),
               ),
             ),
+
             const SizedBox(height: 18),
+
             const Text(
               'Room Name',
               style: TextStyle(
@@ -293,24 +364,33 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 color: darkGreen,
               ),
             ),
+
             const SizedBox(height: 8),
+
             TextField(
               controller: roomNameController,
+              enabled: !creating,
               maxLength: 30,
+
               decoration: InputDecoration(
                 hintText: 'Enter your room name',
+
                 prefixIcon: const Icon(
                   Icons.edit,
                   color: mainGreen,
                 ),
+
                 filled: true,
                 fillColor: Colors.white,
+
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
             ),
+
             const SizedBox(height: 15),
+
             const Text(
               'Room Category',
               style: TextStyle(
@@ -318,83 +398,93 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 color: darkGreen,
               ),
             ),
+
             const SizedBox(height: 8),
+
             DropdownButtonFormField<String>(
               value: selectedCategory,
+
               decoration: InputDecoration(
                 filled: true,
                 fillColor: Colors.white,
+
                 prefixIcon: const Icon(
                   Icons.category,
                   color: mainGreen,
                 ),
+
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
+
               items: categories.map((category) {
                 return DropdownMenuItem<String>(
                   value: category,
                   child: Text(category),
                 );
               }).toList(),
+
               onChanged: creating
                   ? null
                   : (value) {
                       if (value != null) {
-                        setState(() => selectedCategory = value);
+                        setState(() {
+                          selectedCategory = value;
+                        });
                       }
                     },
             ),
-            const SizedBox(height: 24),
-            const Text(
-              'Number of Seats',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: darkGreen,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [12, 15, 30].map((seatCount) {
-                final selected = selectedSeats == seatCount;
 
-                return Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor:
-                            selected ? mainGreen : Colors.white,
-                        foregroundColor:
-                            selected ? Colors.white : darkGreen,
-                        side: BorderSide(
-                          color: selected ? gold : mainGreen,
-                          width: 1.5,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 16,
-                        ),
+            const SizedBox(height: 20),
+
+            // নির্দিষ্ট ২০টি সিট।
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(15),
+
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: gold),
+              ),
+
+              child: const Row(
+                children: [
+                  Icon(
+                    Icons.event_seat,
+                    color: mainGreen,
+                  ),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Room Seats',
+                      style: TextStyle(
+                        color: darkGreen,
+                        fontWeight: FontWeight.bold,
                       ),
-                      onPressed: creating
-                          ? null
-                          : () {
-                              setState(() {
-                                selectedSeats = seatCount;
-                              });
-                            },
-                      child: Text('$seatCount Seats'),
                     ),
                   ),
-                );
-              }).toList(),
+                  Text(
+                    '20 Seats',
+                    style: TextStyle(
+                      color: mainGreen,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ],
+              ),
             ),
+
             const SizedBox(height: 20),
+
             Container(
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
               ),
+
               child: SwitchListTile(
                 title: const Text(
                   'Private Room',
@@ -403,26 +493,38 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                subtitle: const Text('Private room option'),
+
+                subtitle: const Text(
+                  'Private room option',
+                ),
+
                 secondary: const Icon(
                   Icons.lock,
                   color: mainGreen,
                 ),
+
                 value: isPrivate,
                 activeColor: mainGreen,
+
                 onChanged: creating
                     ? null
                     : (value) {
-                        setState(() => isPrivate = value);
+                        setState(() {
+                          isPrivate = value;
+                        });
                       },
               ),
             ),
+
             const SizedBox(height: 30),
+
             SizedBox(
               width: double.infinity,
               height: 52,
+
               child: ElevatedButton.icon(
                 onPressed: creating ? null : createRoom,
+
                 icon: creating
                     ? const SizedBox(
                         width: 20,
@@ -433,16 +535,22 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                         ),
                       )
                     : const Icon(Icons.add_circle),
+
                 label: Text(
-                  creating ? 'Creating...' : 'Create Room',
+                  creating
+                      ? 'Please wait...'
+                      : 'Create Room',
+
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+
                 style: ElevatedButton.styleFrom(
                   backgroundColor: mainGreen,
                   foregroundColor: Colors.white,
+
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
