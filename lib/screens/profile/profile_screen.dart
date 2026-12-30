@@ -21,10 +21,12 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   final SupabaseClient _db = Supabase.instance.client;
   static const String _ownerEmail = 'taigarbd1990@gmail.com';
-  static const Color _bg = Color(0xFF001E18);
-  static const Color _panel = Color(0xFF183B34);
-  static const Color _teal = Color(0xFF08C6C2);
-  static const Color _gold = Color(0xFFFFD45C);
+  static const Color _bg = Color(0xFFF3EDFF);
+  static const Color _panel = Color(0xFFFFFFFF);
+  static const Color _purple = Color(0xFF7041A6);
+  static const Color _deepPurple = Color(0xFF43216D);
+  static const Color _gold = Color(0xFFFFC857);
+  static const Color _muted = Color(0xFF756987);
 
   Map<String, dynamic> _profile = {};
   String _publicId = '—';
@@ -114,31 +116,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _openProfileDetails() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ProfileDetailsScreen(
-          name: _name,
-          photoUrl: _photo,
-          publicId: _publicId,
-          country: _country,
-          gender: _gender,
-          visitors: _visitors,
-          following: _following,
-          followers: _followers,
-          vipLevel: 0,
-          sendingLevel: _sending,
-          receivingLevel: _receiving,
-          isOwner: _isOwner,
-          selectedFrame: _frame,
-        ),
-      ),
-    );
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileDetailsScreen(
+      name: _name, photoUrl: _photo, publicId: _publicId, country: _country,
+      gender: _gender, visitors: _visitors, following: _following,
+      followers: _followers, vipLevel: 0, sendingLevel: _sending,
+      receivingLevel: _receiving, isOwner: _isOwner, selectedFrame: _frame,
+    )));
   }
 
   Future<void> _editProfile() async {
     final result = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(builder: (_) => EditProfileScreen(
-      name: _name, bio: _bio, country: _country, gender: _gender, birthDate: _birthDate, photoUrl: _photo,
+      name: _name, bio: _bio, country: _country, gender: _gender,
+      birthDate: _birthDate, photoUrl: _photo,
     )));
     if (result == null || _user == null) return;
     try {
@@ -169,9 +158,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: GestureDetector(
         onTap: () => Navigator.pop(ctx),
         child: InteractiveViewer(child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           child: Image.network(_photo, fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => const SizedBox(height: 220, child: Center(child: Icon(Icons.broken_image, color: Colors.white, size: 60)))),
+            errorBuilder: (_, __, ___) => const SizedBox(height: 220, child: Center(child: Icon(Icons.broken_image, color: Colors.white, size: 50)))),
         )),
       ),
     ));
@@ -349,13 +338,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Scaffold(backgroundColor: _bg, body: Center(child: CircularProgressIndicator(color: _gold)));
+    if (_loading) return const Scaffold(backgroundColor: _bg, body: Center(child: CircularProgressIndicator(color: _purple)));
     return Scaffold(
       backgroundColor: _bg,
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
-          color: _teal,
+          color: _purple,
           backgroundColor: _panel,
           onRefresh: _loadProfile,
           child: ListView(
@@ -363,23 +352,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               _header(),
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+                padding: const EdgeInsets.fromLTRB(10, 5, 10, 14),
                 child: Column(children: [
                   _stats(),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 9),
                   Row(children: [
                     Expanded(child: _vipCard('VIP', const Color(0xFF7A13D8), const Color(0xFFB14BFF), Icons.workspace_premium, _openVip)),
-                    const SizedBox(width: 12),
-                    Expanded(child: _vipCard('SVIP', const Color(0xFFFF3D35), const Color(0xFFFFC45D), Icons.diamond, _openVip)),
+                    const SizedBox(width: 7),
+                    Expanded(child: _vipCard('SVIP', const Color(0xFFE83B62), const Color(0xFFFFC45D), Icons.diamond, _openVip)),
                   ]),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                   _servicePanel([
                     _Service('Wallet', Icons.account_balance_wallet, _openWallet),
                     _Service('Store', Icons.storefront, _openStore),
                     _Service('Bag', Icons.backpack, _openBag),
                     _Service('Reward', Icons.card_giftcard, _claimReward),
                   ], columns: 4),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                   _servicePanel([
                     _Service('Host Center', Icons.account_circle, _openMyRoom),
                     _Service('Family', Icons.people_alt, _openFamily),
@@ -390,11 +379,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _Service('Level', Icons.workspace_premium, _openLevel),
                     _Service('Setting', Icons.settings, _openSettings),
                   ], columns: 4),
-                  const SizedBox(height: 18),
-                  Align(alignment: Alignment.centerLeft, child: Text('ACCOUNT', style: TextStyle(color: _gold.withOpacity(.9), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.4))),
-                  const SizedBox(height: 7),
-                  _accountTile(Icons.copy, 'Copy Public ID', _copyId),
-                  _accountTile(Icons.edit, 'Edit Profile', _editProfile),
+                  const SizedBox(height: 10),
+                  Align(alignment: Alignment.centerLeft, child: Text('ACCOUNT', style: TextStyle(color: _purple, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.1))),
+                  const SizedBox(height: 3),
                   _accountTile(Icons.logout, 'Sign Out', _signOut),
                 ]),
               ),
@@ -407,54 +394,94 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _header() {
     return SizedBox(
-      height: 390,
+      height: 246,
       child: Stack(fit: StackFit.expand, children: [
-        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF143D22), Color(0xFF063024), Color(0xFF001E18)]))),
+        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFB99AE8), Color(0xFF8E6AC4), Color(0xFF65448F)]))),
         Positioned.fill(child: CustomPaint(painter: _RoyalArchPainter())),
-        Positioned(top: 16, right: 14, child: IconButton(onPressed: _loadProfile, icon: const Icon(Icons.refresh, color: _gold))),
-        Positioned(top: 148, left: 0, right: 0, child: Center(child: GestureDetector(
+        Positioned(top: 2, right: 5, child: IconButton(padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(width: 32, height: 32), onPressed: _loadProfile, icon: const Icon(Icons.refresh, color: Colors.white, size: 18))),
+        Positioned(top: 43, left: 0, right: 0, child: Center(child: GestureDetector(
           onTap: _openProfileDetails,
           child: Stack(alignment: Alignment.center, children: [
-            Container(width: 142, height: 142, padding: const EdgeInsets.all(3), decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _gold, width: 2.5), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 15)]), child: CircleAvatar(backgroundColor: _panel, backgroundImage: _photo.isNotEmpty ? NetworkImage(_photo) : null, child: _photo.isEmpty ? const Icon(Icons.person, color: _teal, size: 70) : null)),
-            if (_isOwner && _ownerFrameUrl.isNotEmpty) SizedBox(width: 148, height: 148, child: Image.network(_ownerFrameUrl, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink())),
-            if (_frame.isNotEmpty && !_isOwner) const Positioned(bottom: 2, right: 3, child: Icon(Icons.auto_awesome, color: _gold, size: 24)),
+            Container(width: 96, height: 96, padding: const EdgeInsets.all(2), decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: _gold, width: 2), boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)]), child: CircleAvatar(backgroundColor: _panel, backgroundImage: _photo.isNotEmpty ? NetworkImage(_photo) : null, child: _photo.isEmpty ? const Icon(Icons.person, color: _purple, size: 48) : null)),
+            if (_isOwner && _ownerFrameUrl.isNotEmpty) SizedBox(width: 101, height: 101, child: Image.network(_ownerFrameUrl, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink())),
+            if (_frame.isNotEmpty && !_isOwner) const Positioned(bottom: 1, right: 1, child: Icon(Icons.auto_awesome, color: _gold, size: 17)),
           ]),
         ))),
-        Positioned(top: 296, left: 16, right: 16, child: Column(children: [
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [Flexible(child: Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w900))), IconButton(onPressed: _editProfile, icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 24))]),
-          GestureDetector(onTap: _copyId, child: Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text('ID: $_publicId  ⧉', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)))),
-          if (_isOwner) const Padding(padding: EdgeInsets.only(top: 4), child: Text('APPS OWNER', style: TextStyle(color: _gold, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 2))),
+        Positioned(top: 145, left: 8, right: 8, child: Column(children: [
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Flexible(child: Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900))),
+            IconButton(padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(width: 28, height: 28), onPressed: _editProfile, icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 17)),
+          ]),
+          GestureDetector(onTap: _copyId, child: Padding(padding: const EdgeInsets.only(top: 0), child: Text('ID: $_publicId  ⧉', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)))),
+          if (_isOwner) const Padding(padding: EdgeInsets.only(top: 2), child: Text('APPS OWNER', style: TextStyle(color: _gold, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.4))),
         ])),
       ]),
     );
   }
 
-  Widget _stats() => Row(children: [
-    _stat('$_visitors', 'Visitors', _openVisitors),
-    _stat('$_following', 'Following', () => _openPeople(false)),
-    _stat('$_followers', 'Followers', () => _openPeople(true)),
-  ]);
+  Widget _stats() => Container(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(11), border: Border.all(color: const Color(0xFFE2D6F2))),
+    child: Row(children: [
+      _stat('$_visitors', 'Visitors', _openVisitors),
+      _stat('$_following', 'Following', () => _openPeople(false)),
+      _stat('$_followers', 'Followers', () => _openPeople(true)),
+    ]),
+  );
 
-  Widget _stat(String value, String label, VoidCallback onTap) => Expanded(child: InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(children: [Text(value, style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900)), const SizedBox(height: 8), Text(label, style: const TextStyle(color: Color(0xFFD7E8E2), fontSize: 14))]))));
+  Widget _stat(String value, String label, VoidCallback onTap) => Expanded(child: InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Column(children: [
+    Text(value, style: const TextStyle(color: _deepPurple, fontSize: 17, fontWeight: FontWeight.w900)),
+    const SizedBox(height: 1),
+    Text(label, style: const TextStyle(color: _muted, fontSize: 10, fontWeight: FontWeight.w600)),
+  ]))));
 
-  Widget _vipCard(String title, Color first, Color second, IconData icon, VoidCallback onTap) => InkWell(onTap: onTap, borderRadius: BorderRadius.circular(20), child: Container(height: 94, padding: const EdgeInsets.symmetric(horizontal: 15), decoration: BoxDecoration(gradient: LinearGradient(colors: [first, second]), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withOpacity(.35))), child: Row(children: [Expanded(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900))), Icon(icon, color: Colors.white, size: 48)])));
+  Widget _vipCard(String title, Color first, Color second, IconData icon, VoidCallback onTap) => InkWell(
+    onTap: onTap, borderRadius: BorderRadius.circular(12),
+    child: Container(height: 57, padding: const EdgeInsets.symmetric(horizontal: 10), decoration: BoxDecoration(
+      gradient: LinearGradient(colors: [first, second]), borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: Colors.white.withOpacity(.5)),
+    ), child: Row(children: [
+      Expanded(child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900))),
+      Icon(icon, color: Colors.white, size: 29),
+    ])),
+  );
 
   Widget _servicePanel(List<_Service> services, {required int columns}) => Container(
-    padding: const EdgeInsets.fromLTRB(8, 15, 8, 13),
-    decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(19), border: Border.all(color: Colors.white.withOpacity(.78), width: 1.4)),
+    padding: const EdgeInsets.fromLTRB(4, 6, 4, 5),
+    decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFE2D6F2))),
     child: GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: services.length,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, mainAxisExtent: 102, crossAxisSpacing: 2, mainAxisSpacing: 3),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, mainAxisExtent: 65, crossAxisSpacing: 1, mainAxisSpacing: 1),
       itemBuilder: (context, index) {
         final item = services[index];
-        return InkWell(onTap: item.onTap, borderRadius: BorderRadius.circular(12), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(item.icon, color: _teal, size: 38), const SizedBox(height: 8), Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFD9F0E9), fontSize: 12, fontWeight: FontWeight.w500))])));
+        return InkWell(onTap: item.onTap, borderRadius: BorderRadius.circular(8), child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(item.icon, color: _purple, size: 25),
+            const SizedBox(height: 3),
+            Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+              style: const TextStyle(color: _deepPurple, fontSize: 9.5, height: 1.05, fontWeight: FontWeight.w600)),
+          ]),
+        ));
       },
     ),
   );
 
-  Widget _accountTile(IconData icon, String title, VoidCallback action) => Container(margin: const EdgeInsets.only(top: 7), decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(12)), child: ListTile(leading: Icon(icon, color: _teal), title: Text(title, style: const TextStyle(color: Colors.white)), trailing: const Icon(Icons.chevron_right, color: Colors.white54), onTap: action));
+  Widget _accountTile(IconData icon, String title, VoidCallback action) => Container(
+    margin: const EdgeInsets.only(top: 4),
+    decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFE8DFF3))),
+    child: ListTile(
+      dense: true, visualDensity: const VisualDensity(horizontal: 0, vertical: -3),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 9),
+      minLeadingWidth: 25, minVerticalPadding: 0,
+      leading: Icon(icon, color: _purple, size: 18),
+      title: Text(title, style: const TextStyle(color: _deepPurple, fontSize: 11, fontWeight: FontWeight.w600)),
+      trailing: const Icon(Icons.chevron_right, color: _muted, size: 17),
+      onTap: action,
+    ),
+  );
 }
 
 class _Service {
@@ -467,20 +494,20 @@ class _Service {
 class _RoyalArchPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final gold = Paint()..color = const Color(0xFFD6A83D)..style = PaintingStyle.stroke..strokeWidth = 2;
-    final soft = Paint()..color = const Color(0x66FFD45C)..style = PaintingStyle.stroke..strokeWidth = 1;
-    final path = Path()..moveTo(0, 160)..quadraticBezierTo(size.width * .5, -55, size.width, 160);
+    final gold = Paint()..color = const Color(0xFFFFE3A0)..style = PaintingStyle.stroke..strokeWidth = 1.2;
+    final soft = Paint()..color = const Color(0x66FFFFFF)..style = PaintingStyle.stroke..strokeWidth = .7;
+    final path = Path()..moveTo(0, 105)..quadraticBezierTo(size.width * .5, -25, size.width, 105);
     canvas.drawPath(path, gold);
-    final inner = Path()..moveTo(12, 170)..quadraticBezierTo(size.width * .5, -30, size.width - 12, 170);
+    final inner = Path()..moveTo(8, 111)..quadraticBezierTo(size.width * .5, -12, size.width - 8, 111);
     canvas.drawPath(inner, soft);
     for (int i = 0; i < 7; i++) {
       final x = size.width * (i + 1) / 8;
-      canvas.drawCircle(Offset(x, 30 + (i.isEven ? 20 : 0)), 1.5, Paint()..color = const Color(0xFFFFE58A));
-      canvas.drawLine(Offset(x, 75), Offset(x, 91), soft);
-      canvas.drawCircle(Offset(x, 94), 3, Paint()..color = const Color(0xFFD6A83D));
+      canvas.drawCircle(Offset(x, 15 + (i.isEven ? 8 : 0)), 1, Paint()..color = const Color(0xFFFFF0C4));
+      canvas.drawLine(Offset(x, 47), Offset(x, 57), soft);
+      canvas.drawCircle(Offset(x, 59), 2, Paint()..color = const Color(0xFFFFE3A0));
     }
     for (int i = 0; i < 5; i++) {
-      final rect = Rect.fromLTWH(10 + i * (size.width / 5), 5, size.width / 5 - 20, 58);
+      final rect = Rect.fromLTWH(8 + i * (size.width / 5), 2, size.width / 5 - 16, 36);
       canvas.drawArc(rect, 3.2, 2.9, false, soft);
     }
   }
@@ -511,13 +538,33 @@ class _PeopleListPageState extends State<_PeopleListPage> {
     } catch (_) { if (mounted) setState(() => _loading = false); }
   }
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: Text(widget.title), backgroundColor: const Color(0xFF003D25), foregroundColor: Colors.white), body: _loading ? const Center(child: CircularProgressIndicator()) : widget.people.isEmpty ? const Center(child: Text('কোনো তথ্য পাওয়া যায়নি')) : ListView.builder(itemCount: widget.people.length, itemBuilder: (context, i) {
-    final p = widget.people[i];
-    final id = (p['user_id'] ?? '').toString();
-    final following = _following.contains(id);
-    final photo = (p['photo_url'] ?? '').toString();
-    return ListTile(leading: CircleAvatar(backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null, child: photo.isEmpty ? const Icon(Icons.person) : null), title: Text((p['display_name'] ?? 'Fresh Live User').toString()), subtitle: Text('ID: ${p['public_id'] ?? '—'}'), trailing: id == Supabase.instance.client.auth.currentUser?.id ? null : OutlinedButton(onPressed: () async { await widget.onFollow(id, following); if (mounted) setState(() { following ? _following.remove(id) : _following.add(id); }); }, child: Text(following ? 'Following' : 'Follow')));
-  }));
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFFF3EDFF),
+    appBar: AppBar(title: Text(widget.title), backgroundColor: const Color(0xFF7041A6), foregroundColor: Colors.white, toolbarHeight: 42),
+    body: _loading ? const Center(child: CircularProgressIndicator()) : widget.people.isEmpty ? const Center(child: Text('কোনো তথ্য পাওয়া যায়নি')) : ListView.builder(
+      itemCount: widget.people.length,
+      itemBuilder: (context, i) {
+        final p = widget.people[i];
+        final id = (p['user_id'] ?? '').toString();
+        final following = _following.contains(id);
+        final photo = (p['photo_url'] ?? '').toString();
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          child: ListTile(
+            dense: true, visualDensity: const VisualDensity(vertical: -3),
+            leading: CircleAvatar(radius: 17, backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null, child: photo.isEmpty ? const Icon(Icons.person, size: 17) : null),
+            title: Text((p['display_name'] ?? 'Fresh Live User').toString(), style: const TextStyle(fontSize: 12)),
+            subtitle: Text('ID: ${p['public_id'] ?? '—'}', style: const TextStyle(fontSize: 10)),
+            trailing: id == Supabase.instance.client.auth.currentUser?.id ? null : OutlinedButton(
+              style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 9), minimumSize: const Size(0, 28), textStyle: const TextStyle(fontSize: 10)),
+              onPressed: () async { await widget.onFollow(id, following); if (mounted) setState(() { following ? _following.remove(id) : _following.add(id); }); },
+              child: Text(following ? 'Following' : 'Follow'),
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }
 
 class _FamilyPage extends StatefulWidget {
@@ -559,7 +606,28 @@ class _FamilyPageState extends State<_FamilyPage> {
     try { await _db.rpc('fresh_live_leave_family_v2', params: {'p_family_id': id}); await _load(); } catch (e) { _msg('Family leave হয়নি: $e'); }
   }
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Family'), backgroundColor: const Color(0xFF003D25), foregroundColor: Colors.white), body: _loading ? const Center(child: CircularProgressIndicator()) : ListView(padding: const EdgeInsets.all(14), children: [FilledButton.icon(onPressed: _create, icon: const Icon(Icons.add), label: const Text('Create Family')), const SizedBox(height: 8), OutlinedButton.icon(onPressed: _join, icon: const Icon(Icons.login), label: const Text('Join Family')), const SizedBox(height: 14), if (_families.isEmpty) const Padding(padding: EdgeInsets.all(28), child: Center(child: Text('আপনি এখনো কোনো Family-তে যুক্ত নন'))) else ..._families.map((m) { final f = m['fresh_live_families'] as Map? ?? {}; final id = (m['family_id'] ?? '').toString(); return Card(child: ListTile(title: Text((f['name'] ?? 'Family').toString()), subtitle: Text('Role: ${m['role'] ?? 'member'}\nFamily ID: $id'), isThreeLine: true, trailing: IconButton(onPressed: () => _leave(id), icon: const Icon(Icons.logout, color: Colors.red)))); })]));
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFFF3EDFF),
+    appBar: AppBar(title: const Text('Family'), backgroundColor: const Color(0xFF7041A6), foregroundColor: Colors.white, toolbarHeight: 42),
+    body: _loading ? const Center(child: CircularProgressIndicator()) : ListView(padding: const EdgeInsets.all(9), children: [
+      SizedBox(height: 34, child: FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: const Color(0xFF7041A6), visualDensity: VisualDensity.compact, textStyle: const TextStyle(fontSize: 11)), onPressed: _create, icon: const Icon(Icons.add, size: 16), label: const Text('Create Family'))),
+      const SizedBox(height: 5),
+      SizedBox(height: 34, child: OutlinedButton.icon(style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact, textStyle: const TextStyle(fontSize: 11)), onPressed: _join, icon: const Icon(Icons.login, size: 16), label: const Text('Join Family'))),
+      const SizedBox(height: 8),
+      if (_families.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Center(child: Text('আপনি এখনো কোনো Family-তে যুক্ত নন', style: TextStyle(fontSize: 11))))
+      else ..._families.map((m) {
+        final f = m['fresh_live_families'] as Map? ?? {};
+        final id = (m['family_id'] ?? '').toString();
+        return Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
+          dense: true, visualDensity: const VisualDensity(vertical: -3),
+          title: Text((f['name'] ?? 'Family').toString(), style: const TextStyle(fontSize: 12)),
+          subtitle: Text('Role: ${m['role'] ?? 'member'}\nFamily ID: $id', style: const TextStyle(fontSize: 10)),
+          isThreeLine: true,
+          trailing: IconButton(padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(width: 30, height: 30), onPressed: () => _leave(id), icon: const Icon(Icons.logout, color: Colors.red, size: 17)),
+        ));
+      }),
+    ]),
+  );
 }
 
 class _LevelPage extends StatelessWidget {
@@ -568,13 +636,25 @@ class _LevelPage extends StatelessWidget {
   final int receiving;
   const _LevelPage({required this.main, required this.sending, required this.receiving});
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Level Center'), backgroundColor: const Color(0xFF003D25), foregroundColor: Colors.white), body: ListView(padding: const EdgeInsets.all(16), children: [
-    _levelCard('User Level', main, Icons.workspace_premium),
-    _levelCard('Sending Level', sending, Icons.card_giftcard),
-    _levelCard('Receiving Level', receiving, Icons.redeem),
-    const Padding(padding: EdgeInsets.all(12), child: Text('Level নির্ধারিত হয় অ্যাপের বর্তমান Level rules ও gift activity অনুযায়ী। এখানে কোনো Level হাতে পরিবর্তন করা হয় না।')),
-  ]));
-  Widget _levelCard(String title, int value, IconData icon) => Card(child: ListTile(leading: Icon(icon, color: const Color(0xFF008B45), size: 30), title: Text(title), trailing: Text('LV $value', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18))));
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFFF3EDFF),
+    appBar: AppBar(title: const Text('Level Center'), backgroundColor: const Color(0xFF7041A6), foregroundColor: Colors.white, toolbarHeight: 42),
+    body: ListView(padding: const EdgeInsets.all(9), children: [
+      _levelCard('User Level', main, Icons.workspace_premium),
+      _levelCard('Sending Level', sending, Icons.card_giftcard),
+      _levelCard('Receiving Level', receiving, Icons.redeem),
+      const Padding(padding: EdgeInsets.all(8), child: Text('Level নির্ধারিত হয় অ্যাপের বর্তমান Level rules ও gift activity অনুযায়ী। এখানে কোনো Level হাতে পরিবর্তন করা হয় না।', style: TextStyle(fontSize: 10, color: Color(0xFF756987)))),
+    ]),
+  );
+  Widget _levelCard(String title, int value, IconData icon) => Card(
+    margin: const EdgeInsets.symmetric(vertical: 3),
+    child: ListTile(
+      dense: true, visualDensity: const VisualDensity(vertical: -3),
+      leading: Icon(icon, color: const Color(0xFF7041A6), size: 23),
+      title: Text(title, style: const TextStyle(fontSize: 12)),
+      trailing: Text('LV $value', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF43216D))),
+    ),
+  );
 }
 
 class _StorePage extends StatelessWidget {
@@ -582,9 +662,25 @@ class _StorePage extends StatelessWidget {
   final VoidCallback onBag;
   const _StorePage({required this.onVip, required this.onBag});
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Fresh Live Store'), backgroundColor: const Color(0xFF003D25), foregroundColor: Colors.white), body: ListView(padding: const EdgeInsets.all(16), children: [
-    Card(child: ListTile(leading: const Icon(Icons.workspace_premium, color: Colors.amber, size: 34), title: const Text('VIP / SVIP'), subtitle: const Text('VIP সুবিধা ও সদস্যপদ দেখুন'), trailing: const Icon(Icons.chevron_right), onTap: onVip)),
-    Card(child: ListTile(leading: const Icon(Icons.inventory_2, color: Colors.teal, size: 34), title: const Text('Frames & Items'), subtitle: const Text('আপনার Item Bag থেকে উপলব্ধ Frame দেখুন'), trailing: const Icon(Icons.chevron_right), onTap: onBag)),
-    const Padding(padding: EdgeInsets.all(12), child: Text('নতুন পণ্য কেনা বা Coin দিয়ে কেনাকাটা চালু করতে Store inventory, price এবং secure purchase RPC/backend যুক্ত করতে হবে। এই স্ক্রিন কোনো ভুয়া purchase করবে না.')),
-  ]));
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFFF3EDFF),
+    appBar: AppBar(title: const Text('Fresh Live Store'), backgroundColor: const Color(0xFF7041A6), foregroundColor: Colors.white, toolbarHeight: 42),
+    body: ListView(padding: const EdgeInsets.all(9), children: [
+      Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
+        dense: true, visualDensity: const VisualDensity(vertical: -3),
+        leading: const Icon(Icons.workspace_premium, color: Colors.amber, size: 25),
+        title: const Text('VIP / SVIP', style: TextStyle(fontSize: 12)),
+        subtitle: const Text('VIP সুবিধা ও সদস্যপদ দেখুন', style: TextStyle(fontSize: 10)),
+        trailing: const Icon(Icons.chevron_right, size: 18), onTap: onVip,
+      )),
+      Card(margin: const EdgeInsets.symmetric(vertical: 3), child: ListTile(
+        dense: true, visualDensity: const VisualDensity(vertical: -3),
+        leading: const Icon(Icons.inventory_2, color: Colors.teal, size: 25),
+        title: const Text('Frames & Items', style: TextStyle(fontSize: 12)),
+        subtitle: const Text('আপনার Item Bag থেকে উপলব্ধ Frame দেখুন', style: TextStyle(fontSize: 10)),
+        trailing: const Icon(Icons.chevron_right, size: 18), onTap: onBag,
+      )),
+      const Padding(padding: EdgeInsets.all(8), child: Text('নতুন পণ্য কেনা বা Coin দিয়ে কেনাকাটা চালু করতে Store inventory, price এবং secure purchase RPC/backend যুক্ত করতে হবে। এই স্ক্রিন কোনো ভুয়া purchase করবে না.', style: TextStyle(fontSize: 10, color: Color(0xFF756987)))),
+    ]),
+  );
 }
