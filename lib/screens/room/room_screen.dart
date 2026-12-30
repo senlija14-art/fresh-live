@@ -1897,56 +1897,109 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
 
   Widget _buildMiniRoom() {
     return Scaffold(
-      backgroundColor: const Color(0xFF24152D),
+      backgroundColor: const Color(0xFF071323),
       body: SafeArea(
-        child: Center(
-          child: Container(
-            width: 250,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xF51B1214),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: mint.withOpacity(.65)),
-              boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 18)],
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: glass,
-                  backgroundImage: _myPhoto.isEmpty ? null : NetworkImage(_myPhoto),
-                  child: _myPhoto.isEmpty ? const Icon(Icons.graphic_eq, color: mint) : null,
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(_myName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                      Text(widget.roomName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white70, fontSize: 10)),
-                      Text(_mySeat > 0 ? 'Voice connected • Seat $_mySeat' : 'Room connected',
-                        maxLines: 1, style: const TextStyle(color: mint, fontSize: 9)),
-                    ],
+        child: Stack(
+          children: [
+            // The minimized room remains available as a small in-app bubble.
+            Positioned(
+              right: 16,
+              bottom: 28,
+              child: Tooltip(
+                message: 'Open room',
+                child: GestureDetector(
+                  onTap: () => setState(() => _isMinimized = false),
+                  child: SizedBox(
+                    width: 82,
+                    height: 92,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        Container(
+                          width: 72,
+                          height: 72,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xFF102B27),
+                            border: Border.all(color: mint, width: 3),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black54,
+                                blurRadius: 14,
+                                spreadRadius: 2,
+                              ),
+                            ],
+                          ),
+                          child: ClipOval(
+                            child: _myPhoto.isEmpty
+                                ? const Icon(
+                                    Icons.graphic_eq_rounded,
+                                    color: mint,
+                                    size: 34,
+                                  )
+                                : Image.network(
+                                    _myPhoto,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) =>
+                                        const Icon(
+                                      Icons.graphic_eq_rounded,
+                                      color: mint,
+                                      size: 34,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        Positioned(
+                          right: 0,
+                          bottom: 12,
+                          child: Container(
+                            width: 27,
+                            height: 27,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF16C653),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: const Color(0xFF071323),
+                                width: 2,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.remove_rounded,
+                              color: Colors.white,
+                              size: 19,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: -1,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF087D35),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: mint, width: 1),
+                            ),
+                            child: const Text(
+                              'Open Room',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Open room',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() => _isMinimized = false),
-                  icon: const Icon(Icons.open_in_full, color: Colors.white, size: 19),
-                ),
-                IconButton(
-                  tooltip: 'Exit room',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _leaveRoom,
-                  icon: const Icon(Icons.close, color: Colors.orangeAccent, size: 19),
-                ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -2339,7 +2392,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               const SizedBox(width: 5),
               _miniPanelButton(Icons.ios_share_rounded, _showInviteDialog, tooltip: 'Share'),
               const SizedBox(width: 5),
-              _miniPanelButton(Icons.power_settings_new_rounded, _leaveRoom, tooltip: 'Exit'),
+              _miniPanelButton(Icons.power_settings_new_rounded, _showPowerOptions, tooltip: 'Room options'),
             ],
           ),
           const SizedBox(height: 7),
@@ -3114,13 +3167,4 @@ class RoyalThronePainter extends CustomPainter {
       Rect.fromLTWH(size.width * .25, size.height * .57, size.width * .50, size.height * .18),
       Radius.circular(size.width * .06),
     );
-    canvas.drawRRect(cushion, Paint()..color = chairColor);
-    canvas.drawRRect(cushion, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = gold);
-    canvas.drawLine(Offset(size.width * .34, size.height * .74), Offset(size.width * .30, size.height * .86), armPaint);
-    canvas.drawLine(Offset(size.width * .66, size.height * .74), Offset(size.width * .70, size.height * .86), armPaint);
-    canvas.drawCircle(Offset(size.width * .50, size.height * .32), size.width * .035, Paint()..color = const Color(0xFFFFF0B4));
-  }
-
-  @override
-  bool shouldRepaint(covariant RoyalThronePainter oldDelegate) => oldDelegate.isHost != isHost;
-}
+    canvas.drawRRect(cush
