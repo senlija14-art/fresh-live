@@ -5,34 +5,102 @@ class StaffManagementScreen extends StatefulWidget {
   const StaffManagementScreen({super.key});
 
   @override
-  State<StaffManagementScreen> createState() => _StaffManagementScreenState();
+  State<StaffManagementScreen> createState() =>
+      _StaffManagementScreenState();
 }
 
-class _StaffManagementScreenState extends State<StaffManagementScreen> {
-  final SupabaseClient _db = Supabase.instance.client;
-  final TextEditingController _idController = TextEditingController();
+class _StaffManagementScreenState
+    extends State<StaffManagementScreen> {
+  static const Color purple = Color(0xFF7900D8);
+  static const Color darkPurple = Color(0xFF36005F);
+  static const Color gold = Color(0xFFFFD45C);
+  static const Color background = Color(0xFFF7F0FF);
 
-  static const Color _bg = Color(0xFFF3EDFF);
-  static const Color _purple = Color(0xFF7041A6);
-  static const Map<String, String> _roles = {
-    'all_country_manager': 'All Country Manager',
-    'super_admin': 'Super Admin',
-    'manager': 'Manager',
-    'admin': 'Admin',
-    'bd': 'BD',
-    'agency': 'Agency',
-    'hosting': 'Hosting',
-  };
+  final SupabaseClient db = Supabase.instance.client;
+  final TextEditingController idController =
+      TextEditingController();
 
-  bool _loading = true;
-  bool _working = false;
-  bool _isOwner = false;
-  bool _isCountryManager = false;
-  String _selectedRole = 'manager';
-  Map<String, dynamic>? _foundUser;
-  List<Map<String, dynamic>> _staff = [];
+  bool loading = true;
+  bool searching = false;
+  bool assigning = false;
 
-  bool get _canManage => _isOwner || _isCountryManager;
+  bool isOwner = false;
+  String myRole = '';
+
+  Map<String, dynamic>? selectedUser;
+  String selectedRole = 'manager';
+
+  List<Map<String, dynamic>> staffList = [];
+
+  // Database role key and displayed role name.
+  static const List<Map<String, String>> roles = [
+    {
+      'key': 'all_country_manager',
+      'name': 'Country Manager',
+    },
+    {
+      'key': 'manager',
+      'name': 'Manager',
+    },
+    {
+      'key': 'admin',
+      'name': 'Admin',
+    },
+    {
+      'key': 'super_admin',
+      'name': 'Super Admin',
+    },
+    {
+      'key': 'bd',
+      'name': 'BD',
+    },
+    {
+      'key': 'agency',
+      'name': 'Agency',
+    },
+    {
+      'key': 'hosting',
+      'name': 'Hosting',
+    },
+  ];
+
+  static const List<String> hierarchy = [
+    'owner',
+    'all_country_manager',
+    'manager',
+    'admin',
+    'super_admin',
+    'bd',
+    'agency',
+    'hosting',
+  ];
+
+  int _rank(String role) {
+    final index = hierarchy.indexOf(role);
+    return index < 0 ? 999 : index;
+  }
+
+  String _roleName(String role) {
+    if (role == 'owner') return 'Apps Owner';
+
+    for (final item in roles) {
+      if (item['key'] == role) {
+        return item['name']!;
+      }
+    }
+
+    return role;
+  }
+
+  List<Map<String, String>> get allowedRoles {
+    if (isOwner) return roles;
+
+    final myRank = _rank(myRole);
+
+    return roles.where((role) {
+      return _rank(role['key']!) > myRank;
+    }).toList();
+  }
 
   @override
   void initState() {
@@ -42,223 +110,443 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
 
   @override
   void dispose() {
-    _idController.dispose();
+    idController.dispose();
     super.dispose();
-  }
-
-  void _msg(String value) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(value)),
-    );
   }
 
   Future<void> _initialize() async {
     try {
-      final owner = await _db.rpc('fresh_live_is_owner');
-      final countryManager =
-          await _db.rpc('fresh_live_is_country_manager');
-      _isOwner = owner == true;
-      _isCountryManager = countryManager == true;
-      if (_canManage) await _loadStaff();
+      final user = db.auth.currentUser;
+
+      if (user == null) {
+        throw Exception('প্রথমে লগইন করুন।');
+      }
+
+      final ownerResult =
+          await db.rpc('fresh_live_is_owner');
+
+      isOwner = ownerResult == true;
+
+      if (isOwner) {
+        myRole = 'owner';
+      } else {
+        final managerResult =
+            await db.rpc('fresh_live_is_country_manager');
+
+        if (managerResult == true) {
+          myRole = 'all_country_manager';
+        } else {
+          final result = await db
+              .from('fresh_live_staff_roles')
+              .select('role')
+              .eq('user_id', user.id)
+              .limit(1);
+
+          if (result.isNotEmpty) {
+            myRole = result.first['role'].toString();
+          }
+        }
+      }
+
+      if (!isOwner && myRole.isEmpty) {
+        throw Exception(
+          'আপনার Management Panel ব্যবহারের অনুমতি নেই।',
+        );
+      }
+
+      if (allowedRoles.isNotEmpty) {
+        selectedRole = allowedRoles.first['key']!;
+      }
+
+      await _loadStaff();
     } catch (e) {
-      _msg('Management permission লোড হয়নি: $e');
+      _showMessage(e.toString());
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => loading = false);
+      }
     }
   }
 
   Future<void> _loadStaff() async {
     try {
-      final rows = await _db
+      final rows = await db
           .from('fresh_live_staff_roles')
-          .select('user_id,role,created_at,updated_at')
+          .select('user_id, role, created_at')
           .order('created_at', ascending: false);
 
-      final result = <Map<String, dynamic>>[];
+      final List<Map<String, dynamic>> loaded = [];
+
       for (final row in rows) {
-        final uid = row['user_id'].toString();
-        Map<String, dynamic> profile = {};
-        String publicId = '—';
-        try {
-          final p = await _db
-              .from('profiles')
-              .select('display_name,photo_url')
-              .eq('user_id', uid)
-              .maybeSingle();
-          if (p != null) profile = Map<String, dynamic>.from(p);
-        } catch (_) {}
-        try {
-          final idRow = await _db
-              .from('user_public_ids')
-              .select('public_id')
-              .eq('user_id', uid)
-              .maybeSingle();
-          publicId = idRow?['public_id']?.toString() ?? '—';
-        } catch (_) {}
-        result.add({
-          ...Map<String, dynamic>.from(row),
-          'display_name': profile['display_name'] ?? 'Fresh Live User',
-          'photo_url': profile['photo_url'] ?? '',
-          'public_id': publicId,
+        final userId = row['user_id'].toString();
+
+        final profile = await db
+            .from('profiles')
+            .select('display_name, photo_url')
+            .eq('user_id', userId)
+            .maybeSingle();
+
+        final publicId = await db
+            .from('user_public_ids')
+            .select('public_id')
+            .eq('user_id', userId)
+            .maybeSingle();
+
+        loaded.add({
+          'user_id': userId,
+          'role': row['role'].toString(),
+          'created_at': row['created_at'],
+          'display_name':
+              profile?['display_name'] ?? 'Fresh Live User',
+          'photo_url': profile?['photo_url'] ?? '',
+          'public_id': publicId?['public_id']?.toString() ?? '—',
         });
       }
-      if (mounted) setState(() => _staff = result);
+
+      if (mounted) {
+        setState(() => staffList = loaded);
+      }
     } catch (e) {
-      _msg('Staff তালিকা লোড হয়নি: $e');
+      _showMessage('Staff List লোড করা যায়নি: $e');
     }
   }
 
-  Future<void> _findUser() async {
-    final publicId = _idController.text.trim();
+  Future<void> _searchUser() async {
+    final publicId = idController.text.trim();
+
     if (publicId.isEmpty) {
-      _msg('Public ID লিখুন।');
+      _showMessage('Public ID লিখুন।');
       return;
     }
-    setState(() {
-      _working = true;
-      _foundUser = null;
-    });
-    try {
-      final result = await _db.rpc(
-        'fresh_live_find_user_by_public_id',
-        params: {'p_public_id': publicId},
-      );
-      Map<String, dynamic>? data;
-      if (result is Map) {
-        data = Map<String, dynamic>.from(result);
-      } else if (result is List && result.isNotEmpty && result.first is Map) {
-        data = Map<String, dynamic>.from(result.first);
-      }
-      if (data == null || data['user_id'] == null) {
-        _msg('এই Public ID পাওয়া যায়নি।');
-      } else if (data['user_id'].toString() == _db.auth.currentUser?.id) {
-        _msg('নিজের আইডিতে staff role দেওয়া যাবে না।');
-      } else {
-        setState(() {
-          _foundUser = data;
-          final existing = (data?['current_role'] ?? '').toString();
-          if (_roles.containsKey(existing) &&
-              (existing != 'all_country_manager' || _isOwner)) {
-            _selectedRole = existing;
-          } else {
-            _selectedRole = 'manager';
-          }
-        });
-      }
-    } catch (e) {
-      _msg('ইউজার খুঁজে পাওয়া যায়নি: $e');
-    } finally {
-      if (mounted) setState(() => _working = false);
-    }
-  }
 
-  Future<void> _assignRole() async {
-    final target = _foundUser;
-    if (target == null || _working) return;
-    if (!_isOwner && _selectedRole == 'all_country_manager') {
-      _msg('শুধু Owner Country Manager নিয়োগ করতে পারবেন।');
-      return;
-    }
-    setState(() => _working = true);
+    setState(() {
+      searching = true;
+      selectedUser = null;
+    });
+
     try {
-      await _db.rpc(
-        'fresh_live_assign_staff_role',
+      final result = await db.rpc(
+        'fresh_live_find_user_by_public_id',
         params: {
-          'p_user_id': target['user_id'].toString(),
-          'p_role': _selectedRole,
+          'p_public_id': publicId,
         },
       );
-      _msg('${_roles[_selectedRole]} Access দেওয়া হয়েছে।');
-      setState(() => _foundUser = null);
-      _idController.clear();
-      await _loadStaff();
+
+      dynamic userData = result;
+
+      if (userData is List) {
+        if (userData.isEmpty) {
+          throw Exception('এই Public ID পাওয়া যায়নি।');
+        }
+        userData = userData.first;
+      }
+
+      if (userData is! Map) {
+        throw Exception('ইউজারের তথ্য পাওয়া যায়নি।');
+      }
+
+      final user = Map<String, dynamic>.from(userData);
+
+      final userId = (user['user_id'] ??
+              user['id'] ??
+              '')
+          .toString();
+
+      if (userId.isEmpty) {
+        throw Exception('User ID পাওয়া যায়নি।');
+      }
+
+      if (userId == db.auth.currentUser?.id) {
+        throw Exception('নিজেকে Staff করা যাবে না।');
+      }
+
+      if (mounted) {
+        setState(() {
+          selectedUser = {
+            ...user,
+            'user_id': userId,
+            'display_name':
+                user['display_name'] ??
+                user['name'] ??
+                'Fresh Live User',
+            'photo_url': user['photo_url'] ?? '',
+            'public_id': user['public_id'] ?? publicId,
+          };
+        });
+      }
     } catch (e) {
-      _msg('Role দেওয়া যায়নি: $e');
+      _showMessage(e.toString());
     } finally {
-      if (mounted) setState(() => _working = false);
+      if (mounted) {
+        setState(() => searching = false);
+      }
     }
   }
 
-  Future<void> _revokeRole(Map<String, dynamic> person) async {
-    final uid = person['user_id'].toString();
-    final role = person['role'].toString();
-    if (role == 'all_country_manager' && !_isOwner) {
-      _msg('শুধু Owner Country Manager-এর Access বাতিল করতে পারবেন।');
+  Future<void> _giveAccess() async {
+    final user = selectedUser;
+
+    if (user == null) {
+      _showMessage('প্রথমে ইউজার সার্চ করুন।');
       return;
     }
-    final yes = await showDialog<bool>(
+
+    if (!allowedRoles.any(
+      (role) => role['key'] == selectedRole,
+    )) {
+      _showMessage('এই Role দেওয়ার অনুমতি আপনার নেই।');
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Access বাতিল'),
+      builder: (context) => AlertDialog(
+        title: const Text('Give Management Access'),
         content: Text(
-          '${person['display_name']} - ${_roles[role] ?? role} Access বাতিল করবেন?',
+          '${user['display_name']} কে '
+          '${_roleName(selectedRole)} Role দিতে চান?',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('না'),
+            onPressed: () =>
+                Navigator.pop(context, false),
+            child: const Text('Cancel'),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('বাতিল করুন'),
+          ElevatedButton(
+            onPressed: () =>
+                Navigator.pop(context, true),
+            child: const Text('Confirm'),
           ),
         ],
       ),
     );
-    if (yes != true) return;
-    setState(() => _working = true);
+
+    if (confirmed != true) return;
+
+    setState(() => assigning = true);
+
     try {
-      await _db.rpc(
-        'fresh_live_revoke_staff_role',
-        params: {'p_user_id': uid},
+      await db.rpc(
+        'fresh_live_assign_staff_role',
+        params: {
+          'p_user_id': user['user_id'].toString(),
+          'p_role': selectedRole,
+        },
       );
-      _msg('Access বাতিল হয়েছে।');
+
+      if (!mounted) return;
+
+      _showMessage('Management Role সফলভাবে দেওয়া হয়েছে।');
+
+      setState(() {
+        selectedUser = null;
+        idController.clear();
+      });
+
       await _loadStaff();
     } catch (e) {
-      _msg('Access বাতিল হয়নি: $e');
+      _showMessage('Role দেওয়া যায়নি: $e');
     } finally {
-      if (mounted) setState(() => _working = false);
+      if (mounted) {
+        setState(() => assigning = false);
+      }
     }
+  }
+
+  Future<void> _revokeAccess(
+    Map<String, dynamic> staff,
+  ) async {
+    final targetRole = staff['role'].toString();
+
+    if (!isOwner &&
+        _rank(targetRole) <= _rank(myRole)) {
+      _showMessage(
+        'আপনার সমান বা উচ্চতর Role বাতিল করার অনুমতি নেই।',
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Revoke Access'),
+        content: Text(
+          '${staff['display_name']} এর '
+          '${_roleName(targetRole)} Role বাতিল করবেন?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+            ),
+            onPressed: () =>
+                Navigator.pop(context, true),
+            child: const Text('Revoke'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await db.rpc(
+        'fresh_live_revoke_staff_role',
+        params: {
+          'p_user_id': staff['user_id'].toString(),
+        },
+      );
+
+      _showMessage('Role বাতিল করা হয়েছে।');
+      await _loadStaff();
+    } catch (e) {
+      _showMessage('Role বাতিল করা যায়নি: $e');
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   Color _roleColor(String role) {
     switch (role) {
       case 'all_country_manager':
-        return const Color(0xFFB8860B);
-      case 'super_admin':
-        return const Color(0xFFC62828);
+        return const Color(0xFFFFB300);
       case 'manager':
-        return const Color(0xFF1976D2);
+        return Colors.blue;
       case 'admin':
-        return const Color(0xFF7B1FA2);
+        return Colors.deepPurple;
+      case 'super_admin':
+        return Colors.red;
       case 'bd':
-        return const Color(0xFF16865B);
+        return Colors.green;
       case 'agency':
-        return const Color(0xFFE07822);
+        return Colors.orange;
       case 'hosting':
-        return const Color(0xFFD63384);
+        return Colors.teal;
       default:
-        return _purple;
+        return purple;
     }
   }
 
   Widget _roleBadge(String role) {
     final color = _roleColor(role);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 11,
+        vertical: 7,
+      ),
       decoration: BoxDecoration(
-        color: color.withOpacity(.12),
-        border: Border.all(color: color.withOpacity(.55)),
+        color: color.withValues(alpha: 0.13),
+        border: Border.all(color: color),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        _roles[role] ?? role,
+        _roleName(role),
         style: TextStyle(
           color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.bold,
+          fontSize: 12,
         ),
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title, IconData icon) {
+    return Row(
+      children: [
+        Icon(icon, color: purple),
+        const SizedBox(width: 9),
+        Text(
+          title,
+          style: const TextStyle(
+            color: darkPurple,
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _staffCard(Map<String, dynamic> staff) {
+    final role = staff['role'].toString();
+    final photo = staff['photo_url'].toString();
+
+    final canRevoke = isOwner ||
+        _rank(role) > _rank(myRole);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 9),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: purple.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 25,
+            backgroundColor: Colors.deepPurple.shade100,
+            backgroundImage: photo.isNotEmpty
+                ? NetworkImage(photo)
+                : null,
+            child: photo.isEmpty
+                ? const Icon(
+                    Icons.person,
+                    color: purple,
+                  )
+                : null,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  staff['display_name'].toString(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: darkPurple,
+                  ),
+                ),
+                Text(
+                  'ID: ${staff['public_id']}',
+                  style: const TextStyle(
+                    color: Colors.black54,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                _roleBadge(role),
+              ],
+            ),
+          ),
+          if (canRevoke)
+            IconButton(
+              tooltip: 'Revoke',
+              onPressed: () => _revokeAccess(staff),
+              icon: const Icon(
+                Icons.remove_circle,
+                color: Colors.red,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -266,202 +554,239 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: background,
       appBar: AppBar(
-        title: const Text('Management Panel'),
-        backgroundColor: _purple,
+        backgroundColor: darkPurple,
         foregroundColor: Colors.white,
-        toolbarHeight: 48,
+        title: const Text(
+          'Management Panel',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        actions: [
+          IconButton(
+            onPressed: _loadStaff,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
-      body: _loading
+      body: loading
           ? const Center(child: CircularProgressIndicator())
-          : !_canManage
-              ? const Center(
-                  child: Text('আপনার Management Access নেই।'),
-                )
-              : ListView(
-                  padding: const EdgeInsets.all(12),
-                  children: [
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: gold, width: 2),
+                    ),
+                    child: Column(
+                      crossAxisAlignment:
+                          CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            Text(
-                              _isOwner ? 'Owner Control' : 'Country Manager Control',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w900,
-                                color: _purple,
+                            const Icon(
+                              Icons.admin_panel_settings,
+                              color: purple,
+                              size: 35,
+                            ),
+                            const SizedBox(width: 10),
+                            const Expanded(
+                              child: Text(
+                                'Owner Control',
+                                style: TextStyle(
+                                  color: darkPurple,
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 5),
-                            const Text(
-                              'ইউজারের Public ID দিয়ে খুঁজে তার Management Role নির্ধারণ করুন।',
-                              style: TextStyle(fontSize: 11),
-                            ),
-                            const SizedBox(height: 10),
-                            TextField(
-                              controller: _idController,
-                              keyboardType: TextInputType.number,
-                              decoration: InputDecoration(
-                                labelText: 'User Public ID',
-                                isDense: true,
-                                border: const OutlineInputBorder(),
-                                suffixIcon: IconButton(
-                                  onPressed: _working ? null : _findUser,
-                                  icon: const Icon(Icons.search),
-                                ),
-                              ),
-                              onSubmitted: (_) => _findUser(),
-                            ),
-                            if (_foundUser != null) ...[
-                              const SizedBox(height: 10),
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: CircleAvatar(
-                                  backgroundImage:
-                                      (_foundUser!['photo_url'] ?? '').toString().isNotEmpty
-                                          ? NetworkImage(
-                                              _foundUser!['photo_url'].toString(),
-                                            )
-                                          : null,
-                                  child: (_foundUser!['photo_url'] ?? '').toString().isEmpty
-                                      ? const Icon(Icons.person)
-                                      : null,
-                                ),
-                                title: Text(
-                                  (_foundUser!['display_name'] ?? 'Fresh Live User').toString(),
-                                ),
-                                subtitle: Text('ID: ${_foundUser!['public_id']}'),
-                              ),
-                              if ((_foundUser!['current_role'] ?? '').toString().isNotEmpty)
-                                _roleBadge(_foundUser!['current_role'].toString()),
-                              const SizedBox(height: 8),
-                              DropdownButtonFormField<String>(
-                                value: _selectedRole,
-                                isDense: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'Select Management Role',
-                                  border: OutlineInputBorder(),
-                                ),
-                                items: _roles.entries
-                                    .where((entry) =>
-                                        _isOwner ||
-                                        entry.key != 'all_country_manager')
-                                    .map(
-                                      (entry) => DropdownMenuItem(
-                                        value: entry.key,
-                                        child: Text(entry.value),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: _working
-                                    ? null
-                                    : (value) {
-                                        if (value != null) {
-                                          setState(() => _selectedRole = value);
-                                        }
-                                      },
-                              ),
-                              const SizedBox(height: 9),
-                              SizedBox(
-                                width: double.infinity,
-                                child: FilledButton(
-                                  onPressed: _working ? null : _assignRole,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: _purple,
-                                  ),
-                                  child: Text(
-                                    _working ? 'অপেক্ষা করুন...' : 'Give Access',
-                                  ),
-                                ),
-                              ),
-                            ],
                           ],
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Current Staff',
-                            style: TextStyle(
-                              color: _purple,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w900,
+                        const SizedBox(height: 7),
+                        Text(
+                          'আপনার Role: ${_roleName(myRole)}',
+                          style: const TextStyle(
+                            color: purple,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 15),
+                        TextField(
+                          controller: idController,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            hintText: 'User Public ID লিখুন',
+                            prefixIcon: const Icon(
+                              Icons.search,
+                              color: purple,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius:
+                                  BorderRadius.circular(13),
                             ),
                           ),
                         ),
-                        IconButton(
-                          onPressed: _working ? null : _loadStaff,
-                          icon: const Icon(Icons.refresh, color: _purple),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed:
+                                searching ? null : _searchUser,
+                            icon: searching
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child:
+                                        CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.search),
+                            label: const Text('Search User'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: purple,
+                              foregroundColor: Colors.white,
+                              padding:
+                                  const EdgeInsets.all(13),
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                    if (_staff.isEmpty)
-                      const Card(
-                        child: Padding(
-                          padding: EdgeInsets.all(16),
-                          child: Text('এখনো কোনো Staff Role দেওয়া হয়নি।'),
+                  ),
+                  if (selectedUser != null) ...[
+                    const SizedBox(height: 15),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE9FFEF),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: Colors.green,
                         ),
-                      )
-                    else
-                      ..._staff.map((person) {
-                        final role = person['role'].toString();
-                        final photo = (person['photo_url'] ?? '').toString();
-                        return Card(
-                          margin: const EdgeInsets.only(bottom: 6),
-                          child: ListTile(
-                            dense: true,
-                            leading: CircleAvatar(
-                              radius: 19,
-                              backgroundImage:
-                                  photo.isNotEmpty ? NetworkImage(photo) : null,
-                              child: photo.isEmpty
-                                  ? const Icon(Icons.person, size: 18)
-                                  : null,
+                      ),
+                      child: Column(
+                        crossAxisAlignment:
+                            CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            selectedUser!['display_name']
+                                .toString(),
+                            style: const TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                              color: darkPurple,
                             ),
-                            title: Text(
-                              person['display_name'].toString(),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
+                          ),
+                          Text(
+                            'Public ID: '
+                            '${selectedUser!['public_id']}',
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Select Management Role',
+                            style: TextStyle(
+                              color: purple,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          DropdownButtonFormField<String>(
+                            value: allowedRoles.any(
+                              (r) => r['key'] == selectedRole,
+                            )
+                                ? selectedRole
+                                : allowedRoles.first['key'],
+                            decoration: const InputDecoration(
+                              filled: true,
+                              fillColor: Colors.white,
+                              border: OutlineInputBorder(),
+                            ),
+                            items: allowedRoles.map((role) {
+                              return DropdownMenuItem<String>(
+                                value: role['key'],
+                                child: Text(role['name']!),
+                              );
+                            }).toList(),
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(
+                                  () => selectedRole = value,
+                                );
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed:
+                                  assigning ? null : _giveAccess,
+                              icon: const Icon(Icons.verified_user),
+                              label: Text(
+                                assigning
+                                    ? 'Please wait...'
+                                    : 'Give Access',
                               ),
-                            ),
-                            subtitle: Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Public ID: ${person['public_id']}',
-                                    style: const TextStyle(fontSize: 10),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  _roleBadge(role),
-                                ],
-                              ),
-                            ),
-                            trailing: IconButton(
-                              tooltip: 'Revoke Access',
-                              onPressed: _working
-                                  ? null
-                                  : () => _revokeRole(person),
-                              icon: const Icon(
-                                Icons.remove_circle_outline,
-                                color: Colors.red,
-                                size: 20,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: purple,
+                                foregroundColor: Colors.white,
+                                padding:
+                                    const EdgeInsets.all(14),
                               ),
                             ),
                           ),
-                        );
-                      }),
+                        ],
+                      ),
+                    ),
                   ],
-                ),
+                  const SizedBox(height: 22),
+                  _sectionTitle(
+                    'Current Staff',
+                    Icons.groups,
+                  ),
+                  const SizedBox(height: 12),
+                  if (staffList.isEmpty)
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text(
+                          'এখনো কোনো Staff নিয়োগ করা হয়নি।',
+                          style: TextStyle(color: Colors.black54),
+                        ),
+                      ),
+                    )
+                  else
+                    ...staffList.map(_staffCard),
+                  const SizedBox(height: 15),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEEDCFF),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Text(
+                      'Apps Owner সর্বোচ্চ ক্ষমতার অধিকারী। '
+                      'এরপর Country Manager, Manager, Admin, '
+                      'Super Admin, BD, Agency এবং Hosting।',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: darkPurple,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 }
