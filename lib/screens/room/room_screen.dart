@@ -1901,14 +1901,25 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       body: SafeArea(
         child: Stack(
           children: [
-            // The minimized room remains available as a small in-app bubble.
+            // Show the For You page while the room remains connected.
+            Positioned.fill(
+              child: _buildForYouPanel(fullScreen: true),
+            ),
+
+            // Keep the minimized room bubble above the For You page.
             Positioned(
               right: 16,
               bottom: 28,
               child: Tooltip(
                 message: 'Open room',
                 child: GestureDetector(
-                  onTap: () => setState(() => _isMinimized = false),
+                  onTap: () {
+                    if (!mounted) return;
+                    setState(() {
+                      _isMinimized = false;
+                      _showForYou = false;
+                    });
+                  },
                   child: SizedBox(
                     width: 82,
                     height: 92,
@@ -1965,9 +1976,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                               ),
                             ),
                             child: const Icon(
-                              Icons.remove_rounded,
+                              Icons.keyboard_arrow_up_rounded,
                               color: Colors.white,
-                              size: 19,
+                              size: 21,
                             ),
                           ),
                         ),
@@ -2026,12 +2037,15 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildForYouPanel() {
+  Widget _buildForYouPanel({bool fullScreen = false}) {
     return Positioned(
       top: 0,
+      left: fullScreen ? 0 : null,
       right: 0,
       bottom: 0,
-      width: MediaQuery.of(context).size.width * .54,
+      width: fullScreen
+          ? MediaQuery.of(context).size.width
+          : MediaQuery.of(context).size.width * .54,
       child: Material(
         color: const Color(0xF51B1214),
         elevation: 18,
@@ -2044,17 +2058,20 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    _miniPanelButton(
-                      Icons.picture_in_picture_alt_rounded,
-                      () {
-                        setState(() {
-                          _isMinimized = true;
-                          _showForYou = false;
-                        });
-                      },
-                      tooltip: 'Minimize room',
-                    ),
-                    const SizedBox(width: 22),
+                    if (!fullScreen) ...[
+                      _miniPanelButton(
+                        Icons.picture_in_picture_alt_rounded,
+                        () {
+                          setState(() {
+                            _isMinimized = true;
+                            _showForYou = false;
+                          });
+                          _loadForYouRooms();
+                        },
+                        tooltip: 'Minimize room',
+                      ),
+                      const SizedBox(width: 22),
+                    ],
                     _miniPanelButton(
                       Icons.logout_rounded,
                       _leaveRoom,
@@ -2394,43 +2411,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               const SizedBox(width: 5),
               _miniPanelButton(Icons.power_settings_new_rounded, _showPowerOptions, tooltip: 'Room options'),
             ],
-          ),
-          const SizedBox(height: 5),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: const Color(0xCC111C2D),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: mint.withOpacity(.65)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    widget.roomName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    'ID: $roomId',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFFB9C6D6),
-                      fontSize: 10,
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
           const SizedBox(height: 7),
           Row(
@@ -3177,4 +3157,23 @@ class RoyalThronePainter extends CustomPainter {
       Rect.fromLTWH(size.width * .32, size.height * .28, size.width * .36, size.height * .39),
       Radius.circular(size.width * .10),
     );
-    canvas.dra
+    canvas.drawRRect(back, fill);
+    canvas.drawRRect(back, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = gold);
+
+    // Crown points and ornate top rail.
+    final crown = Path()
+      ..moveTo(size.width * .28, size.height * .35)
+      ..lineTo(size.width * .25, size.height * .15)
+      ..lineTo(size.width * .39, size.height * .25)
+      ..lineTo(size.width * .50, size.height * .09)
+      ..lineTo(size.width * .61, size.height * .25)
+      ..lineTo(size.width * .75, size.height * .15)
+      ..lineTo(size.width * .72, size.height * .35)
+      ..close();
+    canvas.drawPath(crown, Paint()..color = gold);
+    canvas.drawPath(crown, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = deepGold);
+
+  
