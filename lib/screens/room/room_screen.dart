@@ -16,12 +16,14 @@ class RoomScreen extends StatefulWidget {
   final String roomName;
   final String roomID;
   final int seatCount;
+  final VoidCallback? onMinimize;
 
   const RoomScreen({
     super.key,
     this.roomName = 'Fresh Live',
     this.roomID = '',
     this.seatCount = 20,
+    this.onMinimize,
   });
 
   @override
@@ -144,11 +146,15 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         }
       }
 
-      await ZegoService.instance.joinRoom(
-        roomID: roomId,
-        userID: user.id,
-        userName: _myName,
-      );
+      // When returning from the minimized room, keep the existing
+      // ZEGOCLOUD session instead of joining the same room a second time.
+      if (!ZegoService.instance.isJoined) {
+        await ZegoService.instance.joinRoom(
+          roomID: roomId,
+          userID: user.id,
+          userName: _myName,
+        );
+      }
 
       await Supabase.instance.client.rpc(
         'join_live_room',
@@ -2052,6 +2058,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     _miniPanelButton(
                       Icons.picture_in_picture_alt_rounded,
                       () {
+                        if (widget.onMinimize != null) {
+                          widget.onMinimize!.call();
+                          return;
+                        }
                         setState(() {
                           _isMinimized = true;
                           _showForYou = true;
@@ -3162,9 +3172,4 @@ class RoyalThronePainter extends CustomPainter {
       ..lineTo(size.width * .72, size.height * .35)
       ..close();
     canvas.drawPath(crown, Paint()..color = gold);
-    canvas.drawPath(crown, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = deepGold);
-
-    // Arm rests and seat cushion.
-    final armPaint = Paint()..color = gold..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(size.width * .27, size.height * .43), Offset(size.width * .27, size.height * .70), armPaint);
-    canvas.drawLine(Offset(size.width * .73, size.height * .43), Offset(size.width * .73, s
+    canvas.drawPath(crown, Paint()..style
