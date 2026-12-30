@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'staff_management_screen.dart';
+import 'owner_withdrawal_management_screen.dart';
 
 class OwnerManagementScreen extends StatefulWidget {
   const OwnerManagementScreen({super.key});
@@ -48,9 +49,8 @@ class _OwnerManagementScreenState extends State<OwnerManagementScreen> {
 
   void _message(String value) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(value)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(value)));
   }
 
   Future<void> _openStaffManagement() async {
@@ -67,8 +67,17 @@ class _OwnerManagementScreenState extends State<OwnerManagementScreen> {
     );
   }
 
+  Future<void> _openWithdrawals() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const OwnerWithdrawalManagementScreen(),
+      ),
+    );
+  }
+
   void _notConnected(String title) {
-    _message('$title বিভাগটি এখনো Supabase-এর সঙ্গে যুক্ত করা হয়নি।');
+    _message('$title বিভাগটি পরবর্তী ধাপে Supabase-এর সঙ্গে যুক্ত করা হবে।');
   }
 
   @override
@@ -210,8 +219,8 @@ class _OwnerManagementScreenState extends State<OwnerManagementScreen> {
               _tile('Agency Management', 'এজেন্সি ও হোস্ট', Icons.apartment,
                   () => _notConnected('Agency Management')),
               _tile('Wallet & Withdrawal', 'ওয়ালেট ও উত্তোলন',
-                  Icons.account_balance_wallet,
-                  () => _notConnected('Wallet & Withdrawal')),
+                  Icons.account_balance_wallet, _openWithdrawals,
+                  accent: _gold),
               _tile('Reports & Security', 'রিপোর্ট ও নিরাপত্তা', Icons.shield,
                   () => _notConnected('Reports & Security')),
               _tile('App Settings', 'অ্যাপ কনফিগারেশন', Icons.tune,
@@ -229,7 +238,7 @@ class _OwnerManagementScreenState extends State<OwnerManagementScreen> {
               border: Border.all(color: _purple.withOpacity(.5)),
             ),
             child: const Text(
-              'নিরাপত্তা: Coin Seller নিয়োগ, কয়েন বরাদ্দ ও ফেরত নেওয়ার কাজ Owner যাচাইসহ Supabase RPC দিয়ে সম্পন্ন হয়।',
+              'নিরাপত্তা: Owner যাচাইয়ের পর Staff, Coin Seller এবং Withdrawal ব্যবস্থাপনা ব্যবহার করা যাবে।',
               style:
                   TextStyle(color: Colors.white70, fontSize: 10, height: 1.45),
             ),
@@ -346,10 +355,8 @@ class _CoinSellerManagementScreenState
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  String _errorText(Object error) {
-    final value = error.toString();
-    return value.replaceFirst('Exception: ', '');
-  }
+  String _errorText(Object error) =>
+      error.toString().replaceFirst('Exception: ', '');
 
   Future<void> _loadSellers() async {
     if (mounted) setState(() => _loading = true);
@@ -389,39 +396,19 @@ class _CoinSellerManagementScreenState
     }
   }
 
-  Future<void> _revokeSeller(Map<String, dynamic> seller) async {
-    final id = (seller['public_id'] ?? '').toString();
-    final name = (seller['display_name'] ?? id).toString();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: _panel,
-        title: const Text('Seller বাতিল করবেন?',
-            style: TextStyle(color: Colors.white)),
-        content: Text('$name ($id)-এর Seller দায়িত্ব বাতিল হবে।',
-            style: const TextStyle(color: Colors.white70)),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('না')),
-          TextButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('বাতিল করুন',
-                  style: TextStyle(color: Colors.redAccent))),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
+  Future<void> _setSellerActive(String id, bool active) async {
     setState(() => _busy = true);
     try {
       await _db.rpc('fresh_live_owner_set_coin_seller', params: {
         'p_public_id': id,
-        'p_active': false,
+        'p_active': active,
       });
-      _showMessage('Seller দায়িত্ব বাতিল করা হয়েছে।');
+      _showMessage(active
+          ? 'Seller আবার চালু করা হয়েছে।'
+          : 'Seller দায়িত্ব বাতিল করা হয়েছে।');
       await _loadSellers();
     } catch (e) {
-      _showMessage('বাতিল করা যায়নি: ${_errorText(e)}');
+      _showMessage('পরিবর্তন করা যায়নি: ${_errorText(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -432,12 +419,12 @@ class _CoinSellerManagementScreenState
     _amount.clear();
     _note.clear();
     final id = (seller['public_id'] ?? '').toString();
-    final title = returnCoins ? 'কয়েন ফেরত নিন' : 'কয়েন বরাদ্দ করুন';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: _panel,
-        title: Text(title, style: const TextStyle(color: Colors.white)),
+        title: Text(returnCoins ? 'কয়েন ফেরত নিন' : 'কয়েন বরাদ্দ করুন',
+            style: const TextStyle(color: Colors.white)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -451,8 +438,6 @@ class _CoinSellerManagementScreenState
               decoration: const InputDecoration(
                 labelText: 'কয়েনের পরিমাণ',
                 labelStyle: TextStyle(color: Colors.white70),
-                enabledBorder: UnderlineInputBorder(
-                    borderSide: BorderSide(color: _bright)),
               ),
             ),
             TextField(
@@ -461,8 +446,6 @@ class _CoinSellerManagementScreenState
               decoration: const InputDecoration(
                 labelText: 'নোট (ঐচ্ছিক)',
                 labelStyle: TextStyle(color: Colors.white70),
-                enabledBorder: UnderlineInputBorder(
-                    borderSide: BorderSide(color: _bright)),
               ),
             ),
           ],
@@ -505,7 +488,7 @@ class _CoinSellerManagementScreenState
 
   Future<void> _showTransactions(Map<String, dynamic> seller) async {
     final id = (seller['public_id'] ?? '').toString();
-    showDialog<void>(
+    await showDialog<void>(
       context: context,
       builder: (dialogContext) => FutureBuilder<dynamic>(
         future: _db.rpc('fresh_live_owner_seller_transactions', params: {
@@ -546,8 +529,8 @@ class _CoinSellerManagementScreenState
                           const Divider(color: Colors.white12),
                       itemBuilder: (_, index) {
                         final row = rows[index];
-                        final type = (row['transaction_type'] ?? '').toString();
-                        final returned = type == 'owner_return';
+                        final returned =
+                            row['transaction_type'] == 'owner_return';
                         return ListTile(
                           dense: true,
                           title: Text(
@@ -813,9 +796,7 @@ class _CoinSellerManagementScreenState
                               TextButton.icon(
                                 onPressed: _busy
                                     ? null
-                                    : () => active
-                                        ? _revokeSeller(seller)
-                                        : _reactivateSeller(id),
+                                    : () => _setSellerActive(id, !active),
                                 icon: Icon(
                                     active ? Icons.person_off : Icons.person_add,
                                     size: 16),
@@ -849,21 +830,5 @@ class _CoinSellerManagementScreenState
         ],
       ),
     );
-  }
-
-  Future<void> _reactivateSeller(String publicId) async {
-    setState(() => _busy = true);
-    try {
-      await _db.rpc('fresh_live_owner_set_coin_seller', params: {
-        'p_public_id': publicId,
-        'p_active': true,
-      });
-      _showMessage('Seller আবার চালু করা হয়েছে।');
-      await _loadSellers();
-    } catch (e) {
-      _showMessage('চালু করা যায়নি: ${_errorText(e)}');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 }
