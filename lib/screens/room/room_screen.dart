@@ -1901,25 +1901,19 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       body: SafeArea(
         child: Stack(
           children: [
-            // Show the For You page while the room remains connected.
-            Positioned.fill(
-              child: _buildForYouPanel(fullScreen: true),
-            ),
+            // Keep the For You room list visible while this room is minimized.
+            if (_showForYou) _buildForYouPanel(),
 
-            // Keep the minimized room bubble above the For You page.
+            // The minimized room remains available as a small in-app bubble.
             Positioned(
-              right: 16,
+              right: _showForYou
+                  ? MediaQuery.of(context).size.width * .56 + 8
+                  : 16,
               bottom: 28,
               child: Tooltip(
                 message: 'Open room',
                 child: GestureDetector(
-                  onTap: () {
-                    if (!mounted) return;
-                    setState(() {
-                      _isMinimized = false;
-                      _showForYou = false;
-                    });
-                  },
+                  onTap: () => setState(() => _isMinimized = false),
                   child: SizedBox(
                     width: 82,
                     height: 92,
@@ -1976,9 +1970,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                               ),
                             ),
                             child: const Icon(
-                              Icons.keyboard_arrow_up_rounded,
+                              Icons.remove_rounded,
                               color: Colors.white,
-                              size: 21,
+                              size: 19,
                             ),
                           ),
                         ),
@@ -2037,15 +2031,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildForYouPanel({bool fullScreen = false}) {
+  Widget _buildForYouPanel() {
     return Positioned(
       top: 0,
-      left: fullScreen ? 0 : null,
       right: 0,
       bottom: 0,
-      width: fullScreen
-          ? MediaQuery.of(context).size.width
-          : MediaQuery.of(context).size.width * .54,
+      width: MediaQuery.of(context).size.width * .54,
       child: Material(
         color: const Color(0xF51B1214),
         elevation: 18,
@@ -2058,20 +2049,17 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    if (!fullScreen) ...[
-                      _miniPanelButton(
-                        Icons.picture_in_picture_alt_rounded,
-                        () {
-                          setState(() {
-                            _isMinimized = true;
-                            _showForYou = false;
-                          });
-                          _loadForYouRooms();
-                        },
-                        tooltip: 'Minimize room',
-                      ),
-                      const SizedBox(width: 22),
-                    ],
+                    _miniPanelButton(
+                      Icons.picture_in_picture_alt_rounded,
+                      () {
+                        setState(() {
+                          _isMinimized = true;
+                          _showForYou = true;
+                        });
+                      },
+                      tooltip: 'Minimize room',
+                    ),
+                    const SizedBox(width: 22),
                     _miniPanelButton(
                       Icons.logout_rounded,
                       _leaveRoom,
@@ -3069,7 +3057,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               ),
             );
           }),
-          if (_showForYou) _buildForYouPanel(),
+          if (_showForYou && !_isMinimized) _buildForYouPanel(),
           if (_loading)
             Container(
               color: Colors.black45,
@@ -3176,4 +3164,7 @@ class RoyalThronePainter extends CustomPainter {
     canvas.drawPath(crown, Paint()..color = gold);
     canvas.drawPath(crown, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = deepGold);
 
-  
+    // Arm rests and seat cushion.
+    final armPaint = Paint()..color = gold..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(size.width * .27, size.height * .43), Offset(size.width * .27, size.height * .70), armPaint);
+    canvas.drawLine(Offset(size.width * .73, size.height * .43), Offset(size.width * .73, s
