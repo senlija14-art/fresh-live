@@ -11,6 +11,7 @@ import 'edit_profile_screen.dart';
 import 'item_bag_screen.dart';
 import 'profile_details_screen.dart';
 import 'staff_management_screen.dart';
+import 'owner_management_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -344,16 +345,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Future<void> _openStaffManagement() async {
-    if (!_isOwner && !_isCountryManager) {
-      _message('আপনার এই প্যানেল ব্যবহারের অনুমতি নেই।');
+  Future<void> _openOwnerManagement() async {
+    if (!_isOwner) {
+      _message('শুধুমাত্র App Owner এই Management Dashboard ব্যবহার করতে পারবেন।');
       return;
     }
 
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const StaffManagementScreen(),
+        builder: (_) => const OwnerManagementScreen(),
       ),
     );
   }
@@ -756,11 +757,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         _Service('Contact us', Icons.call, _contact),
                         _Service('Level', Icons.workspace_premium, _openLevel),
                         _Service('Setting', Icons.settings, _openSettings),
-                        if (_isOwner || _isCountryManager)
+                        if (_isOwner)
                           _Service(
                             'Management',
                             Icons.admin_panel_settings,
-                            _openStaffManagement,
+                            _openOwnerManagement,
                           ),
                       ],
                       columns: 4,
