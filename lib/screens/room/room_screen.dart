@@ -2395,6 +2395,43 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               _miniPanelButton(Icons.power_settings_new_rounded, _showPowerOptions, tooltip: 'Room options'),
             ],
           ),
+          const SizedBox(height: 5),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xCC111C2D),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: mint.withOpacity(.65)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.roomName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    'ID: $roomId',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFFB9C6D6),
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: 7),
           Row(
             children: [
@@ -3140,31 +3177,4 @@ class RoyalThronePainter extends CustomPainter {
       Rect.fromLTWH(size.width * .32, size.height * .28, size.width * .36, size.height * .39),
       Radius.circular(size.width * .10),
     );
-    canvas.drawRRect(back, fill);
-    canvas.drawRRect(back, Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..color = gold);
-
-    // Crown points and ornate top rail.
-    final crown = Path()
-      ..moveTo(size.width * .28, size.height * .35)
-      ..lineTo(size.width * .25, size.height * .15)
-      ..lineTo(size.width * .39, size.height * .25)
-      ..lineTo(size.width * .50, size.height * .09)
-      ..lineTo(size.width * .61, size.height * .25)
-      ..lineTo(size.width * .75, size.height * .15)
-      ..lineTo(size.width * .72, size.height * .35)
-      ..close();
-    canvas.drawPath(crown, Paint()..color = gold);
-    canvas.drawPath(crown, Paint()..style = PaintingStyle.stroke..strokeWidth = 1..color = deepGold);
-
-    // Arm rests and seat cushion.
-    final armPaint = Paint()..color = gold..style = PaintingStyle.stroke..strokeWidth = 3..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(size.width * .27, size.height * .43), Offset(size.width * .27, size.height * .70), armPaint);
-    canvas.drawLine(Offset(size.width * .73, size.height * .43), Offset(size.width * .73, size.height * .70), armPaint);
-    final cushion = RRect.fromRectAndRadius(
-      Rect.fromLTWH(size.width * .25, size.height * .57, size.width * .50, size.height * .18),
-      Radius.circular(size.width * .06),
-    );
-    canvas.drawRRect(cush
+    canvas.dra
