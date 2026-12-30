@@ -13,7 +13,6 @@ import '../../services/zego_service.dart';
 class HomeScreen extends StatefulWidget {
   final bool miniVoiceMode;
   final String miniVoiceRoomName;
-  final String miniVoicePhotoUrl;
   final VoidCallback? onMiniVoiceReturn;
   final Future<void> Function()? onMiniVoiceExit;
 
@@ -21,7 +20,6 @@ class HomeScreen extends StatefulWidget {
     super.key,
     this.miniVoiceMode = false,
     this.miniVoiceRoomName = 'Fresh Live',
-    this.miniVoicePhotoUrl = '',
     this.onMiniVoiceReturn,
     this.onMiniVoiceExit,
   });
@@ -31,17 +29,16 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const Color darkGreen = Color(0xFF004D32);
-  static const Color mainGreen = Color(0xFF008B45);
-  static const Color brightGreen = Color(0xFF19D66B);
-  static const Color lightGreen = Color(0xFFE8FFF0);
+  static const Color darkGreen = Color(0xFF32104F);
+  static const Color mainGreen = Color(0xFF7135B8);
+  static const Color brightGreen = Color(0xFFB76BFF);
+  static const Color lightGreen = Color(0xFFF7F0FF);
   static const Color gold = Color(0xFFFFD45C);
   static const Color white = Colors.white;
 
   int selectedTop = 1;
   int selectedCountry = 0;
   int selectedBottom = 0;
-  Offset _miniVoiceDragOffset = Offset.zero;
 
   String searchQuery = '';
   bool _roomsLoading = true;
@@ -415,41 +412,23 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: lightGreen,
-      body: Stack(
+      body: IndexedStack(
+        index: selectedBottom,
         children: [
-          IndexedStack(
-            index: selectedBottom,
-            children: [
-              _buildHomePage(),
-              const GameCenterScreen(),
-              _buildSimplePage('Discover', Icons.explore),
-              const MessageScreen(),
-              const ProfileScreen(),
-            ],
-          ),
-          if (widget.miniVoiceMode)
-            Positioned(
-              right: 18,
-              bottom: 18,
-              child: Transform.translate(
-                offset: _miniVoiceDragOffset,
-                child: GestureDetector(
-                  onPanUpdate: (details) {
-                    setState(() {
-                      final screen = MediaQuery.of(context).size;
-                      _miniVoiceDragOffset = Offset(
-                        (_miniVoiceDragOffset.dx + details.delta.dx).clamp(-screen.width + 90, screen.width - 90).toDouble(),
-                        (_miniVoiceDragOffset.dy + details.delta.dy).clamp(-screen.height + 150, screen.height - 150).toDouble(),
-                      );
-                    });
-                  },
-                  child: _buildCircularMiniVoiceBubble(),
-                ),
-              ),
-            ),
+          _buildHomePage(),
+          const GameCenterScreen(),
+          _buildSimplePage('Discover', Icons.explore),
+          const MessageScreen(),
+          const ProfileScreen(),
         ],
       ),
-      bottomNavigationBar: _buildBottomNavigation(),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.miniVoiceMode) _buildMiniVoiceBar(),
+          _buildBottomNavigation(),
+        ],
+      ),
     );
   }
 
@@ -485,15 +464,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildHeader() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 3, 8, 5),
+      padding: const EdgeInsets.fromLTRB(8, 2, 6, 3),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0xFF19D66B),
-            Color(0xFF008B45),
-            Color(0xFF004D32),
+            Color(0xFFB76BFF),
+            Color(0xFF7135B8),
+            Color(0xFF32104F),
           ],
         ),
       ),
@@ -511,10 +490,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 },
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 3),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 5),
                   decoration: BoxDecoration(
                     color: selected
-                        ? const Color(0xFFB9FF75)
+                        ? const Color(0xFFE8CCFF)
                         : Colors.white.withOpacity(0.10),
                     borderRadius: BorderRadius.circular(22),
                     border: Border.all(
@@ -527,7 +506,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: selected ? darkGreen : white,
-                      fontSize: 14,
+                      fontSize: 12,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -541,8 +520,8 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: _openingMyRoom ? null : _openMyRoomOrCreate,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(
-              minWidth: 38,
-              minHeight: 38,
+              minWidth: 32,
+              minHeight: 32,
             ),
             icon: _openingMyRoom
                 ? const SizedBox(
@@ -556,20 +535,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 : const Icon(
                     Icons.home_rounded,
                     color: white,
-                    size: 24,
+                    size: 20,
                   ),
           ),
           IconButton(
             onPressed: _openSearch,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(
-              minWidth: 38,
-              minHeight: 38,
+              minWidth: 32,
+              minHeight: 32,
             ),
             icon: const Icon(
               Icons.search,
               color: white,
-              size: 25,
+              size: 21,
             ),
           ),
         ],
@@ -587,8 +566,8 @@ class _HomeScreenState extends State<HomeScreen> {
         'title': 'Invitation',
         'subtitle': 'Rewards',
         'icon': Icons.card_giftcard,
-        'color1': const Color(0xFF13C978),
-        'color2': const Color(0xFF005E37),
+        'color1': const Color(0xFFB76BFF),
+        'color2': const Color(0xFF542080),
       },
       {
         'title': 'CP',
@@ -607,7 +586,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
 
     return SizedBox(
-      height: 76,
+      height: 62,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -626,7 +605,7 @@ class _HomeScreenState extends State<HomeScreen> {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(13),
                 border: Border.all(
-                  color: const Color(0xFFB9FF75),
+                  color: const Color(0xFFE8CCFF),
                   width: 1.2,
                 ),
                 gradient: LinearGradient(
@@ -644,7 +623,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Icon(
                     item['icon'] as IconData,
                     color: const Color(0xFFFFF49A),
-                    size: 27,
+                    size: 22,
                   ),
                   const SizedBox(width: 5),
                   Flexible(
@@ -659,14 +638,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           style: const TextStyle(
                             color: white,
                             fontWeight: FontWeight.w900,
-                            fontSize: 11,
+                            fontSize: 9,
                           ),
                         ),
                         Text(
                           item['subtitle'] as String,
                           style: const TextStyle(
-                            color: Color(0xFFD9FFD9),
-                            fontSize: 10,
+                            color: Color(0xFFF0DFFF),
+                            fontSize: 9,
                           ),
                         ),
                       ],
@@ -686,7 +665,7 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         _sectionTitle('Live Rooms', Icons.home_rounded),
         SizedBox(
-          height: 105,
+          height: 88,
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.fromLTRB(8, 4, 8, 3),
@@ -694,19 +673,19 @@ class _HomeScreenState extends State<HomeScreen> {
               GestureDetector(
                 onTap: _openCreateRoom,
                 child: SizedBox(
-                  width: 77,
+                  width: 66,
                   child: Column(
                     children: [
                       Container(
-                        width: 59,
-                        height: 59,
+                        width: 49,
+                        height: 49,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: const LinearGradient(
                             colors: [
-                              Color(0xFFB9FF75),
-                              Color(0xFF00C853),
-                              Color(0xFF00A878),
+                              Color(0xFFE8CCFF),
+                              Color(0xFF9A4DDB),
+                              Color(0xFF7135B8),
                             ],
                           ),
                           border: Border.all(color: white, width: 2),
@@ -714,7 +693,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: const Icon(
                           Icons.add,
                           color: white,
-                          size: 32,
+                          size: 26,
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -736,34 +715,34 @@ class _HomeScreenState extends State<HomeScreen> {
                 return GestureDetector(
                   onTap: () => _joinRoom(room),
                   child: SizedBox(
-                    width: 78,
+                    width: 67,
                     child: Column(
                       children: [
                         Container(
-                          width: 61,
-                          height: 61,
+                          width: 51,
+                          height: 51,
                           padding: const EdgeInsets.all(2),
                           decoration: const BoxDecoration(
                             shape: BoxShape.circle,
                             gradient: LinearGradient(
                               colors: [
-                                Color(0xFFB9FF75),
-                                Color(0xFF00C853),
-                                Color(0xFF006B3B),
+                                Color(0xFFE8CCFF),
+                                Color(0xFF9A4DDB),
+                                Color(0xFF4B1C73),
                               ],
                             ),
                           ),
                           child: ClipOval(
                             child: _roomCoverImage(
                               room,
-                              width: 57,
-                              height: 57,
+                              width: 47,
+                              height: 47,
                               fallback: Container(
                                 color: room['color'] as Color,
                                 alignment: Alignment.center,
                                 child: Text(
                                   room['emoji'] as String,
-                                  style: const TextStyle(fontSize: 28),
+                                  style: const TextStyle(fontSize: 23),
                                 ),
                               ),
                             ),
@@ -806,7 +785,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _sectionTitle(String title, IconData icon) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 7, 12, 0),
+      padding: const EdgeInsets.fromLTRB(9, 4, 9, 0),
       child: Row(
         children: [
           Icon(icon, color: mainGreen, size: 18),
@@ -816,7 +795,7 @@ class _HomeScreenState extends State<HomeScreen> {
             style: const TextStyle(
               color: darkGreen,
               fontWeight: FontWeight.w900,
-              fontSize: 13,
+              fontSize: 11,
             ),
           ),
           const Spacer(),
@@ -842,7 +821,7 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         _sectionTitle('Country Filter', Icons.public),
         SizedBox(
-          height: 48,
+          height: 39,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(
@@ -861,17 +840,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 },
                 child: Container(
                   margin: const EdgeInsets.only(right: 6),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: selected
-                        ? const Color(0xFFB9FF75)
+                        ? const Color(0xFFE8CCFF)
                         : white,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
                       color: selected
                           ? mainGreen
-                          : const Color(0xFFD8EEDD),
+                          : const Color(0xFFE8D9F5),
                       width: 1,
                     ),
                   ),
@@ -879,7 +858,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     countries[index],
                     style: TextStyle(
                       color: selected ? darkGreen : Colors.black54,
-                      fontSize: 11,
+                      fontSize: 10,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -984,15 +963,15 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         _sectionTitle('Live Room', Icons.play_circle_fill),
         GridView.builder(
-          padding: const EdgeInsets.fromLTRB(9, 5, 9, 12),
+          padding: const EdgeInsets.fromLTRB(7, 3, 7, 8),
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: filteredRooms.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
-            crossAxisSpacing: 8,
-            mainAxisSpacing: 9,
-            childAspectRatio: 0.76,
+            crossAxisSpacing: 6,
+            mainAxisSpacing: 6,
+            childAspectRatio: 0.88,
           ),
           itemBuilder: (context, index) {
             return _buildRoomCard(filteredRooms[index]);
@@ -1010,7 +989,7 @@ class _HomeScreenState extends State<HomeScreen> {
           color: white,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: const Color(0xFFD9F5E1),
+            color: const Color(0xFFE9DDF5),
             width: 1,
           ),
           boxShadow: [
@@ -1057,7 +1036,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         fallback: Center(
                           child: Text(
                             room['emoji'] as String,
-                            style: const TextStyle(fontSize: 57),
+                            style: const TextStyle(fontSize: 44),
                           ),
                         ),
                       ),
@@ -1143,8 +1122,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
                               colors: [
-                                Color(0xFFB9FF75),
-                                Color(0xFF19C967),
+                                Color(0xFFE8CCFF),
+                                Color(0xFF9A4DDB),
                               ],
                             ),
                             borderRadius: BorderRadius.circular(15),
@@ -1195,7 +1174,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     const Spacer(),
                     SizedBox(
                       width: double.infinity,
-                      height: 27,
+                      height: 23,
                       child: ElevatedButton(
                         onPressed: () => _joinRoom(room),
                         style: ElevatedButton.styleFrom(
@@ -1211,7 +1190,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           'Join Room',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 10,
+                            fontSize: 9,
                           ),
                         ),
                       ),
@@ -1249,92 +1228,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildCircularMiniVoiceBubble() {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: widget.onMiniVoiceReturn,
-        customBorder: const CircleBorder(),
-        child: Container(
-          width: 68,
-          height: 68,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0xFF063C2B),
-            border: Border.all(color: brightGreen, width: 3),
-            boxShadow: const [
-              BoxShadow(color: Color(0x9919D66B), blurRadius: 16, spreadRadius: 2),
-            ],
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              ClipOval(
-                child: widget.miniVoicePhotoUrl.trim().isNotEmpty
-                    ? Image.network(
-                        widget.miniVoicePhotoUrl,
-                        width: 62,
-                        height: 62,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(
-                          Icons.graphic_eq_rounded,
-                          color: Colors.white,
-                          size: 30,
-                        ),
-                      )
-                    : const Icon(
-                        Icons.graphic_eq_rounded,
-                        color: Colors.white,
-                        size: 30,
-                      ),
-              ),
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  width: 23,
-                  height: 23,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF19D66B),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.mic, color: Colors.white, size: 14),
-                ),
-              ),
-              Positioned(
-                left: 0,
-                top: 0,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onMiniVoiceExit == null
-                      ? null
-                      : () => widget.onMiniVoiceExit!.call(),
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    decoration: const BoxDecoration(
-                      color: Colors.redAccent,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.close, color: Colors.white, size: 13),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildMiniVoiceBar() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+      padding: const EdgeInsets.fromLTRB(8, 6, 7, 6),
       decoration: const BoxDecoration(
-        color: Color(0xFF003D29),
+        color: Color(0xFF260D3D),
         border: Border(
-          top: BorderSide(color: Color(0xFF19D66B), width: 1.2),
+          top: BorderSide(color: Color(0xFFB76BFF), width: 1.2),
         ),
       ),
       child: SafeArea(
@@ -1342,8 +1243,8 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Row(
           children: [
             Container(
-              width: 43,
-              height: 43,
+              width: 35,
+              height: 35,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(color: brightGreen, width: 1.5),
@@ -1352,7 +1253,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: const Icon(
                 Icons.graphic_eq_rounded,
                 color: brightGreen,
-                size: 27,
+                size: 22,
               ),
             ),
             const SizedBox(width: 9),
@@ -1429,7 +1330,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildSimplePage(String title, IconData icon) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4FBF6),
+      backgroundColor: const Color(0xFFFBF8FF),
       appBar: AppBar(
         title: Text(title),
         backgroundColor: darkGreen,
@@ -1469,7 +1370,7 @@ class _HomeScreenState extends State<HomeScreen> {
         color: white,
         border: const Border(
           top: BorderSide(
-            color: Color(0xFFB9EBC8),
+            color: Color(0xFFE1C9F5),
             width: 1,
           ),
         ),
@@ -1481,7 +1382,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      padding: const EdgeInsets.only(top: 6, bottom: 5),
+      padding: const EdgeInsets.only(top: 4, bottom: 3),
       child: SafeArea(
         top: false,
         child: Row(
@@ -1502,14 +1403,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     Icon(
                       items[index]['icon'] as IconData,
                       color: selected ? mainGreen : Colors.blueGrey,
-                      size: 23,
+                      size: 20,
                     ),
                     const SizedBox(height: 2),
                     Text(
                       items[index]['title'] as String,
                       style: TextStyle(
                         color: selected ? mainGreen : Colors.blueGrey,
-                        fontSize: 10,
+                        fontSize: 9,
                         fontWeight: selected
                             ? FontWeight.bold
                             : FontWeight.normal,
