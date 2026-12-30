@@ -38,8 +38,67 @@ jobs:
       - name: Check Flutter
         run: flutter --version
 
+      - name: Install Android SDK and NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.0.12077973"
+
       - name: Create Android Project
         run: flutter create --platforms=android --org com.freshlive app
+
+      - name: Configure Android SDK, NDK and Minimum SDK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          gradle = Path("app/android/app/build.gradle.kts")
+
+          if not gradle.exists():
+              raise SystemExit("Android app build.gradle.kts not found")
+
+          content = gradle.read_text()
+
+          replacements = [
+              (
+                  r'compileSdk\s*=\s*flutter\.compileSdkVersion',
+                  'compileSdk = 36',
+                  'compileSdk'
+              ),
+              (
+                  r'ndkVersion\s*=\s*flutter\.ndkVersion',
+                  'ndkVersion = "27.0.12077973"',
+                  'ndkVersion'
+              ),
+              (
+                  r'minSdk\s*=\s*flutter\.minSdkVersion',
+                  'minSdk = 22',
+                  'minSdk'
+              ),
+          ]
+
+          for pattern, replacement, name in replacements:
+              content, count = re.subn(pattern, replacement, content, count=1)
+              if count == 0 and name == "minSdk":
+                  if re.search(r'minSdk\s*=', content):
+                      content = re.sub(
+                          r'minSdk\s*=\s*\d+',
+                          replacement,
+                          content,
+                          count=1
+                      )
+                  else:
+                      raise SystemExit("Could not configure minimum SDK")
+
+              elif count == 0:
+                  raise SystemExit(f"Could not configure {name}")
+
+          gradle.write_text(content)
+          print("Android SDK 36, NDK 27 and minimum SDK 22 configured.")
+          PY
 
       - name: Add Android Permissions and Google Deep Link
         run: |
@@ -115,10 +174,6 @@ jobs:
             mkdir -p app/assets
             cp -r assets/. app/assets/
           fi
-
-      - name: Set Android Minimum SDK
-        run: |
-          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 22/' app/android/app/build.gradle.kts
 
       - name: Fix Kotlin Version
         run: |
