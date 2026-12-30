@@ -41,6 +41,10 @@ class _HomeScreenState extends State<HomeScreen> {
   int selectedBottom = 0;
 
   String searchQuery = '';
+  bool _miniVoiceActive = false;
+  String _miniVoiceRoomName = 'Fresh Live';
+  String _miniVoiceRoomID = '';
+  int _miniVoiceSeatCount = 20;
   bool _roomsLoading = true;
   String? _roomsError;
 
@@ -75,25 +79,12 @@ class _HomeScreenState extends State<HomeScreen> {
     });
 
     try {
+      // Show every room returned by the database. Do not hide rooms based
+      // on recent member presence; an empty room must remain discoverable.
       final data = await RoomDataService.instance.getLiveRooms();
 
-      // Only show rooms with at least one recently active member.
-      final cutoff = DateTime.now()
-          .toUtc()
-          .subtract(const Duration(seconds: 90))
-          .toIso8601String();
-      final presenceRows = await Supabase.instance.client
-          .from('live_room_members')
-          .select('room_id')
-          .gte('last_seen', cutoff);
-      final activeRoomIds = presenceRows
-          .map<String>((row) => row['room_id'].toString())
-          .toSet();
-
-      final loadedRooms = data.where((row) {
-        return activeRoomIds.contains((row['room_id'] ?? '').toString());
-      }).map((row) {
-        final roomId = (row['room_id'] ?? '').toString();
+      final loadedRooms = data.map((row) {
+        final roomId = (row['room_id'] ?? '').toString().trim();
         final roomName =
             (row['room_name'] ?? row['name'] ?? 'Fresh Live Room')
                 .toString();
@@ -113,7 +104,7 @@ class _HomeScreenState extends State<HomeScreen> {
           'imageUrl': (row['room_image_url'] ?? '').toString(),
           'country': _countryName(row['country']),
           'viewers': (row['viewer_count'] ?? 0).toString(),
-          'vip': 'LIVE',
+          'vip': 'ROOM',
           'emoji': '🎤',
           'color': mainGreen,
           'seats': seats,
@@ -337,6 +328,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (!mounted) return;
 
+    if (_miniVoiceActive && _miniVoiceRoomID != roomID) {
+      _showMessage('আগের রুম থেকে বের হয়ে তারপর অন্য রুমে প্রবেশ করুন।');
+      return;
+    }
+
+    setState(() {
+      _miniVoiceRoomName = roomName;
+      _miniVoiceRoomID = roomID;
+      _miniVoiceSeatCount = seatCount;
+      _miniVoiceActive = false;
+    });
+
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -344,6 +347,16 @@ class _HomeScreenState extends State<HomeScreen> {
           roomName: roomName,
           roomID: roomID,
           seatCount: seatCount,
+          onMinimize: () {
+            if (!mounted) return;
+            setState(() {
+              _miniVoiceActive = true;
+              _miniVoiceRoomName = roomName;
+              _miniVoiceRoomID = roomID;
+              _miniVoiceSeatCount = seatCount;
+            });
+            Navigator.of(context).pop();
+          },
         ),
       ),
     );
@@ -425,7 +438,7 @@ class _HomeScreenState extends State<HomeScreen> {
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (widget.miniVoiceMode) _buildMiniVoiceBar(),
+          if (widget.miniVoiceMode || _miniVoiceActive) _buildMiniVoiceBar(),
           _buildBottomNavigation(),
         ],
       ),
@@ -671,7 +684,7 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(8, 4, 8, 3),
             children: [
               GestureDetector(
-                onTap: _openCreateRoom,
+                onTap: _openMyRoomOrCreate,
                 child: SizedBox(
                   width: 66,
                   child: Column(
@@ -1267,7 +1280,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        widget.miniVoiceRoomName,
+                        _miniVoiceActive ? _miniVoiceRoomName : widget.miniVoiceRoomName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -1295,7 +1308,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(width: 5),
             TextButton(
-              onPressed: widget.onMiniVoiceReturn,
+              onPressed: _miniVoiceActive ? _resumeMiniVoiceRoom : widget.onMiniVoiceReturn,
               style: TextButton.styleFrom(
                 foregroundColor: white,
                 backgroundColor: mainGreen,
@@ -1311,9 +1324,11 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(width: 4),
             IconButton(
               tooltip: 'Exit room',
-              onPressed: widget.onMiniVoiceExit == null
-                  ? null
-                  : () => widget.onMiniVoiceExit!.call(),
+              onPressed: _miniVoiceActive
+                  ? _exitMiniVoiceRoom
+                  : (widget.onMiniVoiceExit == null
+                      ? null
+                      : () => widget.onMiniVoiceExit!.call()),
               constraints: const BoxConstraints.tightFor(width: 36, height: 38),
               padding: EdgeInsets.zero,
               icon: const Icon(
@@ -1326,6 +1341,44 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _resumeMiniVoiceRoom() async {
+    if (!_miniVoiceActive || _miniVoiceRoomID.isEmpty) return;
+    final room = <String, dynamic>{
+      'roomID': _miniVoiceRoomID,
+      'name': _miniVoiceRoomName,
+      'seats': _miniVoiceSeatCount,
+    };
+    await _joinRoom(room);
+  }
+
+  Future<void> _exitMiniVoiceRoom() async {
+    if (!_miniVoiceActive) return;
+    final roomID = _miniVoiceRoomID;
+    try {
+      await ZegoService.instance.stopTalking();
+      await ZegoService.instance.leaveRoom();
+      if (roomID.isNotEmpty) {
+        await RoomDataService.instance.leaveSeat(roomID);
+        try {
+          await Supabase.instance.client.rpc(
+            'leave_live_room',
+            params: {'p_room_id': roomID},
+          );
+        } catch (_) {}
+      }
+    } catch (error) {
+      debugPrint('Exit minimized room error: $error');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _miniVoiceActive = false;
+          _miniVoiceRoomID = '';
+        });
+        await _loadRooms();
+      }
+    }
   }
 
   Widget _buildSimplePage(String title, IconData icon) {
