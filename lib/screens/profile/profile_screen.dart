@@ -1,4 +1,3 @@
-Dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -64,15 +63,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int get _coins =>
       (_profile['coin_balance'] as num?)?.toInt() ?? 0;
 
-  int get _sending =>
-      _isOwner
-          ? 100
-          : ((_profile['sending_level'] as num?)?.toInt() ?? 0);
+  int get _sending => _isOwner
+      ? 100
+      : ((_profile['sending_level'] as num?)?.toInt() ?? 0);
 
-  int get _receiving =>
-      _isOwner
-          ? 100
-          : ((_profile['receiving_level'] as num?)?.toInt() ?? 0);
+  int get _receiving => _isOwner
+      ? 100
+      : ((_profile['receiving_level'] as num?)?.toInt() ?? 0);
 
   @override
   void initState() {
@@ -92,9 +89,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     try {
       _isOwner =
-          (user.email ?? '').toLowerCase() == _ownerEmail;
+          (user.email ?? '').toLowerCase() == _ownerEmail.toLowerCase();
 
-      // Country Manager যাচাই
       try {
         final managerResult =
             await _db.rpc('fresh_live_is_country_manager');
@@ -112,8 +108,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               .eq('key', 'owner_frame_url')
               .maybeSingle();
 
-          _ownerFrameUrl =
-              (row?['value'] ?? '').toString();
+          _ownerFrameUrl = (row?['value'] ?? '').toString();
         } catch (_) {
           _ownerFrameUrl = '';
         }
@@ -133,15 +128,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         profile = Map<String, dynamic>.from(
           await _db.from('profiles').upsert({
             'user_id': user.id,
-            'display_name':
-                metadata['full_name'] ??
+            'display_name': metadata['full_name'] ??
                 metadata['name'] ??
                 user.email?.split('@').first ??
                 'Fresh Live User',
             'photo_url':
-                metadata['avatar_url'] ??
-                metadata['picture'] ??
-                '',
+                metadata['avatar_url'] ?? metadata['picture'] ?? '',
             'coin_balance': 100000,
             'level': _isOwner ? 100 : 0,
             'sending_level': _isOwner ? 100 : 0,
@@ -164,12 +156,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             .from('user_follows')
             .select('id')
             .eq('follower_id', user.id),
-
         _db
             .from('user_follows')
             .select('id')
             .eq('following_id', user.id),
-
         _db
             .from('fresh_live_profile_visits')
             .select('id')
@@ -180,14 +170,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       setState(() {
         _profile = profile;
-
-        _publicId =
-            idRow?['public_id']?.toString() ?? '—';
-
+        _publicId = idRow?['public_id']?.toString() ?? '—';
         _following = (counts[0] as List).length;
         _followers = (counts[1] as List).length;
         _visitors = (counts[2] as List).length;
-
         _loading = false;
       });
     } catch (e) {
@@ -231,8 +217,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _editProfile() async {
-    final result =
-        await Navigator.push<Map<String, dynamic>>(
+    final result = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(
         builder: (_) => EditProfileScreen(
@@ -254,12 +239,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'photo_url': result['photoUrl'] ?? _photo,
       }).eq('user_id', _user!.id);
 
+      if (!mounted) return;
+
       setState(() {
         _bio = (result['bio'] ?? _bio).toString();
         _country = (result['country'] ?? _country).toString();
         _gender = (result['gender'] ?? _gender).toString();
-        _birthDate =
-            (result['birthDate'] ?? _birthDate).toString();
+        _birthDate = (result['birthDate'] ?? _birthDate).toString();
       });
 
       await _loadProfile();
@@ -289,8 +275,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Image.network(
                 _photo,
                 fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) =>
-                    const SizedBox(
+                errorBuilder: (_, __, ___) => const SizedBox(
                   height: 220,
                   child: Center(
                     child: Icon(
@@ -309,10 +294,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _copyId() async {
-    await Clipboard.setData(
-      ClipboardData(text: _publicId),
-    );
-
+    await Clipboard.setData(ClipboardData(text: _publicId));
     _message('Public ID কপি হয়েছে');
   }
 
@@ -320,9 +302,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final selected = await Navigator.push<String>(
       context,
       MaterialPageRoute(
-        builder: (_) => ItemBagScreen(
-          currentFrame: _frame,
-        ),
+        builder: (_) => ItemBagScreen(currentFrame: _frame),
       ),
     );
 
@@ -364,7 +344,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // Staff Management Screen
   Future<void> _openStaffManagement() async {
     if (!_isOwner && !_isCountryManager) {
       _message('আপনার এই প্যানেল ব্যবহারের অনুমতি নেই।');
@@ -385,16 +364,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _busy = true);
 
     try {
-      final result =
-          await _db.rpc('fresh_live_claim_daily_reward');
+      final result = await _db.rpc('fresh_live_claim_daily_reward');
 
       final data =
-          result is List && result.isNotEmpty
-              ? result.first
-              : result;
+          result is List && result.isNotEmpty ? result.first : result;
 
-      final amount =
-          data is Map ? data['amount'] : null;
+      final amount = data is Map ? data['amount'] : null;
 
       _message(
         amount == null
@@ -508,10 +483,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _toggleFollow(
-    String id,
-    bool isFollowing,
-  ) async {
+  Future<void> _toggleFollow(String id, bool isFollowing) async {
     try {
       if (isFollowing) {
         await RoomDataService.instance.unfollowUser(id);
@@ -573,8 +545,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           .eq('public_id', id)
           .maybeSingle();
 
-      final targetId =
-          target?['user_id']?.toString();
+      final targetId = target?['user_id']?.toString();
 
       if (targetId == null || targetId == _user!.id) {
         _message('সঠিক Partner Public ID পাওয়া যায়নি।');
@@ -598,18 +569,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (user == null) return;
 
     try {
-      final room = await _db
+      final rooms = await _db
           .from('live_rooms')
           .select('room_id,room_name,seat_count')
           .eq('owner_id', user.id)
-          .maybeSingle();
+          .limit(1);
 
-      if (room == null) {
+      if (rooms.isEmpty) {
         _message(
           'আপনার নামে কোনো Live Room পাওয়া যায়নি। Home থেকে Create Room করুন।',
         );
         return;
       }
+
+      final room = rooms.first;
 
       if (!mounted) return;
 
@@ -617,11 +590,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         context,
         MaterialPageRoute(
           builder: (_) => RoomScreen(
-            roomName:
-                (room['room_name'] ?? 'Fresh Live').toString(),
+            roomName: (room['room_name'] ?? 'Fresh Live').toString(),
             roomID: (room['room_id'] ?? '').toString(),
-            seatCount:
-                (room['seat_count'] as num?)?.toInt() ?? 12,
+            seatCount: (room['seat_count'] as num?)?.toInt() ?? 12,
           ),
         ),
       );
@@ -634,9 +605,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final text =
         'Join me on Fresh Live! My Public ID: $_publicId';
 
-    await Clipboard.setData(
-      ClipboardData(text: text),
-    );
+    await Clipboard.setData(ClipboardData(text: text));
 
     _message(
       'Invite message কপি হয়েছে। এখন বন্ধুদের পাঠাতে পারো।',
@@ -720,9 +689,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return const Scaffold(
         backgroundColor: _bg,
         body: Center(
-          child: CircularProgressIndicator(
-            color: _purple,
-          ),
+          child: CircularProgressIndicator(color: _purple),
         ),
       );
     }
@@ -739,20 +706,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             padding: EdgeInsets.zero,
             children: [
               _header(),
-
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  10,
-                  5,
-                  10,
-                  14,
-                ),
+                padding: const EdgeInsets.fromLTRB(10, 5, 10, 14),
                 child: Column(
                   children: [
                     _stats(),
-
                     const SizedBox(height: 9),
-
                     Row(
                       children: [
                         Expanded(
@@ -776,81 +735,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 8),
-
                     _servicePanel(
                       [
-                        _Service(
-                          'Wallet',
-                          Icons.account_balance_wallet,
-                          _openWallet,
-                        ),
-                        _Service(
-                          'Store',
-                          Icons.storefront,
-                          _openStore,
-                        ),
-                        _Service(
-                          'Bag',
-                          Icons.backpack,
-                          _openBag,
-                        ),
-                        _Service(
-                          'Reward',
-                          Icons.card_giftcard,
-                          _claimReward,
-                        ),
+                        _Service('Wallet', Icons.account_balance_wallet, _openWallet),
+                        _Service('Store', Icons.storefront, _openStore),
+                        _Service('Bag', Icons.backpack, _openBag),
+                        _Service('Reward', Icons.card_giftcard, _claimReward),
                       ],
                       columns: 4,
                     ),
-
                     const SizedBox(height: 8),
-
                     _servicePanel(
                       [
-                        _Service(
-                          'Host Center',
-                          Icons.account_circle,
-                          _openMyRoom,
-                        ),
-                        _Service(
-                          'Family',
-                          Icons.people_alt,
-                          _openFamily,
-                        ),
-                        _Service(
-                          'CP',
-                          Icons.favorite,
-                          _openCp,
-                        ),
-                        _Service(
-                          'Brother and Sister',
-                          Icons.groups_2,
-                          () => _openPeople(true),
-                        ),
-                        _Service(
-                          'Invite Friend',
-                          Icons.person_add_alt_1,
-                          _invite,
-                        ),
-                        _Service(
-                          'Contact us',
-                          Icons.call,
-                          _contact,
-                        ),
-                        _Service(
-                          'Level',
-                          Icons.workspace_premium,
-                          _openLevel,
-                        ),
-                        _Service(
-                          'Setting',
-                          Icons.settings,
-                          _openSettings,
-                        ),
-
-                        // শুধু Owner এবং Country Manager দেখবে
+                        _Service('Host Center', Icons.account_circle, _openMyRoom),
+                        _Service('Family', Icons.people_alt, _openFamily),
+                        _Service('CP', Icons.favorite, _openCp),
+                        _Service('Brother and Sister', Icons.groups_2, () => _openPeople(true)),
+                        _Service('Invite Friend', Icons.person_add_alt_1, _invite),
+                        _Service('Contact us', Icons.call, _contact),
+                        _Service('Level', Icons.workspace_premium, _openLevel),
+                        _Service('Setting', Icons.settings, _openSettings),
                         if (_isOwner || _isCountryManager)
                           _Service(
                             'Management',
@@ -860,10 +765,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ],
                       columns: 4,
                     ),
-
                     const SizedBox(height: 10),
-
-                    Align(
+                    const Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
                         'ACCOUNT',
@@ -875,14 +778,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 3),
-
-                    _accountTile(
-                      Icons.logout,
-                      'Sign Out',
-                      _signOut,
-                    ),
+                    _accountTile(Icons.logout, 'Sign Out', _signOut),
                   ],
                 ),
               ),
@@ -912,13 +809,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
           ),
-
           Positioned.fill(
-            child: CustomPaint(
-              painter: _RoyalArchPainter(),
-            ),
+            child: CustomPaint(painter: _RoyalArchPainter()),
           ),
-
           Positioned(
             top: 2,
             right: 5,
@@ -929,14 +822,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 height: 32,
               ),
               onPressed: _loadProfile,
-              icon: const Icon(
-                Icons.refresh,
-                color: Colors.white,
-                size: 18,
-              ),
+              icon: const Icon(Icons.refresh, color: Colors.white, size: 18),
             ),
           ),
-
           Positioned(
             top: 43,
             left: 0,
@@ -953,34 +841,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       padding: const EdgeInsets.all(2),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _gold,
-                          width: 2,
-                        ),
+                        border: Border.all(color: _gold, width: 2),
                         boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black26,
-                            blurRadius: 8,
-                          ),
+                          BoxShadow(color: Colors.black26, blurRadius: 8),
                         ],
                       ),
                       child: CircleAvatar(
                         backgroundColor: _panel,
-                        backgroundImage: _photo.isNotEmpty
-                            ? NetworkImage(_photo)
-                            : null,
+                        backgroundImage:
+                            _photo.isNotEmpty ? NetworkImage(_photo) : null,
                         child: _photo.isEmpty
-                            ? const Icon(
-                                Icons.person,
-                                color: _purple,
-                                size: 48,
-                              )
+                            ? const Icon(Icons.person, color: _purple, size: 48)
                             : null,
                       ),
                     ),
-
-                    if (_isOwner &&
-                        _ownerFrameUrl.isNotEmpty)
+                    if (_isOwner && _ownerFrameUrl.isNotEmpty)
                       SizedBox(
                         width: 101,
                         height: 101,
@@ -991,7 +866,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               const SizedBox.shrink(),
                         ),
                       ),
-
                     if (_frame.isNotEmpty && !_isOwner)
                       const Positioned(
                         bottom: 1,
@@ -1007,7 +881,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
           ),
-
           Positioned(
             top: 145,
             left: 8,
@@ -1029,7 +902,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                     ),
-
                     IconButton(
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints.tightFor(
@@ -1045,7 +917,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ],
                 ),
-
                 GestureDetector(
                   onTap: _copyId,
                   child: Padding(
@@ -1060,7 +931,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                 ),
-
                 if (_isOwner)
                   const Padding(
                     padding: EdgeInsets.only(top: 2),
@@ -1087,43 +957,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
         decoration: BoxDecoration(
           color: _panel,
           borderRadius: BorderRadius.circular(11),
-          border: Border.all(
-            color: const Color(0xFFE2D6F2),
-          ),
+          border: Border.all(color: const Color(0xFFE2D6F2)),
         ),
         child: Row(
           children: [
-            _stat(
-              '$_visitors',
-              'Visitors',
-              _openVisitors,
-            ),
-            _stat(
-              '$_following',
-              'Following',
-              () => _openPeople(false),
-            ),
-            _stat(
-              '$_followers',
-              'Followers',
-              () => _openPeople(true),
-            ),
+            _stat('$_visitors', 'Visitors', _openVisitors),
+            _stat('$_following', 'Following', () => _openPeople(false)),
+            _stat('$_followers', 'Followers', () => _openPeople(true)),
           ],
         ),
       );
 
-  Widget _stat(
-    String value,
-    String label,
-    VoidCallback onTap,
-  ) =>
-      Expanded(
+  Widget _stat(String value, String label, VoidCallback onTap) => Expanded(
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              vertical: 3,
-            ),
+            padding: const EdgeInsets.symmetric(vertical: 3),
             child: Column(
               children: [
                 Text(
@@ -1161,17 +1010,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         borderRadius: BorderRadius.circular(12),
         child: Container(
           height: 57,
-          padding: const EdgeInsets.symmetric(
-            horizontal: 10,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [first, second],
-            ),
+            gradient: LinearGradient(colors: [first, second]),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: Colors.white.withOpacity(.5),
-            ),
+            border: Border.all(color: Colors.white.withOpacity(.5)),
           ),
           child: Row(
             children: [
@@ -1185,11 +1028,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
               ),
-              Icon(
-                icon,
-                color: Colors.white,
-                size: 29,
-              ),
+              Icon(icon, color: Colors.white, size: 29),
             ],
           ),
         ),
@@ -1200,25 +1039,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required int columns,
   }) =>
       Container(
-        padding: const EdgeInsets.fromLTRB(
-          4,
-          6,
-          4,
-          5,
-        ),
+        padding: const EdgeInsets.fromLTRB(4, 6, 4, 5),
         decoration: BoxDecoration(
           color: _panel,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: const Color(0xFFE2D6F2),
-          ),
+          border: Border.all(color: const Color(0xFFE2D6F2)),
         ),
         child: GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: services.length,
-          gridDelegate:
-              SliverGridDelegateWithFixedCrossAxisCount(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             mainAxisExtent: 65,
             crossAxisSpacing: 1,
@@ -1231,18 +1062,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onTap: item.onTap,
               borderRadius: BorderRadius.circular(8),
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 1,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
-                      item.icon,
-                      color: _purple,
-                      size: 25,
-                    ),
+                    Icon(item.icon, color: _purple, size: 25),
                     const SizedBox(height: 3),
                     Text(
                       item.title,
@@ -1274,26 +1098,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         decoration: BoxDecoration(
           color: _panel,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: const Color(0xFFE8DFF3),
-          ),
+          border: Border.all(color: const Color(0xFFE8DFF3)),
         ),
         child: ListTile(
           dense: true,
-          visualDensity: const VisualDensity(
-            horizontal: 0,
-            vertical: -3,
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 9,
-          ),
+          visualDensity: const VisualDensity(horizontal: 0, vertical: -3),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 9),
           minLeadingWidth: 25,
           minVerticalPadding: 0,
-          leading: Icon(
-            icon,
-            color: _purple,
-            size: 18,
-          ),
+          leading: Icon(icon, color: _purple, size: 18),
           title: Text(
             title,
             style: const TextStyle(
@@ -1317,11 +1130,7 @@ class _Service {
   final IconData icon;
   final VoidCallback onTap;
 
-  const _Service(
-    this.title,
-    this.icon,
-    this.onTap,
-  );
+  const _Service(this.title, this.icon, this.onTap);
 }
 
 class _RoyalArchPainter extends CustomPainter {
@@ -1339,23 +1148,13 @@ class _RoyalArchPainter extends CustomPainter {
 
     final path = Path()
       ..moveTo(0, 105)
-      ..quadraticBezierTo(
-        size.width * .5,
-        -25,
-        size.width,
-        105,
-      );
+      ..quadraticBezierTo(size.width * .5, -25, size.width, 105);
 
     canvas.drawPath(path, gold);
 
     final inner = Path()
       ..moveTo(8, 111)
-      ..quadraticBezierTo(
-        size.width * .5,
-        -12,
-        size.width - 8,
-        111,
-      );
+      ..quadraticBezierTo(size.width * .5, -12, size.width - 8, 111);
 
     canvas.drawPath(inner, soft);
 
@@ -1368,11 +1167,7 @@ class _RoyalArchPainter extends CustomPainter {
         Paint()..color = const Color(0xFFFFF0C4),
       );
 
-      canvas.drawLine(
-        Offset(x, 47),
-        Offset(x, 57),
-        soft,
-      );
+      canvas.drawLine(Offset(x, 47), Offset(x, 57), soft);
 
       canvas.drawCircle(
         Offset(x, 59),
@@ -1389,21 +1184,12 @@ class _RoyalArchPainter extends CustomPainter {
         36,
       );
 
-      canvas.drawArc(
-        rect,
-        3.2,
-        2.9,
-        false,
-        soft,
-      );
+      canvas.drawArc(rect, 3.2, 2.9, false, soft);
     }
   }
 
   @override
-  bool shouldRepaint(
-    covariant CustomPainter oldDelegate,
-  ) =>
-      false;
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _PeopleListPage extends StatefulWidget {
@@ -1418,12 +1204,10 @@ class _PeopleListPage extends StatefulWidget {
   });
 
   @override
-  State<_PeopleListPage> createState() =>
-      _PeopleListPageState();
+  State<_PeopleListPage> createState() => _PeopleListPageState();
 }
 
-class _PeopleListPageState
-    extends State<_PeopleListPage> {
+class _PeopleListPageState extends State<_PeopleListPage> {
   final Set<String> _following = {};
 
   bool _loading = true;
@@ -1435,8 +1219,7 @@ class _PeopleListPageState
   }
 
   Future<void> _load() async {
-    final uid =
-        Supabase.instance.client.auth.currentUser?.id;
+    final uid = Supabase.instance.client.auth.currentUser?.id;
 
     if (uid == null) {
       if (mounted) {
@@ -1454,11 +1237,8 @@ class _PeopleListPageState
       if (mounted) {
         setState(() {
           _following.addAll(
-            rows.map(
-              (e) => e['following_id'].toString(),
-            ),
+            rows.map((e) => e['following_id'].toString()),
           );
-
           _loading = false;
         });
       }
@@ -1479,9 +1259,7 @@ class _PeopleListPageState
           toolbarHeight: 42,
         ),
         body: _loading
-            ? const Center(
-                child: CircularProgressIndicator(),
-              )
+            ? const Center(child: CircularProgressIndicator())
             : widget.people.isEmpty
                 ? const Center(
                     child: Text('কোনো তথ্য পাওয়া যায়নি'),
@@ -1490,15 +1268,9 @@ class _PeopleListPageState
                     itemCount: widget.people.length,
                     itemBuilder: (context, i) {
                       final p = widget.people[i];
-
-                      final id =
-                          (p['user_id'] ?? '').toString();
-
-                      final following =
-                          _following.contains(id);
-
-                      final photo =
-                          (p['photo_url'] ?? '').toString();
+                      final id = (p['user_id'] ?? '').toString();
+                      final following = _following.contains(id);
+                      final photo = (p['photo_url'] ?? '').toString();
 
                       return Card(
                         margin: const EdgeInsets.symmetric(
@@ -1508,59 +1280,38 @@ class _PeopleListPageState
                         child: ListTile(
                           dense: true,
                           visualDensity:
-                              const VisualDensity(
-                            vertical: -3,
-                          ),
+                              const VisualDensity(vertical: -3),
                           leading: CircleAvatar(
                             radius: 17,
-                            backgroundImage: photo.isNotEmpty
-                                ? NetworkImage(photo)
-                                : null,
+                            backgroundImage:
+                                photo.isNotEmpty ? NetworkImage(photo) : null,
                             child: photo.isEmpty
-                                ? const Icon(
-                                    Icons.person,
-                                    size: 17,
-                                  )
+                                ? const Icon(Icons.person, size: 17)
                                 : null,
                           ),
                           title: Text(
-                            (p['display_name'] ??
-                                    'Fresh Live User')
-                                .toString(),
-                            style: const TextStyle(
-                              fontSize: 12,
-                            ),
+                            (p['display_name'] ?? 'Fresh Live User').toString(),
+                            style: const TextStyle(fontSize: 12),
                           ),
                           subtitle: Text(
                             'ID: ${p['public_id'] ?? '—'}',
-                            style: const TextStyle(
-                              fontSize: 10,
-                            ),
+                            style: const TextStyle(fontSize: 10),
                           ),
                           trailing: id ==
-                                  Supabase.instance.client
-                                      .auth.currentUser?.id
+                                  Supabase.instance.client.auth.currentUser?.id
                               ? null
                               : OutlinedButton(
                                   style: OutlinedButton.styleFrom(
-                                    visualDensity:
-                                        VisualDensity.compact,
-                                    padding:
-                                        const EdgeInsets.symmetric(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
                                       horizontal: 9,
                                     ),
-                                    minimumSize:
-                                        const Size(0, 28),
+                                    minimumSize: const Size(0, 28),
                                     textStyle:
-                                        const TextStyle(
-                                      fontSize: 10,
-                                    ),
+                                        const TextStyle(fontSize: 10),
                                   ),
                                   onPressed: () async {
-                                    await widget.onFollow(
-                                      id,
-                                      following,
-                                    );
+                                    await widget.onFollow(id, following);
 
                                     if (mounted) {
                                       setState(() {
@@ -1571,9 +1322,7 @@ class _PeopleListPageState
                                     }
                                   },
                                   child: Text(
-                                    following
-                                        ? 'Following'
-                                        : 'Follow',
+                                    following ? 'Following' : 'Follow',
                                   ),
                                 ),
                         ),
@@ -1587,8 +1336,7 @@ class _FamilyPage extends StatefulWidget {
   const _FamilyPage();
 
   @override
-  State<_FamilyPage> createState() =>
-      _FamilyPageState();
+  State<_FamilyPage> createState() => _FamilyPageState();
 }
 
 class _FamilyPageState extends State<_FamilyPage> {
@@ -1624,8 +1372,7 @@ class _FamilyPageState extends State<_FamilyPage> {
 
       if (mounted) {
         setState(() {
-          _families =
-              List<Map<String, dynamic>>.from(rows);
+          _families = List<Map<String, dynamic>>.from(rows);
           _loading = false;
         });
       }
@@ -1656,9 +1403,7 @@ class _FamilyPageState extends State<_FamilyPage> {
         content: TextField(
           controller: c,
           maxLength: 40,
-          decoration: const InputDecoration(
-            labelText: 'Family name',
-          ),
+          decoration: const InputDecoration(labelText: 'Family name'),
         ),
         actions: [
           TextButton(
@@ -1666,8 +1411,7 @@ class _FamilyPageState extends State<_FamilyPage> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () =>
-                Navigator.pop(ctx, c.text.trim()),
+            onPressed: () => Navigator.pop(ctx, c.text.trim()),
             child: const Text('Create'),
           ),
         ],
@@ -1699,9 +1443,7 @@ class _FamilyPageState extends State<_FamilyPage> {
         title: const Text('Join Family'),
         content: TextField(
           controller: c,
-          decoration: const InputDecoration(
-            labelText: 'Family ID',
-          ),
+          decoration: const InputDecoration(labelText: 'Family ID'),
         ),
         actions: [
           TextButton(
@@ -1709,8 +1451,7 @@ class _FamilyPageState extends State<_FamilyPage> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () =>
-                Navigator.pop(ctx, c.text.trim()),
+            onPressed: () => Navigator.pop(ctx, c.text.trim()),
             child: const Text('Join'),
           ),
         ],
@@ -1756,9 +1497,7 @@ class _FamilyPageState extends State<_FamilyPage> {
           toolbarHeight: 42,
         ),
         body: _loading
-            ? const Center(
-                child: CircularProgressIndicator(),
-              )
+            ? const Center(child: CircularProgressIndicator())
             : ListView(
                 padding: const EdgeInsets.all(9),
                 children: [
@@ -1766,46 +1505,29 @@ class _FamilyPageState extends State<_FamilyPage> {
                     height: 34,
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        backgroundColor:
-                            const Color(0xFF7041A6),
-                        visualDensity:
-                            VisualDensity.compact,
-                        textStyle: const TextStyle(
-                          fontSize: 11,
-                        ),
+                        backgroundColor: const Color(0xFF7041A6),
+                        visualDensity: VisualDensity.compact,
+                        textStyle: const TextStyle(fontSize: 11),
                       ),
                       onPressed: _create,
-                      icon: const Icon(
-                        Icons.add,
-                        size: 16,
-                      ),
+                      icon: const Icon(Icons.add, size: 16),
                       label: const Text('Create Family'),
                     ),
                   ),
-
                   const SizedBox(height: 5),
-
                   SizedBox(
                     height: 34,
                     child: OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
-                        visualDensity:
-                            VisualDensity.compact,
-                        textStyle: const TextStyle(
-                          fontSize: 11,
-                        ),
+                        visualDensity: VisualDensity.compact,
+                        textStyle: const TextStyle(fontSize: 11),
                       ),
                       onPressed: _join,
-                      icon: const Icon(
-                        Icons.login,
-                        size: 16,
-                      ),
+                      icon: const Icon(Icons.login, size: 16),
                       label: const Text('Join Family'),
                     ),
                   ),
-
                   const SizedBox(height: 8),
-
                   if (_families.isEmpty)
                     const Padding(
                       padding: EdgeInsets.all(20),
@@ -1819,42 +1541,29 @@ class _FamilyPageState extends State<_FamilyPage> {
                   else
                     ..._families.map((m) {
                       final f =
-                          m['fresh_live_families'] as Map? ??
-                              {};
+                          m['fresh_live_families'] as Map? ?? {};
 
-                      final id =
-                          (m['family_id'] ?? '').toString();
+                      final id = (m['family_id'] ?? '').toString();
 
                       return Card(
-                        margin:
-                            const EdgeInsets.symmetric(
-                          vertical: 3,
-                        ),
+                        margin: const EdgeInsets.symmetric(vertical: 3),
                         child: ListTile(
                           dense: true,
                           visualDensity:
-                              const VisualDensity(
-                            vertical: -3,
-                          ),
+                              const VisualDensity(vertical: -3),
                           title: Text(
-                            (f['name'] ?? 'Family')
-                                .toString(),
-                            style: const TextStyle(
-                              fontSize: 12,
-                            ),
+                            (f['name'] ?? 'Family').toString(),
+                            style: const TextStyle(fontSize: 12),
                           ),
                           subtitle: Text(
                             'Role: ${m['role'] ?? 'member'}\n'
                             'Family ID: $id',
-                            style: const TextStyle(
-                              fontSize: 10,
-                            ),
+                            style: const TextStyle(fontSize: 10),
                           ),
                           isThreeLine: true,
                           trailing: IconButton(
                             padding: EdgeInsets.zero,
-                            constraints:
-                                const BoxConstraints.tightFor(
+                            constraints: const BoxConstraints.tightFor(
                               width: 30,
                               height: 30,
                             ),
@@ -1896,21 +1605,9 @@ class _LevelPage extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.all(9),
           children: [
-            _levelCard(
-              'User Level',
-              main,
-              Icons.workspace_premium,
-            ),
-            _levelCard(
-              'Sending Level',
-              sending,
-              Icons.card_giftcard,
-            ),
-            _levelCard(
-              'Receiving Level',
-              receiving,
-              Icons.redeem,
-            ),
+            _levelCard('User Level', main, Icons.workspace_premium),
+            _levelCard('Sending Level', sending, Icons.card_giftcard),
+            _levelCard('Receiving Level', receiving, Icons.redeem),
             const Padding(
               padding: EdgeInsets.all(8),
               child: Text(
@@ -1925,27 +1622,17 @@ class _LevelPage extends StatelessWidget {
         ),
       );
 
-  Widget _levelCard(
-    String title,
-    int value,
-    IconData icon,
-  ) =>
-      Card(
+  Widget _levelCard(String title, int value, IconData icon) => Card(
         margin: const EdgeInsets.symmetric(vertical: 3),
         child: ListTile(
           dense: true,
-          visualDensity: const VisualDensity(
-            vertical: -3,
-          ),
+          visualDensity: const VisualDensity(vertical: -3),
           leading: Icon(
             icon,
             color: const Color(0xFF7041A6),
             size: 23,
           ),
-          title: Text(
-            title,
-            style: const TextStyle(fontSize: 12),
-          ),
+          title: Text(title, style: const TextStyle(fontSize: 12)),
           trailing: Text(
             'LV $value',
             style: const TextStyle(
@@ -1980,14 +1667,10 @@ class _StorePage extends StatelessWidget {
           padding: const EdgeInsets.all(9),
           children: [
             Card(
-              margin: const EdgeInsets.symmetric(
-                vertical: 3,
-              ),
+              margin: const EdgeInsets.symmetric(vertical: 3),
               child: ListTile(
                 dense: true,
-                visualDensity: const VisualDensity(
-                  vertical: -3,
-                ),
+                visualDensity: const VisualDensity(vertical: -3),
                 leading: const Icon(
                   Icons.workspace_premium,
                   color: Colors.amber,
@@ -2001,23 +1684,15 @@ class _StorePage extends StatelessWidget {
                   'VIP সুবিধা ও সদস্যপদ দেখুন',
                   style: TextStyle(fontSize: 10),
                 ),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                ),
+                trailing: const Icon(Icons.chevron_right, size: 18),
                 onTap: onVip,
               ),
             ),
-
             Card(
-              margin: const EdgeInsets.symmetric(
-                vertical: 3,
-              ),
+              margin: const EdgeInsets.symmetric(vertical: 3),
               child: ListTile(
                 dense: true,
-                visualDensity: const VisualDensity(
-                  vertical: -3,
-                ),
+                visualDensity: const VisualDensity(vertical: -3),
                 leading: const Icon(
                   Icons.inventory_2,
                   color: Colors.teal,
@@ -2031,14 +1706,10 @@ class _StorePage extends StatelessWidget {
                   'আপনার Item Bag থেকে উপলব্ধ Frame দেখুন',
                   style: TextStyle(fontSize: 10),
                 ),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                ),
+                trailing: const Icon(Icons.chevron_right, size: 18),
                 onTap: onBag,
               ),
             ),
-
             const Padding(
               padding: EdgeInsets.all(8),
               child: Text(
