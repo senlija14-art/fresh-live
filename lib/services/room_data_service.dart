@@ -92,34 +92,28 @@ class RoomDataService {
         .toSet()
         .toList();
 
-    if (ownerIds.isEmpty) return [];
+    final publicIds = <String, String>{};
 
-    final publicIdRows = await _supabase
-        .from('user_public_ids')
-        .select('user_id, public_id')
-        .inFilter('user_id', ownerIds);
+    if (ownerIds.isNotEmpty) {
+      final publicIdRows = await _supabase
+          .from('user_public_ids')
+          .select('user_id, public_id')
+          .inFilter('user_id', ownerIds);
 
-    final publicIds = <String, String>{
-      for (final row in publicIdRows)
-        row['user_id'].toString(): row['public_id'].toString(),
-    };
-
-    final result = <Map<String, dynamic>>[];
-
-    for (final room in rooms) {
-      final ownerId = room['owner_id']?.toString() ?? '';
-      final publicId = publicIds[ownerId];
-
-      if (ownerId.isEmpty || publicId == null || publicId.isEmpty) {
-        continue;
+      for (final row in publicIdRows) {
+        publicIds[row['user_id'].toString()] =
+            row['public_id'].toString();
       }
-
-      final roomData = Map<String, dynamic>.from(room);
-      roomData['public_id'] = publicId;
-      result.add(roomData);
     }
 
-    return result;
+    // Keep every database room visible, even if its owner does not yet
+    // have a public ID record. A missing public ID must not hide a room.
+    return rooms.map((room) {
+      final roomData = Map<String, dynamic>.from(room);
+      final ownerId = roomData['owner_id']?.toString() ?? '';
+      roomData['public_id'] = publicIds[ownerId] ?? '—';
+      return roomData;
+    }).toList();
   }
 
   Future<void> createLiveRoom({
@@ -148,16 +142,12 @@ class RoomDataService {
     return row == null ? null : Map<String, dynamic>.from(row);
   }
 
+  // Rooms are persistent. Leaving a room must never delete its database
+  // record; the owner can return to the same room from the Home screen.
+  // This method remains for compatibility with existing RoomScreen calls.
   Future<void> closeLiveRoom(String roomId) async {
-    final userId = currentUserId;
-
-    if (userId == null || roomId.trim().isEmpty) return;
-
-    await _supabase
-        .from('live_rooms')
-        .delete()
-        .eq('room_id', roomId)
-        .eq('owner_id', userId);
+    // Intentionally do nothing. A room is removed only through an explicit
+    // future owner-management action, not when its owner leaves the room.
   }
 
   // --------------------------------------------------
