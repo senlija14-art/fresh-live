@@ -1,8 +1,8 @@
-
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/room_data_service.dart';
 
@@ -14,10 +14,10 @@ class CreateRoomScreen extends StatefulWidget {
 }
 
 class _CreateRoomScreenState extends State<CreateRoomScreen> {
-  static const Color darkGreen = Color(0xFF005B66);
-  static const Color mainGreen = Color(0xFF00AFC1);
-  static const Color gold = Color(0xFF39D9E8);
-  static const Color paleAqua = Color(0xFFE8FAFC);
+  static const Color darkPurple = Color(0xFF24133D);
+  static const Color mainPurple = Color(0xFF7B2CBF);
+  static const Color accentPurple = Color(0xFFC77DFF);
+  static const Color palePurple = Color(0xFFF4ECFA);
 
   final TextEditingController roomNameController =
       TextEditingController();
@@ -27,23 +27,58 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   XFile? selectedImage;
   Uint8List? selectedImageBytes;
 
-  String selectedCategory = 'আড্ডা';
+  String savedImageUrl = '';
+  Map<String, dynamic>? existingRoom;
 
-  bool isPrivate = false;
   bool creating = false;
+  bool loading = true;
 
-  final List<String> categories = [
-    'আড্ডা',
-    'গানের আসর',
-    'গেম',
-    'বন্ধুত্ব',
-    'অন্যান্য',
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadExistingRoom();
+  }
 
   @override
   void dispose() {
     roomNameController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadExistingRoom() async {
+    try {
+      final service = RoomDataService.instance;
+
+      await service.ensureProfile();
+
+      final userId = service.currentUserId;
+      if (userId == null) {
+        throw Exception('প্রথমে লগইন করুন।');
+      }
+
+      final rooms = await service.getLiveRooms();
+
+      for (final room in rooms) {
+        if (room['owner_id']?.toString() == userId &&
+            (room['room_id']?.toString().isNotEmpty ?? false)) {
+          existingRoom = room;
+
+          roomNameController.text =
+              room['room_name']?.toString() ?? '';
+
+          savedImageUrl =
+              room['room_image_url']?.toString() ?? '';
+
+          break;
+        }
+      }
+    } catch (e) {
+      debugPrint('Load saved room error: $e');
+    }
+
+    if (mounted) {
+      setState(() => loading = false);
+    }
   }
 
   Future<void> _chooseImage(ImageSource source) async {
@@ -85,7 +120,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(20),
+          top: Radius.circular(22),
         ),
       ),
       builder: (sheetContext) {
@@ -100,14 +135,14 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
-                    color: darkGreen,
+                    color: darkPurple,
                   ),
                 ),
                 const SizedBox(height: 15),
                 ListTile(
                   leading: const Icon(
                     Icons.photo_library,
-                    color: mainGreen,
+                    color: mainPurple,
                   ),
                   title: const Text('গ্যালারি থেকে ছবি'),
                   onTap: () {
@@ -118,7 +153,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 ListTile(
                   leading: const Icon(
                     Icons.camera_alt,
-                    color: mainGreen,
+                    color: mainPurple,
                   ),
                   title: const Text('ক্যামেরা দিয়ে ছবি তুলুন'),
                   onTap: () {
@@ -134,6 +169,59 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     );
   }
 
+  Widget _buildRoomPhoto() {
+    if (selectedImageBytes != null) {
+      return Image.memory(
+        selectedImageBytes!,
+        width: double.infinity,
+        height: double.infinity,
+        fit: BoxFit.cover,
+      );
+    }
+
+    if (savedImageUrl.isNotEmpty) {
+      return Image.network(
+        savedImageUrl,
+        width: double.infinity,
+        height: double.infinity,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) {
+          return _emptyPhoto();
+        },
+      );
+    }
+
+    return _emptyPhoto();
+  }
+
+  Widget _emptyPhoto() {
+    return const Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(
+          Icons.add_a_photo,
+          size: 43,
+          color: mainPurple,
+        ),
+        SizedBox(height: 8),
+        Text(
+          'রুমের ছবি দিন',
+          style: TextStyle(
+            color: darkPurple,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(
+          'Gallery / Camera',
+          style: TextStyle(
+            color: Colors.grey,
+            fontSize: 11,
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> createRoom() async {
     if (creating) return;
 
@@ -143,8 +231,18 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'রুমের নাম কমপক্ষে ৩ অক্ষরের হতে হবে',
+            'রুমের নাম কমপক্ষে ৩ অক্ষরের হতে হবে।',
           ),
+        ),
+      );
+      return;
+    }
+
+    if (existingRoom == null &&
+        (selectedImage == null || selectedImageBytes == null)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('রুম তৈরির আগে একটি ছবি নির্বাচন করুন।'),
         ),
       );
       return;
@@ -162,85 +260,65 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         throw Exception('ব্যবহারকারী লগইন করা নেই।');
       }
 
-      // আগে নিজের রুম তৈরি থাকলে নতুন রুম তৈরি হবে না।
-      final rooms = await service.getLiveRooms();
+      String roomID;
+      String imageUrl;
 
-      Map<String, dynamic>? existingRoom;
-
-      for (final room in rooms) {
-        if (room['owner_id']?.toString() == userId &&
-            (room['room_id']?.toString().isNotEmpty ?? false)) {
-          existingRoom = room;
-          break;
-        }
-      }
-
-      // পুরোনো রুম পাওয়া গেলে সেটি খুলবে।
       if (existingRoom != null) {
-        final existingId =
-            existingRoom['room_id'].toString();
+        // আগে তৈরি করা রুমই আবার খোলা হবে।
+        roomID = existingRoom!['room_id'].toString();
 
-        final existingName =
-            (existingRoom['room_name'] ?? roomName).toString();
+        final oldName =
+            existingRoom!['room_name']?.toString() ?? '';
 
-        if (!mounted) return;
+        // মালিকের রুমের নাম পরিবর্তন হলে সংরক্ষণ।
+        if (oldName != roomName) {
+          await Supabase.instance.client
+              .from('live_rooms')
+              .update({'room_name': roomName})
+              .eq('room_id', roomID)
+              .eq('owner_id', userId);
+        }
 
-        Navigator.pop(context, {
-          'name': existingName,
-          'roomID': existingId,
-          'category':
-              existingRoom['category'] ?? selectedCategory,
-          'seats': existingRoom['seat_count'] ?? 20,
-          'isPrivate':
-              existingRoom['is_private'] ?? false,
-          'imageUrl':
-              existingRoom['room_image_url'] ?? '',
-          'host':
-              profile['display_name'] ?? 'Fresh Live User',
-          'isHost': true,
-          'existingRoom': true,
-        });
+        imageUrl = savedImageUrl;
 
-        return;
-      }
+        // নতুন ছবি নির্বাচন করলে পুরোনো রুমের ছবিই পরিবর্তন হবে।
+        if (selectedImage != null) {
+          imageUrl = await service.uploadRoomImage(
+            roomId: roomID,
+            image: selectedImage!,
+          );
+        }
+      } else {
+        // প্রথমবার শুধু একটি রুম তৈরি হবে।
+        roomID =
+            'room_${DateTime.now().microsecondsSinceEpoch}';
 
-      // নতুন রুমের জন্য ছবি প্রয়োজন।
-      if (selectedImage == null ||
-          selectedImageBytes == null) {
-        throw Exception(
-          'নতুন রুম তৈরির আগে রুমের ছবি নির্বাচন করুন।',
+        await service.createLiveRoom(
+          roomId: roomID,
+          roomName: roomName,
+          seatCount: 20,
+          category: 'আড্ডা',
+          isPrivate: false,
+        );
+
+        imageUrl = await service.uploadRoomImage(
+          roomId: roomID,
+          image: selectedImage!,
         );
       }
-
-      final roomID =
-          'room_${DateTime.now().microsecondsSinceEpoch}';
-
-      // নতুন রুম তৈরি: নির্দিষ্ট ২০টি সিট।
-      await service.createLiveRoom(
-        roomId: roomID,
-        roomName: roomName,
-        seatCount: 20,
-        category: selectedCategory,
-        isPrivate: isPrivate,
-      );
-
-      final imageUrl = await service.uploadRoomImage(
-        roomId: roomID,
-        image: selectedImage!,
-      );
 
       if (!mounted) return;
 
       Navigator.pop(context, {
         'name': roomName,
         'roomID': roomID,
-        'category': selectedCategory,
+        'category': 'আড্ডা',
         'seats': 20,
-        'isPrivate': isPrivate,
+        'isPrivate': false,
         'imageUrl': imageUrl,
-        'host':
-            profile['display_name'] ?? 'Fresh Live User',
+        'host': profile['display_name'] ?? 'Fresh Live User',
         'isHost': true,
+        'existingRoom': existingRoom != null,
       });
     } catch (e) {
       if (!mounted) return;
@@ -259,307 +337,170 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: paleAqua,
-
+      backgroundColor: palePurple,
       appBar: AppBar(
-        title: const Text('Create Room'),
-        backgroundColor: darkGreen,
+        title: const Text('My Room'),
+        backgroundColor: darkPurple,
         foregroundColor: Colors.white,
       ),
-
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: GestureDetector(
-                onTap: creating ? null : _showImageOptions,
-
-                child: Container(
-                  width: 190,
-                  height: 145,
-
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: mainGreen,
-                      width: 1.5,
-                    ),
-                  ),
-
-                  clipBehavior: Clip.antiAlias,
-
-                  child: selectedImageBytes == null
-                      ? const Column(
-                          mainAxisAlignment:
-                              MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.add_a_photo,
-                              size: 43,
-                              color: mainGreen,
-                            ),
-                            SizedBox(height: 8),
-                            Text(
-                              'রুমের ছবি দিন',
-                              style: TextStyle(
-                                color: darkGreen,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Text(
-                              'Gallery / Camera',
-                              style: TextStyle(
-                                color: Colors.grey,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        )
-                      : Image.memory(
-                          selectedImageBytes!,
-                          fit: BoxFit.cover,
-                          width: double.infinity,
-                          height: double.infinity,
-                          errorBuilder: (_, __, ___) {
-                            return const Center(
-                              child: Icon(
-                                Icons.broken_image,
-                                color: Colors.red,
-                                size: 40,
-                              ),
-                            );
-                          },
-                        ),
-                ),
+      body: loading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: mainPurple,
               ),
-            ),
-
-            const SizedBox(height: 10),
-
-            Center(
-              child: TextButton.icon(
-                onPressed:
-                    creating ? null : _showImageOptions,
-                icon: const Icon(
-                  Icons.edit,
-                  color: mainGreen,
-                ),
-                label: const Text(
-                  'ছবি নির্বাচন / পরিবর্তন করুন',
-                  style: TextStyle(color: mainGreen),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 18),
-
-            const Text(
-              'Room Name',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: darkGreen,
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            TextField(
-              controller: roomNameController,
-              enabled: !creating,
-              maxLength: 30,
-
-              decoration: InputDecoration(
-                hintText: 'Enter your room name',
-
-                prefixIcon: const Icon(
-                  Icons.edit,
-                  color: mainGreen,
-                ),
-
-                filled: true,
-                fillColor: Colors.white,
-
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 15),
-
-            const Text(
-              'Room Category',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: darkGreen,
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            DropdownButtonFormField<String>(
-              value: selectedCategory,
-
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: Colors.white,
-
-                prefixIcon: const Icon(
-                  Icons.category,
-                  color: mainGreen,
-                ),
-
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-
-              items: categories.map((category) {
-                return DropdownMenuItem<String>(
-                  value: category,
-                  child: Text(category),
-                );
-              }).toList(),
-
-              onChanged: creating
-                  ? null
-                  : (value) {
-                      if (value != null) {
-                        setState(() {
-                          selectedCategory = value;
-                        });
-                      }
-                    },
-            ),
-
-            const SizedBox(height: 20),
-
-            // নির্দিষ্ট ২০টি সিট।
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(15),
-
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: gold),
-              ),
-
-              child: const Row(
+            )
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.event_seat,
-                    color: mainGreen,
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Room Seats',
-                      style: TextStyle(
-                        color: darkGreen,
-                        fontWeight: FontWeight.bold,
+                  Center(
+                    child: GestureDetector(
+                      onTap: creating ? null : _showImageOptions,
+                      child: Container(
+                        width: 210,
+                        height: 155,
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: accentPurple,
+                            width: 2,
+                          ),
+                        ),
+                        child: _buildRoomPhoto(),
                       ),
                     ),
                   ),
-                  Text(
-                    '20 Seats',
-                    style: TextStyle(
-                      color: mainGreen,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+
+                  const SizedBox(height: 10),
+
+                  Center(
+                    child: TextButton.icon(
+                      onPressed:
+                          creating ? null : _showImageOptions,
+                      icon: const Icon(
+                        Icons.edit,
+                        color: mainPurple,
+                      ),
+                      label: const Text(
+                        'ছবি নির্বাচন / পরিবর্তন করুন',
+                        style: TextStyle(
+                          color: mainPurple,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ),
+
+                  const SizedBox(height: 25),
+
+                  const Text(
+                    'Room Name',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: darkPurple,
+                      fontSize: 15,
+                    ),
+                  ),
+
+                  const SizedBox(height: 9),
+
+                  TextField(
+                    controller: roomNameController,
+                    enabled: !creating,
+                    maxLength: 30,
+                    decoration: InputDecoration(
+                      hintText: 'Enter your room name',
+                      prefixIcon: const Icon(
+                        Icons.edit,
+                        color: mainPurple,
+                      ),
+                      filled: true,
+                      fillColor: Colors.white,
+                      counterStyle: const TextStyle(
+                        color: mainPurple,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide.none,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: const BorderSide(
+                          color: accentPurple,
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: const BorderSide(
+                          color: mainPurple,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 25),
+
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: ElevatedButton.icon(
+                      onPressed: creating ? null : createRoom,
+                      icon: creating
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Icon(
+                              existingRoom != null
+                                  ? Icons.meeting_room
+                                  : Icons.add_circle,
+                            ),
+                      label: Text(
+                        creating
+                            ? 'Please wait...'
+                            : existingRoom != null
+                                ? 'Open My Room'
+                                : 'Create My Room',
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: mainPurple,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor:
+                            mainPurple.withOpacity(0.6),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  if (existingRoom != null)
+                    const Center(
+                      child: Text(
+                        'আপনার আগের রুমটি সংরক্ষিত আছে।',
+                        style: TextStyle(
+                          color: darkPurple,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
-
-            const SizedBox(height: 20),
-
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-              ),
-
-              child: SwitchListTile(
-                title: const Text(
-                  'Private Room',
-                  style: TextStyle(
-                    color: darkGreen,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-
-                subtitle: const Text(
-                  'Private room option',
-                ),
-
-                secondary: const Icon(
-                  Icons.lock,
-                  color: mainGreen,
-                ),
-
-                value: isPrivate,
-                activeColor: mainGreen,
-
-                onChanged: creating
-                    ? null
-                    : (value) {
-                        setState(() {
-                          isPrivate = value;
-                        });
-                      },
-              ),
-            ),
-
-            const SizedBox(height: 30),
-
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-
-              child: ElevatedButton.icon(
-                onPressed: creating ? null : createRoom,
-
-                icon: creating
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.add_circle),
-
-                label: Text(
-                  creating
-                      ? 'Please wait...'
-                      : 'Create Room',
-
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: mainGreen,
-                  foregroundColor: Colors.white,
-
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
