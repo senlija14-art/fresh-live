@@ -15,8 +15,12 @@ dependencies:
   image_picker: ^1.1.2
   path_provider: ^2.1.5
   permission_handler: ^11.3.1
+
+  # Keep the audio-room kit as the Express engine provider.
   zego_uikit_prebuilt_live_audio_room: 3.15.10
-  zego_express_engine: ^3.25.0
+
+  # Pin the adapter to the compatible 2.14.2 line for this UIKit version.
+  zego_plugin_adapter: 2.14.2
 
 dev_dependencies:
   flutter_test:
@@ -25,4 +29,3 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  
