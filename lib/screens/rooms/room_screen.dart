@@ -26,7 +26,7 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> {
-  static const int _appId = 169319773;
+  static const int _appId = 2141705394;
 
   bool _loading = true;
   bool _leaving = false;
@@ -40,6 +40,14 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _loadToken() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+        _token = null;
+      });
+    }
+
     try {
       final client = Supabase.instance.client;
       final user = client.auth.currentUser;
@@ -47,9 +55,11 @@ class _RoomScreenState extends State<RoomScreen> {
       if (user == null) {
         throw Exception('Please sign in first.');
       }
+
       if (widget.roomId.trim().isEmpty) {
         throw Exception('Room ID is missing.');
       }
+
       if (![10, 12, 15, 20, 30].contains(widget.seatCount)) {
         throw Exception('Invalid room seat count.');
       }
@@ -60,6 +70,7 @@ class _RoomScreenState extends State<RoomScreen> {
       );
 
       final data = response.data;
+
       if (data is! Map || data['token'] == null) {
         throw Exception(
           data is Map && data['error'] != null
@@ -68,16 +79,32 @@ class _RoomScreenState extends State<RoomScreen> {
         );
       }
 
+      final returnedAppId = int.tryParse(data['app_id'].toString());
+
+      if (returnedAppId != _appId) {
+        throw Exception(
+          'ZEGOCLOUD App ID mismatch. Check the Supabase Edge Function.',
+        );
+      }
+
+      final receivedToken = data['token'].toString().trim();
+
+      if (receivedToken.isEmpty || !receivedToken.startsWith('04')) {
+        throw Exception('The ZEGOCLOUD token is invalid.');
+      }
+
       if (!mounted) return;
+
       setState(() {
-        _token = data['token'].toString();
+        _token = receivedToken;
         _loading = false;
         _error = null;
       });
     } catch (error) {
       if (!mounted) return;
+
       setState(() {
-        _error = error.toString();
+        _error = error.toString().replaceFirst('Exception: ', '');
         _loading = false;
       });
     }
@@ -86,21 +113,26 @@ class _RoomScreenState extends State<RoomScreen> {
   List<ZegoLiveAudioRoomLayoutRowConfig> _seatRows() {
     final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
     var remaining = widget.seatCount;
+
     while (remaining > 0) {
       final count = remaining > 4 ? 4 : remaining;
+
       rows.add(
         ZegoLiveAudioRoomLayoutRowConfig(
           count: count,
           alignment: ZegoLiveAudioRoomLayoutAlignment.center,
         ),
       );
+
       remaining -= count;
     }
+
     return rows;
   }
 
   Widget _buildRoom() {
     final user = Supabase.instance.client.auth.currentUser!;
+
     final config = widget.isHost
         ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
         : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
@@ -122,11 +154,16 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> _leaveRoom() async {
     if (_leaving) return;
+
     _leaving = true;
+
     try {
       await RoomService.instance.leaveRoom(widget.roomId);
     } catch (_) {}
-    if (mounted) Navigator.of(context).pop();
+
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -136,6 +173,7 @@ class _RoomScreenState extends State<RoomScreen> {
         RoomService.instance.leaveRoom(widget.roomId).catchError((_) {}),
       );
     }
+
     super.dispose();
   }
 
@@ -158,7 +196,9 @@ class _RoomScreenState extends State<RoomScreen> {
       ),
       body: _loading
           ? const Center(
-              child: CircularProgressIndicator(color: AppColors.gold),
+              child: CircularProgressIndicator(
+                color: AppColors.gold,
+              ),
             )
           : _error != null
               ? Center(
