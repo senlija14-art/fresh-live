@@ -1,288 +1,216 @@
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:zego_uikit_prebuilt_live_audio_room/zego_uikit_prebuilt_live_audio_room.dart';
 
 import '../../core/app_theme.dart';
+import '../../services/room_service.dart';
 
-class CreateRoomScreen extends StatefulWidget {
-  const CreateRoomScreen({super.key});
+class RoomScreen extends StatefulWidget {
+  final String roomId;
+  final String roomName;
+  final int seatCount;
+  final bool isHost;
+
+  const RoomScreen({
+    super.key,
+    required this.roomId,
+    required this.roomName,
+    required this.seatCount,
+    this.isHost = false,
+  });
 
   @override
-  State<CreateRoomScreen> createState() => _CreateRoomScreenState();
+  State<RoomScreen> createState() => _RoomScreenState();
 }
 
-class _CreateRoomScreenState extends State<CreateRoomScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _roomNameController = TextEditingController();
+class _RoomScreenState extends State<RoomScreen> {
+  static const int _appId = 2141705394;
 
-  static const List<int> _seatOptions = [10, 12, 15, 20, 30];
-
-  static const List<String> _categories = [
-    'Chat',
-    'Music',
-    'Games',
-    'Friendship',
-    'Other',
-  ];
-
-  int _seatCount = 12;
-  String _category = 'Chat';
-  bool _isPrivate = false;
-  bool _creating = false;
+  bool _loading = true;
+  bool _leaving = false;
+  String? _error;
+  String? _token;
 
   @override
-  void dispose() {
-    _roomNameController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _loadToken();
   }
 
-  void _showMessage(String message) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
-  }
-
-  Future<void> _createRoom() async {
-    if (_creating || !_formKey.currentState!.validate()) return;
-
-    final client = Supabase.instance.client;
-    final user = client.auth.currentUser;
-
-    if (user == null) {
-      _showMessage('Please sign in first.');
-      return;
-    }
-
-    setState(() => _creating = true);
-
+  Future<void> _loadToken() async {
     try {
-      final generatedRoomId =
-          'room_${user.id}_${DateTime.now().microsecondsSinceEpoch}';
+      final client = Supabase.instance.client;
+      final user = client.auth.currentUser;
 
-      final result = await client.rpc(
-        'create_live_room',
-        params: {
-          'p_room_id': generatedRoomId,
-          'p_room_name': _roomNameController.text.trim(),
-          'p_seat_count': _seatCount,
-          'p_category': _category,
-          'p_is_private': _isPrivate,
+      if (user == null) {
+        throw Exception('Please sign in first.');
+      }
+
+      if (widget.roomId.trim().isEmpty) {
+        throw Exception('Room ID is missing.');
+      }
+
+      if (![10, 12, 15, 20, 30].contains(widget.seatCount)) {
+        throw Exception('Invalid room seat count.');
+      }
+
+      final response = await client.functions.invoke(
+        'zego-room-token',
+        body: {
+          'room_id': widget.roomId,
+          'user_id': user.id,
         },
       );
 
-      String? roomId;
+      final data = response.data;
 
-      if (result is String && result.trim().isNotEmpty) {
-        roomId = result.trim();
-      } else if (result is Map) {
-        final value = result['room_id'] ?? result['id'];
-        if (value != null) roomId = value.toString();
-      } else if (result is List && result.isNotEmpty) {
-        final first = result.first;
-
-        if (first is String) {
-          roomId = first;
-        } else if (first is Map) {
-          final value = first['room_id'] ?? first['id'];
-          if (value != null) roomId = value.toString();
-        }
-      }
-
-      // Some RPC functions return void. In that case, verify
-      // the generated room ID in the database before continuing.
-      roomId ??= generatedRoomId;
-
-      final savedRoom = await client
-          .from('live_rooms')
-          .select('room_id')
-          .eq('room_id', roomId)
-          .maybeSingle();
-
-      if (savedRoom == null) {
-        throw Exception(
-          'The room was not found after creation. Check the create_live_room RPC.',
-        );
+      if (data is! Map || data['token'] == null) {
+        throw Exception('ZEGOCLOUD token was not returned by the server.');
       }
 
       if (!mounted) return;
 
-      Navigator.pop(context, roomId);
-    } on PostgrestException catch (error) {
-      _showMessage('Room creation failed: ${error.message}');
+      setState(() {
+        _token = data['token'].toString();
+        _loading = false;
+        _error = null;
+      });
     } catch (error) {
-      _showMessage('Unable to create room: $error');
-    } finally {
-      if (mounted) {
-        setState(() => _creating = false);
-      }
+      if (!mounted) return;
+
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
     }
+  }
+
+  List<ZegoLiveAudioRoomLayoutRowConfig> _seatRows() {
+    final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
+    var remaining = widget.seatCount;
+
+    while (remaining > 0) {
+      final count = remaining > 4 ? 4 : remaining;
+
+      rows.add(
+        ZegoLiveAudioRoomLayoutRowConfig(
+          count: count,
+          alignment: ZegoLiveAudioRoomLayoutAlignment.center,
+        ),
+      );
+
+      remaining -= count;
+    }
+
+    return rows;
+  }
+
+  Widget _buildRoom() {
+    final user = Supabase.instance.client.auth.currentUser!;
+
+    final config = widget.isHost
+        ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
+        : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
+
+    config.seat.hostIndexes = [0];
+    config.seat.layout.rowConfigs = _seatRows();
+
+    return ZegoUIKitPrebuiltLiveAudioRoom(
+      appID: _appId,
+      token: _token!,
+      userID: user.id.replaceAll('-', '_'),
+      userName:
+          user.userMetadata?['display_name']?.toString() ??
+          user.email ??
+          'Fresh Live User',
+      roomID: widget.roomId,
+      config: config,
+    );
+  }
+
+  Future<void> _leaveRoom() async {
+    if (_leaving) return;
+    _leaving = true;
+
+    try {
+      await RoomService.instance.leaveRoom(widget.roomId);
+    } catch (_) {
+      // Keep the room screen usable even if the leave request fails.
+    }
+
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (!_leaving) {
+      unawaited(
+        RoomService.instance.leaveRoom(widget.roomId).catchError((_) {}),
+      );
+    }
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.deepPurple,
       appBar: AppBar(
-        title: const Text(
-          'CREATE ROOM',
-          style: TextStyle(fontWeight: FontWeight.w900),
+        backgroundColor: AppColors.deepPurple,
+        foregroundColor: AppColors.gold,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: _leaveRoom,
+        ),
+        title: Text(
+          widget.roomName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
-      body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.all(18),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [
-                      AppColors.deepPurple,
-                      AppColors.purple,
-                    ],
+      body: _loading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: AppColors.gold,
+              ),
+            )
+          : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          color: AppColors.gold,
+                          size: 48,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        const SizedBox(height: 18),
+                        FilledButton(
+                          onPressed: _loadToken,
+                          child: const Text('TRY AGAIN'),
+                        ),
+                        TextButton(
+                          onPressed: _leaveRoom,
+                          child: const Text('LEAVE ROOM'),
+                        ),
+                      ],
+                    ),
                   ),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.gold),
-                ),
-                child: const Column(
-                  children: [
-                    Icon(
-                      Icons.mic_rounded,
-                      color: AppColors.gold,
-                      size: 45,
-                    ),
-                    SizedBox(height: 10),
-                    Text(
-                      'Create Your Live Room',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    SizedBox(height: 5),
-                    Text(
-                      'Create a room and talk with other users.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-              const Text(
-                'Room Name',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              TextFormField(
-                controller: _roomNameController,
-                maxLength: 40,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  hintText: 'Enter room name',
-                  prefixIcon: Icon(Icons.meeting_room_rounded),
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter a room name.';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'Room Category',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                value: _category,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.category_rounded),
-                ),
-                items: _categories.map((category) {
-                  return DropdownMenuItem<String>(
-                    value: category,
-                    child: Text(category),
-                  );
-                }).toList(),
-                onChanged: _creating
-                    ? null
-                    : (value) {
-                        if (value != null) {
-                          setState(() => _category = value);
-                        }
-                      },
-              ),
-              const SizedBox(height: 22),
-              const Text(
-                'Voice Seat Count',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 9,
-                runSpacing: 9,
-                children: _seatOptions.map((count) {
-                  final selected = _seatCount == count;
-
-                  return ChoiceChip(
-                    label: Text('$count Seats'),
-                    selected: selected,
-                    selectedColor: AppColors.gold,
-                    onSelected: _creating
-                        ? null
-                        : (_) => setState(() => _seatCount = count),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 22),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  'Private Room',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-                subtitle: const Text(
-                  'Only permitted users can enter this room.',
-                ),
-                value: _isPrivate,
-                activeTrackColor: AppColors.purple,
-                onChanged: _creating
-                    ? null
-                    : (value) => setState(() => _isPrivate = value),
-              ),
-              const SizedBox(height: 28),
-              SizedBox(
-                height: 52,
-                child: FilledButton.icon(
-                  onPressed: _creating ? null : _createRoom,
-                  icon: _creating
-                      ? const SizedBox(
-                          height: 19,
-                          width: 19,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.add_circle_outline_rounded),
-                  label: Text(
-                    _creating ? 'Creating Room...' : 'CREATE ROOM',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+                )
+              : _buildRoom(),
     );
   }
 }
