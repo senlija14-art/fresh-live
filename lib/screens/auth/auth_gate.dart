@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -19,16 +20,19 @@ class AuthGate extends StatelessWidget {
         client.auth.currentSession,
       ),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            client.auth.currentSession == null) {
-          return const Scaffold(
-            body: AppLoadingView(message: 'অ্যাকাউন্ট যাচাই হচ্ছে...'),
-          );
-        }
+        final session =
+            snapshot.data?.session ?? client.auth.currentSession;
 
-        final session = snapshot.data?.session ?? client.auth.currentSession;
         if (session != null) {
           return const MainNavigationScreen();
+        }
+
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: AppLoadingView(
+              message: 'Checking your account...',
+            ),
+          );
         }
 
         return const LoginScreen();
