@@ -35,6 +35,85 @@ jobs:
       - name: Generate Missing Android Project Files
         run: flutter create --platforms=android --project-name=fresh_live --org=com.freshlive .
 
+      - name: Configure Android SDK and NDK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          kts = Path("android/app/build.gradle.kts")
+          groovy = Path("android/app/build.gradle")
+
+          if kts.exists():
+              file = kts
+              text = file.read_text()
+
+              if not re.search(r'^\s*ndkVersion\s*=', text, re.M):
+                  text, count = re.subn(
+                      r'(^\s*android\s*\{\s*$)',
+                      r'\1\n    ndkVersion = "27.0.12077973"',
+                      text,
+                      count=1,
+                      flags=re.M
+                  )
+                  if count == 0:
+                      raise SystemExit("Could not find android block")
+
+              pattern = r'^\s*minSdk\s*=.*$'
+              replacement = '        minSdk = 22'
+              text, count = re.subn(
+                  pattern, replacement, text, count=1, flags=re.M
+              )
+
+              if count == 0:
+                  text, count = re.subn(
+                      r'(^\s*defaultConfig\s*\{\s*$)',
+                      r'\1\n        minSdk = 22',
+                      text,
+                      count=1,
+                      flags=re.M
+                  )
+                  if count == 0:
+                      raise SystemExit("Could not find defaultConfig block")
+
+          elif groovy.exists():
+              file = groovy
+              text = file.read_text()
+
+              if not re.search(r'^\s*ndkVersion\s+', text, re.M):
+                  text, count = re.subn(
+                      r'(^\s*android\s*\{\s*$)',
+                      r'\1\n    ndkVersion "27.0.12077973"',
+                      text,
+                      count=1,
+                      flags=re.M
+                  )
+                  if count == 0:
+                      raise SystemExit("Could not find android block")
+
+              pattern = r'^\s*minSdkVersion\s+.*$'
+              replacement = '        minSdkVersion 22'
+              text, count = re.subn(
+                  pattern, replacement, text, count=1, flags=re.M
+              )
+
+              if count == 0:
+                  text, count = re.subn(
+                      r'(^\s*defaultConfig\s*\{\s*$)',
+                      r'\1\n        minSdkVersion 22',
+                      text,
+                      count=1,
+                      flags=re.M
+                  )
+                  if count == 0:
+                      raise SystemExit("Could not find defaultConfig block")
+          else:
+              raise SystemExit("Android app Gradle file not found")
+
+          file.write_text(text)
+          print("Android minSdk 22 and NDK 27 configured")
+          PY
+
       - name: Install Flutter Dependencies
         run: flutter pub get
 
@@ -50,7 +129,9 @@ jobs:
       - name: Build Release APK
         env:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        run: flutter build apk --release --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+        run: |
+          flutter build apk --release \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
