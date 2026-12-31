@@ -16,11 +16,9 @@ dependencies:
   path_provider: ^2.1.5
   permission_handler: ^11.3.1
 
-  # Keep the audio-room kit as the Express engine provider.
-  zego_uikit_prebuilt_live_audio_room: 3.15.10
-
-  # Pin the adapter to the compatible 2.14.2 line for this UIKit version.
-  zego_plugin_adapter: 2.14.2
+  # This release specifically includes Flutter 3.29 compatibility.
+  # Let this package select its own compatible Zego UIKit/adapter versions.
+  zego_uikit_prebuilt_live_audio_room: 3.15.9
 
 dev_dependencies:
   flutter_test:
