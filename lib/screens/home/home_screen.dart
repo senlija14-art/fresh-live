@@ -26,12 +26,13 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const Color deepPurple = Color(0xFF01291D);
-  static const Color purple = Color(0xFF08734D);
-  static const Color brightPurple = Color(0xFF20B879);
-  static const Color paleLavender = Color(0xFFFFFAEF);
-  static const Color gold = Color(0xFFE8C36B);
-  static const Color paleGold = Color(0xFFFFF0BD);
+  static const Color deepPurple = Color(0xFF210033);
+  static const Color purple = Color(0xFF7B16B8);
+  static const Color brightPurple = Color(0xFFE7A2FF);
+  static const Color paleLavender = Color(0xFF3A075B);
+  static const Color gold = Color(0xFFFFD45C);
+  static const Color redButton = Color(0xFFE0003B);
+  static const Color redDark = Color(0xFF78001F);
 
   final List<LiveRoom> _rooms = [];
   bool _loading = true;
@@ -83,11 +84,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<LiveRoom> get _visibleRooms {
     final query = _searchQuery.trim().toLowerCase();
+    final userId = Supabase.instance.client.auth.currentUser?.id;
     final result = _rooms.where((room) {
       final queryMatch = query.isEmpty ||
           room.roomName.toLowerCase().contains(query) ||
           room.roomId.toLowerCase().contains(query);
-      return queryMatch;
+      final mineMatch = _selectedTop != 0 || room.ownerId == userId;
+      final country = _countries[_selectedCountry].toLowerCase();
+      final countryText = '${room.roomName} ${room.category}'.toLowerCase();
+      final countryMatch = _selectedCountry == 0 || countryText.contains(country);
+      return queryMatch && mineMatch && countryMatch;
     }).toList();
 
     if (_showNewRooms) {
@@ -105,13 +111,55 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _showRoomRanking(String title) async {
+    final ranked = List<LiveRoom>.from(_rooms)
+      ..sort((a, b) => b.viewerCount.compareTo(a.viewerCount));
+    final top = ranked.take(10).toList();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: deepPurple,
+        title: Text(title, style: const TextStyle(color: gold, fontWeight: FontWeight.w900)),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: top.isEmpty
+              ? const Text('এখনো কোনো লাইভ রুম পাওয়া যায়নি।', style: TextStyle(color: Colors.white))
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: top.length,
+                  itemBuilder: (context, index) {
+                    final room = top[index];
+                    return ListTile(
+                      dense: true,
+                      leading: CircleAvatar(
+                        backgroundColor: purple,
+                        child: Text('${index + 1}', style: const TextStyle(color: Colors.white)),
+                      ),
+                      title: Text(room.roomName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white)),
+                      subtitle: Text('${room.viewerCount} viewers', style: const TextStyle(color: gold)),
+                      onTap: () {
+                        Navigator.pop(dialogContext);
+                        _enterRoom(room, isHost: room.ownerId == Supabase.instance.client.auth.currentUser?.id);
+                      },
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('বন্ধ করুন')),
+        ],
+      ),
+    );
+  }
+
   Future<void> _openSearch() async {
     final controller = TextEditingController(text: _searchQuery);
     final value = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: deepPurple,
-        title: const Text('রুম খুঁজুন', style: TextStyle(color: paleGold)),
+        title: const Text('রুম খুঁজুন', style: TextStyle(color: Colors.white)),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -232,8 +280,7 @@ class _HomeScreenState extends State<HomeScreen> {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFFFFF0D0), Color(0xFFFFFAEF), paleLavender],
-              stops: [0, 0.22, 0.55],
+              colors: [Color(0xFF210033), Color(0xFF650A91), Color(0xFF26003D)],
             ),
           ),
           child: Column(
@@ -247,15 +294,15 @@ class _HomeScreenState extends State<HomeScreen> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.only(bottom: 16),
                     children: [
-                      const SizedBox(height: 7),
+                      const SizedBox(height: 4),
                       _buildRechargeBanner(),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 5),
                       _buildRankCards(),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 5),
                       _buildHotNewButtons(),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 5),
                       _buildLeaderboard(),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 5),
                       _buildCountryFilters(),
                       _buildRoomSection(),
                     ],
@@ -272,76 +319,53 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildHeader() {
     return Container(
-      height: 76,
+      height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 15),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFFFF3D8), Color(0xFFF4E1B3)],
+          colors: [deepPurple, Color(0xFF6B2B9C), Color(0xFF8E48C5)],
         ),
-        border: Border(bottom: BorderSide(color: gold, width: 1.5)),
       ),
       child: Row(
         children: [
           _headerTab('Mine', _selectedTop == 0, () {
-            setState(() => _selectedTop = 0);
+            setState(() { _selectedTop = 0; _showNewRooms = false; });
           }),
-          const SizedBox(width: 22),
+          const SizedBox(width: 13),
           _headerTab('Hot', _selectedTop == 1, () {
             setState(() => _selectedTop = 1);
           }),
           const Spacer(),
-          _headerAction(
-            icon: Icons.search_rounded,
-            tooltip: 'রুম খুঁজুন',
-            onTap: _openSearch,
-          ),
-          const SizedBox(width: 9),
-          _headerAction(
-            icon: Icons.home_rounded,
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 36),
             tooltip: 'আমার রুম',
-            onTap: _openingMyRoom ? null : _openMyRoomOrCreate,
-            loading: _openingMyRoom,
+            onPressed: _openingMyRoom ? null : _openMyRoomOrCreate,
+            icon: _openingMyRoom
+                ? const SizedBox(
+                    width: 19,
+                    height: 19,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: gold),
+                  )
+                : const Icon(Icons.home_rounded, color: gold, size: 28),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+            tooltip: 'Search',
+            onPressed: _openSearch,
+            icon: Container(
+              width: 29,
+              height: 29,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(colors: [Color(0xFFFF315B), redDark]),
+                border: Border.all(color: gold, width: 1.2),
+              ),
+              child: const Icon(Icons.search_rounded, color: Colors.white, size: 17),
+            ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _headerAction({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback? onTap,
-    bool loading = false,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(30),
-        child: Container(
-          width: 46,
-          height: 46,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: const LinearGradient(
-              colors: [Color(0xFF159765), deepPurple],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            border: Border.all(color: gold, width: 2.2),
-            boxShadow: const [
-              BoxShadow(color: Color(0x553C2A08), blurRadius: 5, offset: Offset(0, 2)),
-            ],
-          ),
-          child: loading
-              ? const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: CircularProgressIndicator(strokeWidth: 2, color: paleGold),
-                )
-              : Icon(icon, color: paleGold, size: 25),
-        ),
       ),
     );
   }
@@ -354,14 +378,14 @@ class _HomeScreenState extends State<HomeScreen> {
         child: DecoratedBox(
           decoration: BoxDecoration(
             border: Border(
-              bottom: BorderSide(color: selected ? purple : Colors.transparent, width: 3),
+              bottom: BorderSide(color: selected ? gold : Colors.transparent, width: 3),
             ),
           ),
           child: Text(
             label,
             style: TextStyle(
-              color: selected ? deepPurple : const Color(0xFF765A2B),
-              fontSize: 20,
+              color: selected ? const Color(0xFFFFF0A8) : Colors.white,
+              fontSize: 15,
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -371,94 +395,82 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildRechargeBanner() {
-    return Container(
-      height: 145,
-      margin: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(19),
-        border: Border.all(color: gold, width: 3),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF3B075B), Color(0xFF9B36A9), Color(0xFF3B075B)],
+    return InkWell(
+      onTap: () => _showRoomRanking('Weekly Star'),
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        height: 90,
+        margin: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: gold, width: 2),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF4B006F), Color(0xFFB000D9), Color(0xFF36004F)],
+          ),
+          boxShadow: const [BoxShadow(color: Color(0x886B00A8), blurRadius: 12, spreadRadius: 1)],
         ),
-        boxShadow: const [
-          BoxShadow(color: Color(0x553C2600), blurRadius: 9, offset: Offset(0, 4)),
-        ],
-      ),
-      child: Stack(
-        children: [
-          const Positioned(left: 13, top: 10, child: Icon(Icons.auto_awesome, color: paleGold, size: 28)),
-          const Positioned(right: 13, bottom: 10, child: Icon(Icons.diamond, color: paleGold, size: 34)),
-          Center(
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFFFE5A0), width: 2),
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF26043D), Color(0xFF6A1C83), Color(0xFF26043D)],
-                ),
-              ),
-              child: const FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  'Weekly Star',
-                  style: TextStyle(
-                    color: Color(0xFFFFE9A0),
-                    fontSize: 39,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -1,
-                    shadows: [
-                      Shadow(color: Colors.black, blurRadius: 5, offset: Offset(2, 3)),
-                      Shadow(color: Color(0xFFFFD35B), blurRadius: 12),
-                    ],
-                  ),
+        child: Stack(
+          children: [
+            const Positioned(left: 13, top: 10, child: Icon(Icons.auto_awesome, color: gold, size: 22)),
+            const Positioned(right: 13, bottom: 9, child: Icon(Icons.diamond, color: gold, size: 27)),
+            const Center(
+              child: Text(
+                'Weekly Star',
+                style: TextStyle(
+                  color: Color(0xFFFFE9A0),
+                  fontSize: 27,
+                  fontWeight: FontWeight.w900,
+                  shadows: [Shadow(color: Colors.black87, blurRadius: 6, offset: Offset(1, 2))],
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildRankCards() {
     const items = [
-      ('Wealth', Icons.workspace_premium_rounded, Color(0xFF07553C), Color(0xFF012D20)),
-      ('Charm', Icons.favorite_rounded, Color(0xFFD34D86), Color(0xFF6B1647)),
-      ('Room', Icons.meeting_room_rounded, Color(0xFF7131A0), Color(0xFF2A084C)),
+      ('Wealth', Icons.workspace_premium_rounded, Color(0xFF64108C), Color(0xFF26003D)),
+      ('Charm', Icons.favorite_rounded, Color(0xFFB20A83), Color(0xFF510044)),
+      ('Room', Icons.meeting_room_rounded, Color(0xFF8C25C7), Color(0xFF300052)),
     ];
     return SizedBox(
-      height: 112,
+      height: 72,
       child: Row(
         children: List.generate(items.length, (index) {
           final item = items[index];
           return Expanded(
             child: Container(
-              margin: EdgeInsets.only(left: index == 0 ? 10 : 4, right: index == 2 ? 10 : 4),
+              margin: EdgeInsets.only(left: index == 0 ? 8 : 3, right: index == 2 ? 8 : 3),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: gold, width: 2),
-                gradient: LinearGradient(colors: [item.$3, item.$4], begin: Alignment.topLeft, end: Alignment.bottomRight),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 5, offset: const Offset(0, 2))],
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: gold, width: 1.5),
+                gradient: LinearGradient(colors: [item.$3, item.$4]),
+                boxShadow: const [BoxShadow(color: Color(0x66500070), blurRadius: 5, offset: Offset(0, 2))],
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(item.$2, color: gold, size: 25),
-                  Text(item.$1, style: const TextStyle(color: Color(0xFFFFE58A), fontWeight: FontWeight.w900, fontSize: 15)),
-                  const SizedBox(height: 5),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: List.generate(3, (i) => CircleAvatar(
-                      radius: 13,
-                      backgroundColor: [Colors.pink.shade100, gold, Colors.blue.shade100][i],
-                      child: Icon(Icons.person, color: deepPurple, size: 17),
-                    )),
-                  ),
-                ],
+              child: InkWell(
+                onTap: () => _showRoomRanking(item.$1),
+                borderRadius: BorderRadius.circular(11),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(item.$2, color: gold, size: 17),
+                    Text(item.$1, style: const TextStyle(color: Color(0xFFFFE58A), fontWeight: FontWeight.w900, fontSize: 12)),
+                    const SizedBox(height: 3),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: List.generate(3, (i) => CircleAvatar(
+                        radius: 8,
+                        backgroundColor: [Colors.pink.shade100, gold, Colors.blue.shade100][i],
+                        child: Icon(Icons.person, color: deepPurple, size: 10),
+                      )),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -474,9 +486,9 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 15),
         child: Row(
           children: [
-            _filterButton('🔥  Hot', !_showNewRooms, () => setState(() => _showNewRooms = false)),
+            _filterButton('🔥 Hot', !_showNewRooms, () => setState(() => _showNewRooms = false)),
             const SizedBox(width: 12),
-            _filterButton('✹  New', _showNewRooms, () => setState(() => _showNewRooms = true)),
+            _filterButton('⭐ New', _showNewRooms, () => setState(() => _showNewRooms = true)),
           ],
         ),
       ),
@@ -488,85 +500,134 @@ class _HomeScreenState extends State<HomeScreen> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(25),
       child: Container(
-        width: 145,
-        height: 43,
+        width: 104,
+        height: 30,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(25),
           border: Border.all(color: gold, width: 2),
-          gradient: LinearGradient(colors: selected ? [Color(0xFF159A68), deepPurple] : [Color(0xFF17664C), Color(0xFF063426)]),
+          gradient: LinearGradient(colors: selected ? [Color(0xFFFF315B), redDark] : [Color(0xFFB00035), Color(0xFF59001B)]),
         ),
-        child: Text(label, style: const TextStyle(color: Color(0xFFFFEBA7), fontWeight: FontWeight.w900, fontSize: 17)),
+        child: Text(label, style: const TextStyle(color: Color(0xFFFFEBA7), fontWeight: FontWeight.w900, fontSize: 13)),
       ),
     );
   }
 
   Widget _buildLeaderboard() {
-    final top = _visibleRooms.take(3).toList();
+    final topRoom = _visibleRooms.isNotEmpty ? _visibleRooms.first : null;
+    final topRoomImage = topRoom?.coverImageUrl;
     return Container(
-      height: 220,
+      height: 154,
       margin: const EdgeInsets.symmetric(horizontal: 10),
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+      padding: const EdgeInsets.fromLTRB(10, 9, 10, 8),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: gold, width: 3),
         gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF0C6848), Color(0xFF033323), Color(0xFF07513A)],
+          colors: [Color(0xFF35104F), Color(0xFF7D32A9), Color(0xFF35104F)],
         ),
         boxShadow: [BoxShadow(color: deepPurple.withValues(alpha: 0.25), blurRadius: 8)],
       ),
       child: Column(
         children: [
-          const Text('✦  TOP LIVE ROOMS  ✦', style: TextStyle(color: paleGold, fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 1)),
-          const SizedBox(height: 8),
+          const Text(
+            '✦  TOP LIVE ROOM  ✦',
+            style: TextStyle(
+              color: Color(0xFFFFE58A),
+              fontWeight: FontWeight.w900,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 4),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                _podiumItem(top.length > 1 ? top[1].roomName : '2', 2, const Color(0xFF9A9AA8), top.length > 1 ? top[1].coverImageUrl : null),
-                _podiumItem(top.isNotEmpty ? top[0].roomName : '1', 1, const Color(0xFFFFC83D), top.isNotEmpty ? top[0].coverImageUrl : null),
-                _podiumItem(top.length > 2 ? top[2].roomName : '3', 3, const Color(0xFFC77B43), top.length > 2 ? top[2].coverImageUrl : null),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _podiumItem(String name, int rank, Color color, String? imageUrl) {
-    final height = rank == 1 ? 104.0 : 82.0;
-    return Expanded(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          CircleAvatar(
-            radius: rank == 1 ? 31 : 26,
-            backgroundColor: gold,
-            backgroundImage: imageUrl != null && imageUrl.isNotEmpty ? NetworkImage(imageUrl) : null,
-            child: imageUrl == null || imageUrl.isEmpty ? const Icon(Icons.person, color: deepPurple, size: 30) : null,
-          ),
-          const SizedBox(height: 3),
-          Container(
-            height: height,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-              border: Border.all(color: gold, width: 1.5),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text('$rank', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 29)),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+            child: Center(
+              child: InkWell(
+                onTap: () {
+                  if (topRoom != null) {
+                    _enterRoom(
+                      topRoom,
+                      isHost: topRoom.ownerId ==
+                          Supabase.instance.client.auth.currentUser?.id,
+                    );
+                  } else {
+                    _showRoomRanking('Top Live Room');
+                  }
+                },
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                  width: 174,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: gold,
+                          border: Border.all(color: const Color(0xFFFFF0B8), width: 2),
+                          boxShadow: const [
+                            BoxShadow(color: Color(0x99FFD45A), blurRadius: 9),
+                          ],
+                        ),
+                        child: CircleAvatar(
+                          radius: 25,
+                          backgroundColor: deepPurple,
+                          backgroundImage: topRoomImage != null && topRoomImage.isNotEmpty
+                              ? NetworkImage(topRoomImage)
+                              : null,
+                          child: topRoomImage == null || topRoomImage.isEmpty
+                              ? const Icon(Icons.person, color: gold, size: 29)
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Container(
+                        width: 150,
+                        height: 66,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(13),
+                          ),
+                          border: Border.all(color: gold, width: 1.8),
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFFFFD84D), Color(0xFFB91C45)],
+                          ),
+                          boxShadow: const [
+                            BoxShadow(color: Color(0x66500070), blurRadius: 6),
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Text(
+                              'TOP 1',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 19,
+                                shadows: [Shadow(color: Colors.black54, blurRadius: 3)],
+                              ),
+                            ),
+                            Text(
+                              topRoom?.roomName ?? 'No live room',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
+              ),
             ),
           ),
         ],
@@ -576,7 +637,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildCountryFilters() {
     return SizedBox(
-      height: 43,
+      height: 32,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         scrollDirection: Axis.horizontal,
@@ -588,7 +649,7 @@ class _HomeScreenState extends State<HomeScreen> {
             label: Text(_countries[index]),
             selected: selected,
             onSelected: (_) => setState(() => _selectedCountry = index),
-            selectedColor: purple,
+            selectedColor: redButton,
             backgroundColor: Colors.white,
             labelStyle: TextStyle(color: selected ? Colors.white : deepPurple, fontWeight: FontWeight.w800),
             side: BorderSide(color: selected ? gold : Colors.white, width: 1.2),
@@ -622,16 +683,16 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
       child: GridView.builder(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         itemCount: rooms.length,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
-          crossAxisSpacing: 9,
-          mainAxisSpacing: 9,
-          childAspectRatio: 0.78,
+          crossAxisSpacing: 6,
+          mainAxisSpacing: 6,
+          childAspectRatio: 0.90,
         ),
         itemBuilder: (context, index) => _roomCard(rooms[index]),
       ),
@@ -649,7 +710,7 @@ class _HomeScreenState extends State<HomeScreen> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(15),
           border: Border.all(color: gold, width: 2),
-          gradient: const LinearGradient(colors: [deepPurple, Color(0xFF08734D)]),
+          gradient: const LinearGradient(colors: [deepPurple, Color(0xFF8B4AC2)]),
           boxShadow: [BoxShadow(color: deepPurple.withValues(alpha: 0.18), blurRadius: 5, offset: const Offset(0, 2))],
         ),
         child: Stack(
@@ -659,14 +720,14 @@ class _HomeScreenState extends State<HomeScreen> {
               Image.network(room.coverImageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: deepPurple))
             else
               const ColoredBox(color: deepPurple),
-            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xDD001B12)]))),
+            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xCC170526)]))),
             Positioned(
               left: 8,
               top: 8,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(12)),
-                child: const Text('● LIVE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 10)),
+                child: const Text('● LIVE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 8)),
               ),
             ),
             Positioned(
@@ -674,7 +735,7 @@ class _HomeScreenState extends State<HomeScreen> {
               top: 8,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                decoration: BoxDecoration(color: deepPurple.withValues(alpha: 0.82), borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
                 child: Text('◉ ${room.viewerCount}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11)),
               ),
             ),
@@ -685,7 +746,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(room.roomName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14)),
+                  Text(room.roomName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 11)),
                   const SizedBox(height: 4),
                   Row(
                     children: [
@@ -705,8 +766,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildMiniVoiceBar() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: const BoxDecoration(gradient: LinearGradient(colors: [deepPurple, purple])),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      color: deepPurple,
       child: Row(
         children: [
           const Icon(Icons.graphic_eq_rounded, color: gold),
