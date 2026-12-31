@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -14,14 +15,15 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   final _formKey = GlobalKey<FormState>();
   final _roomNameController = TextEditingController();
 
-  final List<int> _seatOptions = [10, 12, 15, 20, 30];
-  final List<String> _categories = [
-    'আড্ডা',
-    'গানের আসর',
-    'গেম',
-    'বন্ধুত্ব',
-    'অন্যান্য',
-  ];
+  static const List<int> _seatOptions = [10, 12, 15, 20, 30];
+
+  static const Map<String, String> _categories = {
+    'আড্ডা': 'Chat',
+    'গানের আসর': 'Music',
+    'গেম': 'Games',
+    'বন্ধুত্ব': 'Friendship',
+    'অন্যান্য': 'Other',
+  };
 
   int _seatCount = 12;
   String _category = 'আড্ডা';
@@ -34,23 +36,34 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     super.dispose();
   }
 
-  Future<void> _createRoom() async {
-    if (!_formKey.currentState!.validate() || _creating) return;
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
-    final user = Supabase.instance.client.auth.currentUser;
+  Future<void> _createRoom() async {
+    if (_creating || !_formKey.currentState!.validate()) return;
+
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
 
     if (user == null) {
-      _showMessage('প্রথমে লগইন করো।');
+      _showMessage('Please sign in first.');
       return;
     }
 
     setState(() => _creating = true);
 
+    final generatedRoomId =
+        'room_${user.id}_${DateTime.now().microsecondsSinceEpoch}';
+
     try {
-      final result = await Supabase.instance.client.rpc(
+      final result = await client.rpc(
         'create_live_room',
         params: {
-          'p_room_id': 'room_${user.id}_${DateTime.now().microsecondsSinceEpoch}',
+          'p_room_id': generatedRoomId,
           'p_room_name': _roomNameController.text.trim(),
           'p_seat_count': _seatCount,
           'p_category': _category,
@@ -58,50 +71,55 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         },
       );
 
-      if (!mounted) return;
+      String roomId = generatedRoomId;
 
-      String? roomId;
-
-      if (result is String && result.isNotEmpty) {
-        roomId = result;
+      if (result is String && result.trim().isNotEmpty) {
+        roomId = result.trim();
       } else if (result is Map) {
-        roomId = (result['room_id'] ?? result['id'])?.toString();
+        final value = result['room_id'] ?? result['id'];
+        if (value != null) roomId = value.toString();
       } else if (result is List && result.isNotEmpty) {
         final first = result.first;
-        if (first is Map) {
-          roomId = (first['room_id'] ?? first['id'])?.toString();
-        } else if (first is String) {
+        if (first is String) {
           roomId = first;
+        } else if (first is Map) {
+          final value = first['room_id'] ?? first['id'];
+          if (value != null) roomId = value.toString();
         }
       }
 
-      if (roomId != null && roomId.isNotEmpty) {
-        Navigator.pop(context, roomId);
-      } else {
-        _showMessage(
-          'রুম তৈরির অনুরোধ সফল হয়েছে। রুম ID ফেরত আসেনি; '
-          'RPC return type যাচাই করতে হবে।',
+      var savedRoom = await client
+          .from('live_rooms')
+          .select('room_id')
+          .eq('room_id', roomId)
+          .maybeSingle();
+
+      if (savedRoom == null && roomId != generatedRoomId) {
+        roomId = generatedRoomId;
+        savedRoom = await client
+            .from('live_rooms')
+            .select('room_id')
+            .eq('room_id', roomId)
+            .maybeSingle();
+      }
+
+      if (savedRoom == null) {
+        throw Exception(
+          'Room creation could not be verified. Check the create_live_room function and database permissions.',
         );
       }
+
+      if (!mounted) return;
+      Navigator.pop<String>(context, roomId);
     } on PostgrestException catch (error) {
-      if (mounted) {
-        _showMessage('রুম তৈরি হয়নি: ${error.message}');
-      }
+      _showMessage('Room creation failed: ${error.message}');
     } catch (error) {
-      if (mounted) {
-        _showMessage('সমস্যা হয়েছে: $error');
-      }
+      _showMessage('Unable to create room: $error');
     } finally {
       if (mounted) {
         setState(() => _creating = false);
       }
     }
-  }
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
   }
 
   @override
@@ -121,7 +139,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
             padding: const EdgeInsets.all(18),
             children: [
               Container(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(22),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
                     colors: [
@@ -137,16 +155,22 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                     Icon(
                       Icons.mic_rounded,
                       color: AppColors.gold,
-                      size: 42,
+                      size: 45,
                     ),
                     SizedBox(height: 10),
                     Text(
                       'Create Your Live Room',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 19,
+                        fontSize: 20,
                         fontWeight: FontWeight.w900,
                       ),
+                    ),
+                    SizedBox(height: 5),
+                    Text(
+                      'Create a room and talk with other users.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white70),
                     ),
                   ],
                 ),
@@ -160,14 +184,15 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               TextFormField(
                 controller: _roomNameController,
                 maxLength: 40,
+                textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(
-                  hintText: 'রুমের নাম লিখো',
+                  hintText: 'Enter room name',
                   prefixIcon: Icon(Icons.meeting_room_rounded),
                   border: OutlineInputBorder(),
                 ),
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
-                    return 'রুমের নাম লিখতে হবে।';
+                    return 'Please enter a room name.';
                   }
                   return null;
                 },
@@ -184,17 +209,19 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                   border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.category_rounded),
                 ),
-                items: _categories.map((category) {
-                  return DropdownMenuItem(
-                    value: category,
-                    child: Text(category),
+                items: _categories.entries.map((entry) {
+                  return DropdownMenuItem<String>(
+                    value: entry.key,
+                    child: Text(entry.value),
                   );
                 }).toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() => _category = value);
-                  }
-                },
+                onChanged: _creating
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          setState(() => _category = value);
+                        }
+                      },
               ),
               const SizedBox(height: 22),
               const Text(
@@ -206,15 +233,15 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 spacing: 9,
                 runSpacing: 9,
                 children: _seatOptions.map((count) {
-                  final selected = _seatCount == count;
-
                   return ChoiceChip(
                     label: Text('$count Seats'),
-                    selected: selected,
+                    selected: _seatCount == count,
                     selectedColor: AppColors.gold,
-                    onSelected: (_) {
-                      setState(() => _seatCount = count);
-                    },
+                    onSelected: _creating
+                        ? null
+                        : (_) {
+                            setState(() => _seatCount = count);
+                          },
                   );
                 }).toList(),
               ),
@@ -225,12 +252,16 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                   'Private Room',
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
-                subtitle: const Text('রুমটি ব্যক্তিগত রাখবে'),
+                subtitle: const Text(
+                  'Only permitted users can enter this room.',
+                ),
                 value: _isPrivate,
                 activeTrackColor: AppColors.purple,
-                onChanged: (value) {
-                  setState(() => _isPrivate = value);
-                },
+                onChanged: _creating
+                    ? null
+                    : (value) {
+                        setState(() => _isPrivate = value);
+                      },
               ),
               const SizedBox(height: 28),
               SizedBox(
