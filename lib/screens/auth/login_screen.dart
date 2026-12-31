@@ -1,18 +1,53 @@
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_theme.dart';
 import '../home/main_navigation_screen.dart';
 
-class LoginScreen extends StatelessWidget {
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
-  void _continueAsGuest(BuildContext context) {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => const MainNavigationScreen(),
-      ),
-    );
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  bool _isLoading = false;
+
+  Future<void> _signInWithGoogle() async {
+    if (_isLoading) return;
+
+    setState(() => _isLoading = true);
+
+    try {
+      await Supabase.instance.client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: 'freshlive://login-callback/',
+      );
+    } on AuthException catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.message),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Google sign-in failed. Please try again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   @override
@@ -99,14 +134,26 @@ class LoginScreen extends StatelessWidget {
                   SizedBox(
                     height: 56,
                     child: ElevatedButton.icon(
-                      onPressed: () => _continueAsGuest(context),
-                      icon: const Icon(
-                        Icons.arrow_forward_rounded,
-                        color: Colors.white,
-                      ),
-                      label: const Text(
-                        'Continue to Fresh Live',
-                        style: TextStyle(
+                      onPressed: _isLoading ? null : _signInWithGoogle,
+                      icon: _isLoading
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.g_mobiledata_rounded,
+                              color: Colors.white,
+                              size: 30,
+                            ),
+                      label: Text(
+                        _isLoading
+                            ? 'Connecting...'
+                            : 'Continue with Google',
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -130,7 +177,7 @@ class LoginScreen extends StatelessWidget {
                   const SizedBox(height: 22),
 
                   const Text(
-                    'Explore Fresh Live as a guest',
+                    'Sign in securely with your Google account',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AppColors.mutedText,
