@@ -1,8 +1,9 @@
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../core/app_theme.dart';
-import '../widgets/common_widgets.dart';
+import '../../core/app_theme.dart';
+import '../../widgets/common_widgets.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -15,6 +16,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+
   bool _loading = false;
   bool _obscurePassword = true;
 
@@ -31,6 +33,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _loading = true);
+
     final identifier = _identifierController.text.trim();
     final password = _passwordController.text;
 
@@ -48,21 +51,30 @@ class _LoginScreenState extends State<LoginScreen> {
       }
 
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('লগইন সফল হয়েছে')),
+        const SnackBar(
+          content: Text('লগইন সফল হয়েছে'),
+        ),
       );
     } on AuthException catch (error) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(error.message)),
       );
     } catch (_) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('লগইন করা যায়নি। আবার চেষ্টা করো।')),
+        const SnackBar(
+          content: Text('লগইন করা যায়নি। আবার চেষ্টা করো।'),
+        ),
       );
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -71,30 +83,43 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (!email.contains('@')) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('পাসওয়ার্ড রিসেট করতে ইমেইল লিখো')),
+        const SnackBar(
+          content: Text('পাসওয়ার্ড রিসেট করতে ইমেইল লিখো'),
+        ),
       );
       return;
     }
 
     setState(() => _loading = true);
+
     try {
       await _client.auth.resetPasswordForEmail(email);
+
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('পাসওয়ার্ড রিসেটের ইমেইল পাঠানো হয়েছে')),
+        const SnackBar(
+          content: Text('পাসওয়ার্ড রিসেটের ইমেইল পাঠানো হয়েছে'),
+        ),
       );
     } on AuthException catch (error) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(error.message)),
       );
     } catch (_) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('রিকোয়েস্ট সম্পন্ন হয়নি। আবার চেষ্টা করো।')),
+        const SnackBar(
+          content: Text('রিকোয়েস্ট সম্পন্ন হয়নি। আবার চেষ্টা করো।'),
+        ),
       );
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -114,6 +139,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: 24),
+
                     Container(
                       width: 92,
                       height: 92,
@@ -121,7 +147,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       decoration: BoxDecoration(
                         color: AppColors.deepPurple,
                         borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: AppColors.gold, width: 2),
+                        border: Border.all(
+                          color: AppColors.gold,
+                          width: 2,
+                        ),
                       ),
                       child: const Icon(
                         Icons.graphic_eq_rounded,
@@ -129,7 +158,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         size: 52,
                       ),
                     ),
+
                     const SizedBox(height: 22),
+
                     const Text(
                       'FRESH LIVE',
                       textAlign: TextAlign.center,
@@ -140,13 +171,20 @@ class _LoginScreenState extends State<LoginScreen> {
                         letterSpacing: 2,
                       ),
                     ),
+
                     const SizedBox(height: 8),
+
                     const Text(
                       'তোমার অ্যাকাউন্টে লগইন করো',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.mutedText, fontSize: 15),
+                      style: TextStyle(
+                        color: AppColors.mutedText,
+                        fontSize: 15,
+                      ),
                     ),
+
                     const SizedBox(height: 32),
+
                     TextFormField(
                       controller: _identifierController,
                       keyboardType: TextInputType.emailAddress,
@@ -162,7 +200,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         return null;
                       },
                     ),
+
                     const SizedBox(height: 16),
+
                     TextFormField(
                       controller: _passwordController,
                       obscureText: _obscurePassword,
@@ -172,9 +212,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelText: 'পাসওয়ার্ড',
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
-                          onPressed: () {
-                            setState(() => _obscurePassword = !_obscurePassword);
-                          },
+                          onPressed: _loading
+                              ? null
+                              : () {
+                                  setState(() {
+                                    _obscurePassword = !_obscurePassword;
+                                  });
+                                },
                           icon: Icon(
                             _obscurePassword
                                 ? Icons.visibility_outlined
@@ -189,14 +233,18 @@ class _LoginScreenState extends State<LoginScreen> {
                         return null;
                       },
                     ),
+
                     const SizedBox(height: 22),
+
                     AppButton(
                       label: 'লগইন',
                       icon: Icons.login_rounded,
                       isLoading: _loading,
-                      onPressed: _signIn,
+                      onPressed: _loading ? null : _signIn,
                     ),
+
                     const SizedBox(height: 8),
+
                     TextButton(
                       onPressed: _loading ? null : _resetPassword,
                       child: const Text(
@@ -207,7 +255,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 22),
+
                     const Text(
                       'আগের Fresh Live অ্যাকাউন্ট ব্যবহার করে লগইন করো।',
                       textAlign: TextAlign.center,
