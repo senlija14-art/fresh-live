@@ -28,7 +28,10 @@ class _MainNavigationScreenState
 
   void _selectTab(int index) {
     if (index < 0 || index >= _screens.length) return;
-    setState(() => _selectedIndex = index);
+
+    setState(() {
+      _selectedIndex = index;
+    });
   }
 
   @override
@@ -42,8 +45,7 @@ class _MainNavigationScreenState
         selectedIndex: _selectedIndex,
         onDestinationSelected: _selectTab,
         backgroundColor: AppColors.surface,
-        indicatorColor:
-            AppColors.gold.withValues(alpha: 0.35),
+        indicatorColor: AppColors.gold.withValues(alpha: 0.35),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.meeting_room_outlined),
@@ -63,7 +65,7 @@ class _MainNavigationScreenState
           NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
             selectedIcon: Icon(Icons.person_rounded),
-            label: 'Mine',
+            label: 'Me',
           ),
         ],
       ),
