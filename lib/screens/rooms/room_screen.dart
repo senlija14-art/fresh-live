@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -27,7 +26,7 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> {
-  static const int _appId = 2141705394;
+  static const int _appId = 169319773;
 
   bool _loading = true;
   bool _leaving = false;
@@ -48,31 +47,28 @@ class _RoomScreenState extends State<RoomScreen> {
       if (user == null) {
         throw Exception('Please sign in first.');
       }
-
       if (widget.roomId.trim().isEmpty) {
         throw Exception('Room ID is missing.');
       }
-
       if (![10, 12, 15, 20, 30].contains(widget.seatCount)) {
         throw Exception('Invalid room seat count.');
       }
 
       final response = await client.functions.invoke(
         'zego-room-token',
-        body: {
-          'room_id': widget.roomId,
-          'user_id': user.id,
-        },
+        body: {'room_id': widget.roomId},
       );
 
       final data = response.data;
-
       if (data is! Map || data['token'] == null) {
-        throw Exception('ZEGOCLOUD token was not returned.');
+        throw Exception(
+          data is Map && data['error'] != null
+              ? data['error'].toString()
+              : 'ZEGOCLOUD token was not returned.',
+        );
       }
 
       if (!mounted) return;
-
       setState(() {
         _token = data['token'].toString();
         _loading = false;
@@ -80,7 +76,6 @@ class _RoomScreenState extends State<RoomScreen> {
       });
     } catch (error) {
       if (!mounted) return;
-
       setState(() {
         _error = error.toString();
         _loading = false;
@@ -91,26 +86,21 @@ class _RoomScreenState extends State<RoomScreen> {
   List<ZegoLiveAudioRoomLayoutRowConfig> _seatRows() {
     final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
     var remaining = widget.seatCount;
-
     while (remaining > 0) {
       final count = remaining > 4 ? 4 : remaining;
-
       rows.add(
         ZegoLiveAudioRoomLayoutRowConfig(
           count: count,
           alignment: ZegoLiveAudioRoomLayoutAlignment.center,
         ),
       );
-
       remaining -= count;
     }
-
     return rows;
   }
 
   Widget _buildRoom() {
     final user = Supabase.instance.client.auth.currentUser!;
-
     final config = widget.isHost
         ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
         : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
@@ -122,8 +112,7 @@ class _RoomScreenState extends State<RoomScreen> {
       appID: _appId,
       token: _token!,
       userID: user.id.replaceAll('-', '_'),
-      userName:
-          user.userMetadata?['display_name']?.toString() ??
+      userName: user.userMetadata?['display_name']?.toString() ??
           user.email ??
           'Fresh Live User',
       roomID: widget.roomId,
@@ -133,16 +122,11 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> _leaveRoom() async {
     if (_leaving) return;
-
     _leaving = true;
-
     try {
       await RoomService.instance.leaveRoom(widget.roomId);
     } catch (_) {}
-
-    if (mounted) {
-      Navigator.of(context).pop();
-    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -152,7 +136,6 @@ class _RoomScreenState extends State<RoomScreen> {
         RoomService.instance.leaveRoom(widget.roomId).catchError((_) {}),
       );
     }
-
     super.dispose();
   }
 
@@ -175,9 +158,7 @@ class _RoomScreenState extends State<RoomScreen> {
       ),
       body: _loading
           ? const Center(
-              child: CircularProgressIndicator(
-                color: AppColors.gold,
-              ),
+              child: CircularProgressIndicator(color: AppColors.gold),
             )
           : _error != null
               ? Center(
