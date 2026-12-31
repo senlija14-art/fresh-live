@@ -1,4 +1,40 @@
 
+name: Fresh Live Android Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Fresh Live APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: stable
+          cache: true
+
+      - name: Generate Android Project
+        run: flutter create --platforms=android --project-name=fresh_live --org=com.freshlive .
+
       - name: Configure Google Login Deep Link
         shell: bash
         run: |
@@ -14,6 +50,27 @@
           content = manifest.read_text()
 
           if 'android:scheme="freshlive"' not in content:
+              activity_pattern = r'<activity\b[\s\S]*?</activity>'
+
+              activities = list(re.finditer(activity_pattern, content))
+
+              if not activities:
+                  raise SystemExit("No Android activity found in manifest")
+
+              main_activity = None
+
+              for match in activities:
+                  block = match.group(0)
+                  if (
+                      "android.intent.action.MAIN" in block
+                      and "android.intent.category.LAUNCHER" in block
+                  ):
+                      main_activity = match
+                      break
+
+              if main_activity is None:
+                  main_activity = activities[0]
+
               intent_filter = """
                   <intent-filter>
                       <action android:name="android.intent.action.VIEW" />
@@ -25,18 +82,196 @@
                   </intent-filter>
               """
 
-              pattern = r'(<activity\b[^>]*>)'
+              block = main_activity.group(0)
+              updated_block = block.replace(
+                  "</activity>",
+                  intent_filter + "\n    </activity>",
+                  1
+              )
+
+              content = (
+                  content[:main_activity.start()]
+                  + updated_block
+                  + content[main_activity.end():]
+              )
+
+              manifest.write_text(content)
+
+          if 'android:scheme="freshlive"' not in manifest.read_text():
+              raise SystemExit("Deep Link verification failed")
+
+          print("Google Login Deep Link configured successfully.")
+          PY
+
+      - name: Configure Android Build
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          app_files = [
+              Path("android/app/build.gradle.kts"),
+              Path("android/app/build.gradle")
+          ]
+
+          app_file = next((p for p in app_files if p.exists()), None)
+
+          if app_file is None:
+              raise SystemExit("Android app Gradle file not found")
+
+          text = app_file.read_text()
+
+          if app_file.suffix == ".kts":
+              if not re.search(r'^\s*ndkVersion\s*=', text, re.M):
+                  text, n = re.subn(
+                      r'(^\s*android\s*\{\s*$)',
+                      r'\1\n    ndkVersion = "27.0.12077973"',
+                      text, count=1, flags=re.M
+                  )
+                  if n == 0:
+                      raise SystemExit("Android block not found")
+
+              text, n = re.subn(
+                  r'^\s*minSdk\s*=.*$',
+                  '        minSdk = 22',
+                  text, count=1, flags=re.M
+              )
+              if n == 0:
+                  text, n = re.subn(
+                      r'(^\s*defaultConfig\s*\{\s*$)',
+                      r'\1\n        minSdk = 22',
+                      text, count=1, flags=re.M
+                  )
+          else:
+              if not re.search(r'^\s*ndkVersion\s+', text, re.M):
+                  text, n = re.subn(
+                      r'(^\s*android\s*\{\s*$)',
+                      r'\1\n    ndkVersion "27.0.12077973"',
+                      text, count=1, flags=re.M
+                  )
+                  if n == 0:
+                      raise SystemExit("Android block not found")
+
+              text, n = re.subn(
+                  r'^\s*minSdkVersion\s+.*$',
+                  '        minSdkVersion 22',
+                  text, count=1, flags=re.M
+              )
+              if n == 0:
+                  text, n = re.subn(
+                      r'(^\s*defaultConfig\s*\{\s*$)',
+                      r'\1\n        minSdkVersion 22',
+                      text, count=1, flags=re.M
+                  )
+
+          if n == 0:
+              raise SystemExit("Could not configure minSdk")
+
+          app_file.write_text(text)
+
+          settings_files = [
+              Path("android/settings.gradle"),
+              Path("android/settings.gradle.kts")
+          ]
+
+          updated = False
+
+          for file in settings_files:
+              if not file.exists():
+                  continue
+
+              content = file.read_text()
+
+              pattern = (
+                  r'(id\s*\(?\s*["\']'
+                  r'(?:org\.jetbrains\.kotlin\.android|kotlin-android)'
+                  r'["\']\s*\)?\s*version\s*["\'])'
+                  r'[^"\']+'
+                  r'(["\'])'
+              )
 
               content, count = re.subn(
                   pattern,
-                  lambda match: match.group(1) + intent_filter,
+                  r'\g<1>2.2.20\g<2>',
                   content,
                   count=1
               )
 
-              if count == 0:
-                  raise SystemExit("Android activity declaration not found")
+              if count:
+                  file.write_text(content)
+                  updated = True
+                  break
 
-          manifest.write_text(content)
-          print("Google Login Deep Link configured successfully.")
+          if not updated:
+              root_files = [
+                  Path("android/build.gradle"),
+                  Path("android/build.gradle.kts")
+              ]
+
+              for file in root_files:
+                  if not file.exists():
+                      continue
+
+                  content = file.read_text()
+
+                  patterns = [
+                      (
+                          r'(ext\.kotlin_version\s*=\s*["\'])'
+                          r'[^"\']+'
+                          r'(["\'])'
+                      ),
+                      (
+                          r'(kotlin_version\s*=\s*["\'])'
+                          r'[^"\']+'
+                          r'(["\'])'
+                      )
+                  ]
+
+                  for pattern in patterns:
+                      content, count = re.subn(
+                          pattern,
+                          r'\g<1>2.2.20\g<2>',
+                          content,
+                          count=1
+                      )
+                      if count:
+                          file.write_text(content)
+                          updated = True
+                          break
+
+                  if updated:
+                      break
+
+          if not updated:
+              raise SystemExit("Kotlin plugin declaration not found")
+
+          print("Android SDK, NDK and Kotlin configuration completed.")
           PY
+
+      - name: Install Flutter Dependencies
+        run: flutter pub get
+
+      - name: Check Supabase Configuration
+        env:
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::SUPABASE_ANON_KEY secret is missing."
+            exit 1
+          fi
+
+      - name: Build Release APK
+        env:
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          flutter build apk --release \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: fresh-live-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
