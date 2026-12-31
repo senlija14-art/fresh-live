@@ -1,7 +1,5 @@
-
 import 'package:flutter/material.dart';
 
-import '../../core/app_theme.dart';
 import '../messages/message_screen.dart';
 import '../moments/moment_screen.dart';
 import '../profile/profile_screen.dart';
@@ -11,12 +9,10 @@ class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
 
   @override
-  State<MainNavigationScreen> createState() =>
-      _MainNavigationScreenState();
+  State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState
-    extends State<MainNavigationScreen> {
+class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _selectedIndex = 0;
 
   late final List<Widget> _screens = const [
@@ -27,35 +23,40 @@ class _MainNavigationScreenState
   ];
 
   void _selectTab(int index) {
-    if (index < 0 || index >= _screens.length) return;
-
-    setState(() {
-      _selectedIndex = index;
-    });
+    // Broadcast is intentionally inactive for now.
+    if (index == 2) return;
+    setState(() => _selectedIndex = index);
   }
+
+  int get _screenIndex => _selectedIndex <= 1
+      ? _selectedIndex
+      : _selectedIndex - 1;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: _screens,
-      ),
+      body: IndexedStack(index: _screenIndex, children: _screens),
       bottomNavigationBar: NavigationBar(
+        height: 66,
         selectedIndex: _selectedIndex,
         onDestinationSelected: _selectTab,
-        backgroundColor: AppColors.surface,
-        indicatorColor: AppColors.gold.withValues(alpha: 0.35),
+        backgroundColor: const Color(0xFF25003D),
+        indicatorColor: const Color(0xFF9D35D1),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.meeting_room_outlined),
             selectedIcon: Icon(Icons.meeting_room_rounded),
-            label: 'Room',
+            label: 'Rooms',
           ),
           NavigationDestination(
             icon: Icon(Icons.dynamic_feed_outlined),
             selectedIcon: Icon(Icons.dynamic_feed_rounded),
-            label: 'Moment',
+            label: 'Moments',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.campaign_outlined),
+            selectedIcon: Icon(Icons.campaign_rounded),
+            label: 'Broadcast',
           ),
           NavigationDestination(
             icon: Icon(Icons.chat_bubble_outline_rounded),
