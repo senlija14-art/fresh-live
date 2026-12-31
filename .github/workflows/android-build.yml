@@ -35,6 +35,48 @@ jobs:
       - name: Generate Android Project
         run: flutter create --platforms=android --project-name=fresh_live --org=com.freshlive .
 
+      - name: Configure Google Login Deep Link
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+
+          if not manifest.exists():
+              raise SystemExit("AndroidManifest.xml not found")
+
+          content = manifest.read_text()
+
+          if 'android:scheme="freshlive"' not in content:
+              intent_filter = """
+                  <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data
+                          android:scheme="freshlive"
+                          android:host="login-callback" />
+                  </intent-filter>
+              """
+
+              activity_pattern = r'(<activity\\b[^>]*android:name="[^"]*MainActivity"[^>]*>)'
+
+              content, count = re.subn(
+                  activity_pattern,
+                  r'\\1' + intent_filter,
+                  content,
+                  count=1
+              )
+
+              if count == 0:
+                  raise SystemExit("MainActivity declaration not found")
+
+          manifest.write_text(content)
+          print("Google Login Deep Link configured successfully.")
+          PY
+
       - name: Configure Android Build
         shell: bash
         run: |
@@ -133,7 +175,6 @@ jobs:
               if count:
                   file.write_text(content)
                   updated = True
-                  print("Kotlin plugin updated in " + str(file))
                   break
 
           if not updated:
@@ -171,23 +212,13 @@ jobs:
                       if count:
                           file.write_text(content)
                           updated = True
-                          print("Kotlin version updated in " + str(file))
                           break
 
                   if updated:
                       break
 
           if not updated:
-              print("Settings files inspected:")
-              for file in settings_files:
-                  if file.exists():
-                      print("--- " + str(file) + " ---")
-                      print(file.read_text())
-
-              raise SystemExit(
-                  "Kotlin plugin declaration not found. "
-                  "See Gradle settings output above."
-              )
+              raise SystemExit("Kotlin plugin declaration not found")
 
           print("Android SDK, NDK and Kotlin configuration completed.")
           PY
