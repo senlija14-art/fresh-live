@@ -1,0 +1,176 @@
+
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:zego_uikit_prebuilt_live_audio_room/zego_uikit_prebuilt_live_audio_room.dart';
+
+import '../../core/app_theme.dart';
+
+class RoomScreen extends StatefulWidget {
+  final String roomId;
+  final String roomName;
+  final int seatCount;
+  final bool isHost;
+
+  const RoomScreen({
+    super.key,
+    required this.roomId,
+    required this.roomName,
+    required this.seatCount,
+    this.isHost = false,
+  });
+
+  @override
+  State<RoomScreen> createState() => _RoomScreenState();
+}
+
+class _RoomScreenState extends State<RoomScreen> {
+  static const int _appId = 2141705394;
+
+  bool _loading = true;
+  String? _error;
+  String? _token;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadToken();
+  }
+
+  Future<void> _loadToken() async {
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+
+      if (user == null) {
+        throw Exception('প্রথমে লগইন করতে হবে।');
+      }
+
+      if (widget.roomId.isEmpty) {
+        throw Exception('Room ID পাওয়া যায়নি।');
+      }
+
+      if (![10, 12, 15, 20, 30].contains(widget.seatCount)) {
+        throw Exception('রুমের সিট সংখ্যা সঠিক নয়।');
+      }
+
+      final response = await Supabase.instance.client.functions.invoke(
+        'zego-room-token',
+        body: {
+          'room_id': widget.roomId,
+          'user_id': user.id,
+        },
+      );
+
+      final data = response.data;
+
+      if (data is! Map || data['token'] == null) {
+        throw Exception('Server থেকে ZEGOCLOUD Token পাওয়া যায়নি।');
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _token = data['token'].toString();
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  List<ZegoLiveAudioRoomLayoutRowConfig> _seatRows() {
+    final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
+    var remaining = widget.seatCount;
+
+    while (remaining > 0) {
+      final count = remaining > 4 ? 4 : remaining;
+
+      rows.add(
+        ZegoLiveAudioRoomLayoutRowConfig(
+          count: count,
+          alignment: ZegoLiveAudioRoomLayoutAlignment.center,
+        ),
+      );
+
+      remaining -= count;
+    }
+
+    return rows;
+  }
+
+  Widget _buildRoom() {
+    final user = Supabase.instance.client.auth.currentUser!;
+
+    final config = widget.isHost
+        ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
+        : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
+
+    config.seat.hostIndexes = [0];
+    config.seat.layout.rowConfigs = _seatRows();
+
+    return ZegoUIKitPrebuiltLiveAudioRoom(
+      appID: _appId,
+      token: _token!,
+      userID: user.id.replaceAll('-', '_'),
+      userName: user.userMetadata?['display_name']?.toString() ??
+          user.email ??
+          'Fresh Live User',
+      roomID: widget.roomId,
+      config: config,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.deepPurple,
+      appBar: AppBar(
+        backgroundColor: AppColors.deepPurple,
+        foregroundColor: AppColors.gold,
+        title: Text(
+          widget.roomName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      body: _loading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: AppColors.gold,
+              ),
+            )
+          : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          color: AppColors.gold,
+                          size: 48,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        const SizedBox(height: 18),
+                        FilledButton(
+                          onPressed: _loadToken,
+                          child: const Text('আবার চেষ্টা করো'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : _buildRoom(),
+    );
+  }
+}
