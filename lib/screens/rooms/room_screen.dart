@@ -68,7 +68,7 @@ class _RoomScreenState extends State<RoomScreen> {
       final data = response.data;
 
       if (data is! Map || data['token'] == null) {
-        throw Exception('ZEGOCLOUD token was not returned by the server.');
+        throw Exception('ZEGOCLOUD token was not returned.');
       }
 
       if (!mounted) return;
@@ -133,13 +133,12 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> _leaveRoom() async {
     if (_leaving) return;
+
     _leaving = true;
 
     try {
       await RoomService.instance.leaveRoom(widget.roomId);
-    } catch (_) {
-      // Keep the room screen usable even if the leave request fails.
-    }
+    } catch (_) {}
 
     if (mounted) {
       Navigator.of(context).pop();
@@ -153,6 +152,7 @@ class _RoomScreenState extends State<RoomScreen> {
         RoomService.instance.leaveRoom(widget.roomId).catchError((_) {}),
       );
     }
+
     super.dispose();
   }
 
