@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -66,17 +65,11 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       if (result is String && result.isNotEmpty) {
         roomId = result;
       } else if (result is Map) {
-        roomId = (
-          result['room_id'] ??
-          result['id']
-        )?.toString();
+        roomId = (result['room_id'] ?? result['id'])?.toString();
       } else if (result is List && result.isNotEmpty) {
         final first = result.first;
         if (first is Map) {
-          roomId = (
-            first['room_id'] ??
-            first['id']
-          )?.toString();
+          roomId = (first['room_id'] ?? first['id'])?.toString();
         } else if (first is String) {
           roomId = first;
         }
@@ -232,11 +225,9 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                   'Private Room',
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
-                subtitle: const Text(
-                  'রুমটি ব্যক্তিগত রাখবে',
-                ),
+                subtitle: const Text('রুমটি ব্যক্তিগত রাখবে'),
                 value: _isPrivate,
-                activeThumbColor: AppColors.purple,
+                activeTrackColor: AppColors.purple,
                 onChanged: (value) {
                   setState(() => _isPrivate = value);
                 },
