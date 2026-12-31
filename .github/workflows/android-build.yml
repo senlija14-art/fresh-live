@@ -35,7 +35,7 @@ jobs:
       - name: Generate Missing Android Project Files
         run: flutter create --platforms=android --project-name=fresh_live --org=com.freshlive .
 
-      - name: Configure Android SDK and NDK
+      - name: Configure Android SDK, NDK and Kotlin
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -45,73 +45,103 @@ jobs:
           groovy = Path("android/app/build.gradle")
 
           if kts.exists():
-              file = kts
-              text = file.read_text()
+              app_file = kts
+              text = app_file.read_text()
 
               if not re.search(r'^\s*ndkVersion\s*=', text, re.M):
                   text, count = re.subn(
                       r'(^\s*android\s*\{\s*$)',
                       r'\1\n    ndkVersion = "27.0.12077973"',
-                      text,
-                      count=1,
-                      flags=re.M
+                      text, count=1, flags=re.M
                   )
                   if count == 0:
-                      raise SystemExit("Could not find android block")
+                      raise SystemExit("Android block not found")
 
-              pattern = r'^\s*minSdk\s*=.*$'
-              replacement = '        minSdk = 22'
               text, count = re.subn(
-                  pattern, replacement, text, count=1, flags=re.M
+                  r'^\s*minSdk\s*=.*$',
+                  '        minSdk = 22',
+                  text, count=1, flags=re.M
               )
 
               if count == 0:
                   text, count = re.subn(
                       r'(^\s*defaultConfig\s*\{\s*$)',
                       r'\1\n        minSdk = 22',
-                      text,
-                      count=1,
-                      flags=re.M
+                      text, count=1, flags=re.M
                   )
                   if count == 0:
-                      raise SystemExit("Could not find defaultConfig block")
+                      raise SystemExit("defaultConfig not found")
 
           elif groovy.exists():
-              file = groovy
-              text = file.read_text()
+              app_file = groovy
+              text = app_file.read_text()
 
               if not re.search(r'^\s*ndkVersion\s+', text, re.M):
                   text, count = re.subn(
                       r'(^\s*android\s*\{\s*$)',
                       r'\1\n    ndkVersion "27.0.12077973"',
-                      text,
-                      count=1,
-                      flags=re.M
+                      text, count=1, flags=re.M
                   )
                   if count == 0:
-                      raise SystemExit("Could not find android block")
+                      raise SystemExit("Android block not found")
 
-              pattern = r'^\s*minSdkVersion\s+.*$'
-              replacement = '        minSdkVersion 22'
               text, count = re.subn(
-                  pattern, replacement, text, count=1, flags=re.M
+                  r'^\s*minSdkVersion\s+.*$',
+                  '        minSdkVersion 22',
+                  text, count=1, flags=re.M
               )
 
               if count == 0:
                   text, count = re.subn(
                       r'(^\s*defaultConfig\s*\{\s*$)',
                       r'\1\n        minSdkVersion 22',
-                      text,
-                      count=1,
-                      flags=re.M
+                      text, count=1, flags=re.M
                   )
                   if count == 0:
-                      raise SystemExit("Could not find defaultConfig block")
+                      raise SystemExit("defaultConfig not found")
           else:
               raise SystemExit("Android app Gradle file not found")
 
-          file.write_text(text)
-          print("Android minSdk 22 and NDK 27 configured")
+          app_file.write_text(text)
+
+          settings_files = [
+              Path("android/settings.gradle"),
+              Path("android/settings.gradle.kts")
+          ]
+
+          updated = False
+
+          for settings_file in settings_files:
+              if not settings_file.exists():
+                  continue
+
+              settings = settings_file.read_text()
+
+              pattern = (
+                  r'(^\s*id\s*["\']org\.jetbrains\.kotlin\.android'
+                  r'["\']\s+version\s+["\'])[^"\']+(["\'].*$)'
+              )
+
+              settings, count = re.subn(
+                  pattern,
+                  r'\g<1>2.2.20\g<2>',
+                  settings,
+                  count=1,
+                  flags=re.M
+              )
+
+              if count:
+                  settings_file.write_text(settings)
+                  updated = True
+                  print("Kotlin Gradle Plugin updated to 2.2.20")
+                  break
+
+          if not updated:
+              raise SystemExit(
+                  "Could not update Kotlin plugin in Android settings.gradle"
+              )
+
+          print("Android SDK 22 and NDK 27 configured")
           PY
 
       - name: Install Flutter Dependencies
