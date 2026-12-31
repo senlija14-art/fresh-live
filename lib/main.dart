@@ -1,8 +1,15 @@
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const String supabaseProjectUrl = 'https://udiovoxipdrdfwddtarc.supabase.co';
-const String supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+import 'screens/auth/auth_gate.dart';
+
+const String supabaseProjectUrl =
+    'https://udiovoxipdrdfwddtarc.supabase.co';
+
+const String supabaseAnonKey =
+    String.fromEnvironment('SUPABASE_ANON_KEY');
+
 const int zegoAppId = 2141705394;
 
 Future<void> main() async {
@@ -49,7 +56,7 @@ class FreshLiveApp extends StatelessWidget {
       ),
       home: configurationError
           ? const SupabaseConfigurationScreen()
-          : const AppStartScreen(),
+          : const AuthGate(),
     );
   }
 }
@@ -72,46 +79,6 @@ class SupabaseConfigurationScreen extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class AppStartScreen extends StatelessWidget {
-  const AppStartScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.diamond_rounded,
-              size: 72,
-              color: Color(0xFF6B2A8A),
-            ),
-            SizedBox(height: 16),
-            Text(
-              'FRESH LIVE',
-              style: TextStyle(
-                color: Color(0xFF4B176F),
-                fontSize: 28,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 2,
-              ),
-            ),
-            SizedBox(height: 8),
-            Text(
-              'Welcome',
-              style: TextStyle(
-                color: Color(0xFF7A6387),
-                fontSize: 15,
-              ),
-            ),
-          ],
         ),
       ),
     );
