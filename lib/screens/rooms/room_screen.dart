@@ -59,7 +59,7 @@ class _RoomScreenState extends State<RoomScreen> {
       final profile = await _supabase
           .from('profiles')
           .select('display_name')
-          .eq('id', user.id)
+          .eq('user_id', user.id)
           .maybeSingle();
 
       final displayName =
@@ -156,9 +156,7 @@ class _RoomScreenState extends State<RoomScreen> {
     if (_joinedDatabase) {
       try {
         await RoomService.instance.leaveRoom(widget.roomId);
-      } catch (_) {
-        // Keep the room UI exit available even if the membership cleanup fails.
-      }
+      } catch (_) {}
       _joinedDatabase = false;
     }
   }
