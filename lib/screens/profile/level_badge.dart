@@ -1,864 +1,514 @@
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../bag/item_bag_screen.dart';
-import 'edit_profile_screen.dart';
-import 'level_badge.dart';
-import '../store/store_screen.dart';
-import '../wallet/wallet_screen.dart';
+class LevelDetailsScreen extends StatefulWidget {
+  final String displayName;
+  final String photoUrl;
+  final int wealthLevel;
+  final int charmLevel;
+  final int gameLevel;
+  final int currentExp;
+  final int nextLevelExp;
 
-class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const LevelDetailsScreen({
+    super.key,
+    required this.displayName,
+    required this.photoUrl,
+    required this.wealthLevel,
+    required this.charmLevel,
+    required this.gameLevel,
+    this.currentExp = 0,
+    this.nextLevelExp = 1000000,
+  });
 
   @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
+  State<LevelDetailsScreen> createState() =>
+      _LevelDetailsScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
-  static const Color purple = Color(0xFF31004F);
-  static const Color deepPurple = Color(0xFF180027);
-  static const Color gold = Color(0xFFFFD45C);
-  static const Color aqua = Color(0xFF20D9D0);
-  static const Color white = Colors.white;
+class _LevelDetailsScreenState
+    extends State<LevelDetailsScreen> {
+  int selectedTab = 0;
 
-  final SupabaseClient client = Supabase.instance.client;
-
-  bool loading = true;
-  String? error;
-  Map<String, dynamic> profile = {};
-  String loadedPublicId = '';
-
-  @override
-  void initState() {
-    super.initState();
-    loadProfile();
+  int get currentLevel {
+    if (selectedTab == 0) return widget.wealthLevel.clamp(1, 100);
+    if (selectedTab == 1) return widget.charmLevel.clamp(1, 100);
+    return widget.gameLevel.clamp(1, 100);
   }
 
-  int number(dynamic value) {
-    if (value is num) return value.toInt();
-    return int.tryParse(value?.toString() ?? '') ?? 0;
-  }
-
-  Future<void> loadProfile() async {
-    if (!mounted) return;
-
-    setState(() {
-      loading = true;
-      error = null;
-    });
-
-    try {
-      final user = client.auth.currentUser;
-
-      if (user == null) {
-        throw Exception('Please sign in again.');
-      }
-
-      Map<String, dynamic> result = {};
-
-      final profileData = await client
-          .from('profiles')
-          .select()
-          .eq('user_id', user.id)
-          .maybeSingle();
-
-      if (profileData != null) {
-        result = Map<String, dynamic>.from(profileData);
-      }
-
-      String existingId = '';
-
-      try {
-        final idData = await client
-            .from('user_public_ids')
-            .select('public_id')
-            .eq('user_id', user.id)
-            .maybeSingle();
-
-        if (idData != null) {
-          existingId = (idData['public_id'] ?? '').toString().trim();
-        }
-      } catch (_) {}
-
-      if (existingId.isEmpty) {
-        existingId = (result['public_id'] ?? '').toString().trim();
-      }
-
-      if (existingId.isEmpty) {
-        existingId =
-            (user.userMetadata?['public_id'] ?? '').toString().trim();
-      }
-
-      if (!mounted) return;
-
-      setState(() {
-        profile = result;
-        loadedPublicId = existingId;
-        loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        error = e.toString();
-        loading = false;
-      });
-    }
-  }
-
-  String get displayName {
-    final name = (profile['display_name'] ?? '').toString().trim();
-
-    if (name.isNotEmpty) return name;
-
-    final metadataName =
-        (client.auth.currentUser?.userMetadata?['display_name'] ?? '')
-            .toString()
-            .trim();
-
-    if (metadataName.isNotEmpty) return metadataName;
-
-    return 'Fresh Live User';
-  }
-
-  String get publicId => loadedPublicId;
-
-  String get photoUrl =>
-      (profile['photo_url'] ?? '').toString().trim();
-
-  int get userLevel => number(profile['level']);
-  int get sendingLevel => number(profile['sending_level']);
-  int get receivingLevel => number(profile['receiving_level']);
-
-  Future<void> copyId() async {
-    if (publicId.isEmpty) {
-      showInfo('Public ID', 'Your Public ID is not available.');
-      return;
-    }
-
-    await Clipboard.setData(ClipboardData(text: publicId));
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('ID copied successfully'),
-      ),
-    );
-  }
-
-  Future<void> editProfile() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => EditProfileScreen(
-          currentName: displayName,
-        ),
-      ),
-    );
-
-    if (mounted) loadProfile();
-  }
-
-  void showInfo(String title, String message) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: purple,
-        title: Text(
-          title,
-          style: const TextStyle(color: gold),
-        ),
-        content: Text(
-          message,
-          style: const TextStyle(color: white),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text(
-              'OK',
-              style: TextStyle(color: gold),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> logout() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: purple,
-        title: const Text(
-          'Log out',
-          style: TextStyle(color: gold),
-        ),
-        content: const Text(
-          'Are you sure you want to log out?',
-          style: TextStyle(color: white),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Log out'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true) {
-      await client.auth.signOut();
-    }
-  }
-
-  Widget levelBadge(String label, int value, Color color) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => LevelScreen(
-              initialTab: label == 'RECEIVE' ? 'Charm' : 'Wealth',
-            ),
-          ),
-        );
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 7,
-          vertical: 5,
-        ),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              color.withOpacity(0.28),
-              color.withOpacity(0.10),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: color, width: 1),
-          boxShadow: [
-            BoxShadow(
-              color: color.withOpacity(0.18),
-              blurRadius: 7,
-            ),
-          ],
-        ),
-        child: Text(
-          '$label $value',
-          style: TextStyle(
-            color: color,
-            fontSize: 10,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget profileHeader() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 25, 12, 20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFF7133A0),
-            Color(0xFF40105F),
-            Color(0xFF210039),
-          ],
-        ),
-        border: Border.all(
-          color: gold.withOpacity(0.8),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFB45CFF).withOpacity(0.22),
-            blurRadius: 18,
-            spreadRadius: 1,
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: gold, width: 2.5),
-              boxShadow: [
-                BoxShadow(
-                  color: gold.withOpacity(0.4),
-                  blurRadius: 16,
-                ),
-              ],
-            ),
-            child: CircleAvatar(
-              radius: 52,
-              backgroundColor: purple,
-              backgroundImage:
-                  photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-              child: photoUrl.isEmpty
-                  ? const Icon(
-                      Icons.person,
-                      color: gold,
-                      size: 55,
-                    )
-                  : null,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: Text(
-                  displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: white,
-                    fontSize: 23,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              IconButton(
-                onPressed: editProfile,
-                icon: const Icon(
-                  Icons.edit_square,
-                  color: gold,
-                  size: 22,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 6,
-            runSpacing: 7,
-            children: [
-              InkWell(
-                onTap: copyId,
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.20),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: gold.withOpacity(0.8),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'ID: ',
-                        style: TextStyle(
-                          color: gold,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
-                      Text(
-                        publicId.isEmpty ? 'Not available' : publicId,
-                        style: const TextStyle(
-                          color: white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      const Icon(
-                        Icons.copy,
-                        color: gold,
-                        size: 13,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              levelBadge('LV', userLevel, gold),
-              levelBadge(
-                'SEND',
-                sendingLevel,
-                const Color(0xFFFF72A8),
-              ),
-              levelBadge('RECEIVE', receivingLevel, aqua),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget statistics() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 17),
-      child: Row(
-        children: [
-          statItem(
-            number(profile['visitor_count']).toString(),
-            'Visitors',
-            Icons.visibility,
-          ),
-          statItem(
-            number(profile['following_count']).toString(),
-            'Following',
-            Icons.people,
-          ),
-          statItem(
-            number(profile['followers_count']).toString(),
-            'Followers',
-            Icons.groups,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget statItem(String value, String label, IconData icon) {
-    return Expanded(
-      child: Column(
-        children: [
-          Icon(icon, color: aqua, size: 21),
-          const SizedBox(height: 5),
-          Text(
-            value,
-            style: const TextStyle(
-              color: white,
-              fontSize: 19,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: const TextStyle(
-              color: white,
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget membershipCard(
-    String title,
-    IconData icon,
-    List<Color> colors,
-    VoidCallback onTap,
-  ) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(17),
-        child: Container(
-          height: 85,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(17),
-            gradient: LinearGradient(colors: colors),
-            border: Border.all(
-              color: Colors.white.withOpacity(0.45),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: colors.first.withOpacity(0.25),
-                blurRadius: 10,
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    color: white,
-                    fontSize: 21,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              Icon(icon, color: gold, size: 39),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget coloredShortcut(
-    String title,
-    IconData icon,
-    List<Color> colors,
-    VoidCallback onTap,
-  ) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 3,
-          vertical: 10,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 49,
-              height: 49,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(13),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: colors,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: colors.first.withOpacity(0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: Icon(
-                icon,
-                color: white,
-                size: 27,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: white,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget shortcutGrid(List<_ProfileShortcut> items) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: items.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        mainAxisExtent: 88,
-        crossAxisSpacing: 5,
-        mainAxisSpacing: 3,
-      ),
-      itemBuilder: (context, index) {
-        final item = items[index];
-
-        return coloredShortcut(
-          item.title,
-          item.icon,
-          item.colors,
-          item.onTap,
-        );
-      },
-    );
-  }
-
-  Widget sectionCard(List<_ProfileShortcut> items) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 7,
-        vertical: 7,
-      ),
-      decoration: BoxDecoration(
-        color: const Color(0xFF34204C),
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(
-          color: const Color(0xFFB9A0D1),
-          width: 1.3,
-        ),
-      ),
-      child: shortcutGrid(items),
-    );
-  }
-
-  Widget buildProfileBody() {
-    return RefreshIndicator(
-      color: gold,
-      onRefresh: loadProfile,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 22),
-        children: [
-          profileHeader(),
-          statistics(),
-          Row(
-            children: [
-              membershipCard(
-                'VIP',
-                Icons.workspace_premium,
-                const [
-                  Color(0xFF7A16D4),
-                  Color(0xFFB34BFF),
-                ],
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const StoreScreen(),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              membershipCard(
-                'SVIP',
-                Icons.diamond,
-                const [
-                  Color(0xFFFF2929),
-                  Color(0xFFFFA63C),
-                ],
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const StoreScreen(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 13),
-          sectionCard([
-            _ProfileShortcut(
-              'Wallet',
-              Icons.account_balance_wallet,
-              [Color(0xFFFF5BA7), Color(0xFFFFA43D)],
-              () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const WalletScreen(),
-                ),
-              ),
-            ),
-            _ProfileShortcut(
-              'Store',
-              Icons.storefront,
-              [Color(0xFF36A8FF), Color(0xFF5C5BFF)],
-              () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const StoreScreen(),
-                ),
-              ),
-            ),
-            _ProfileShortcut(
-              'Bag',
-              Icons.backpack,
-              [Color(0xFFFF8B53), Color(0xFFE83C85)],
-              () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const ItemBagScreen(),
-                ),
-              ),
-            ),
-            _ProfileShortcut(
-              'Reward',
-              Icons.card_giftcard,
-              [Color(0xFFFF6A8C), Color(0xFFFFB34B)],
-              () => showInfo(
-                'Reward',
-                'Reward details are not connected yet.',
-              ),
-            ),
-          ]),
-          const SizedBox(height: 13),
-          sectionCard([
-            _ProfileShortcut(
-              'Host Center',
-              Icons.account_circle,
-              [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo(
-                'Host Center',
-                'Host Center is not connected yet.',
-              ),
-            ),
-            _ProfileShortcut(
-              'Family',
-              Icons.people,
-              [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo(
-                'Family',
-                'Family is not connected yet.',
-              ),
-            ),
-            _ProfileShortcut(
-              'CP',
-              Icons.favorite,
-              [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo(
-                'CP',
-                'CP is not connected yet.',
-              ),
-            ),
-            _ProfileShortcut(
-              'Brother and Sister',
-              Icons.groups,
-              [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo(
-                'Brother and Sister',
-                'This feature is not connected yet.',
-              ),
-            ),
-            _ProfileShortcut(
-              'Invite Friend',
-              Icons.person_add_alt_1,
-              [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo(
-                'Invite Friend',
-                'Invite Friend is not connected yet.',
-              ),
-            ),
-            _ProfileShortcut(
-              'Recruitment',
-              Icons.person_add_alt,
-              [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo(
-                'Recruitment',
-                'Recruitment is not connected yet.',
-              ),
-            ),
-            _ProfileShortcut(
-              'Contact Us',
-              Icons.support_agent,
-              [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo(
-                'Contact Us',
-                'Contact Us is not connected yet.',
-              ),
-            ),
-            _ProfileShortcut(
-              'Level',
-              Icons.workspace_premium,
-              [Color(0xFFFFC34A), Color(0xFFE66A20)],
-              () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const LevelScreen(),
-                ),
-              ),
-            ),
-            _ProfileShortcut(
-              'Settings',
-              Icons.settings,
-              [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo(
-                'Settings',
-                'Settings is not connected yet.',
-              ),
-            ),
-            _ProfileShortcut(
-              'Log out',
-              Icons.logout,
-              [Color(0xFFE74765), Color(0xFF92254F)],
-              logout,
-            ),
-          ]),
-        ],
-      ),
-    );
-  }
+  static const Color gold = Color(0xFFFFC52E);
+  static const Color background = Color(0xFF071B08);
 
   @override
   Widget build(BuildContext context) {
+    final exp = widget.currentExp;
+    final target = widget.nextLevelExp <= 0
+        ? 1
+        : widget.nextLevelExp;
+
+    final progress =
+        (exp / target).clamp(0.0, 1.0);
+
+    final remaining =
+        (target - exp).clamp(0, target);
+
     return Scaffold(
-      backgroundColor: deepPurple,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF4B0872),
-              Color(0xFF290044),
-              Color(0xFF130021),
-            ],
-          ),
-        ),
-        child: SafeArea(
-          child: loading
-              ? const Center(
-                  child: CircularProgressIndicator(color: gold),
-                )
-              : error != null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.error_outline,
-                              color: gold,
-                              size: 42,
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              error!,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: white),
-                            ),
-                            const SizedBox(height: 15),
-                            FilledButton(
-                              onPressed: loadProfile,
-                              child: const Text('Try Again'),
-                            ),
-                          ],
+      backgroundColor: background,
+      body: SafeArea(
+        child: Column(
+          children: [
+            _topBar(),
+
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 8,
+                ),
+                children: [
+                  _levelStage(),
+
+                  const SizedBox(height: 24),
+
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 7,
+                      backgroundColor: Colors.white24,
+                      valueColor:
+                          const AlwaysStoppedAnimation(
+                        Color(0xFFFFC5B5),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  Row(
+                    mainAxisAlignment:
+                        MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        _format(exp),
+                        style: const TextStyle(
+                          color: Colors.white60,
+                          fontSize: 12,
                         ),
                       ),
-                    )
-                  : buildProfileBody(),
+                      Text(
+                        _format(target),
+                        style: const TextStyle(
+                          color: Colors.white60,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  Text(
+                    'Lv. ${currentLevel + 1}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                    ),
+                  ),
+
+                  const SizedBox(height: 7),
+
+                  Text(
+                    'Need ${_format(remaining)} EXP to upgrade',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 145),
+
+                  _levelBadges(),
+
+                  const SizedBox(height: 65),
+
+                  const Text(
+                    'How to upgrade',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 18),
+
+                  _upgradeRow(
+                    selectedTab == 0
+                        ? 'Sending Gifts'
+                        : selectedTab == 1
+                            ? 'Receiving Gifts'
+                            : 'Playing Games',
+                    Icons.card_giftcard,
+                  ),
+
+                  const Divider(
+                    color: Colors.white12,
+                    height: 35,
+                  ),
+
+                  _upgradeRow(
+                    'Buy a Vehicle',
+                    Icons.directions_car,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  Widget _topBar() {
+    const tabs = ['Wealth', 'Charm', 'Game'];
+
+    return SizedBox(
+      height: 58,
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(
+              Icons.arrow_back_ios,
+              color: Colors.white,
+            ),
+          ),
+
+          for (int i = 0; i < tabs.length; i++)
+            Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  setState(() {
+                    selectedTab = i;
+                  });
+                },
+                child: Center(
+                  child: Text(
+                    tabs[i],
+                    style: TextStyle(
+                      color: selectedTab == i
+                          ? Colors.white
+                          : Colors.white54,
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _levelStage() {
+    return SizedBox(
+      height: 225,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 12,
+            height: 170,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xFF54F321),
+                    Color(0xFF128B20),
+                    Color(0xFF064216),
+                  ],
+                ),
+                border: Border.all(
+                  color: const Color(0xFF9BFF58),
+                  width: 2,
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x9900B83B),
+                    blurRadius: 22,
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 95,
+            child: Row(
+              children: [
+                _curtain(),
+                const Spacer(),
+                Transform.flip(
+                  flipX: true,
+                  child: _curtain(),
+                ),
+              ],
+            ),
+          ),
+
+          Positioned(
+            top: 38,
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+              child: CircleAvatar(
+                radius: 47,
+                backgroundImage:
+                    widget.photoUrl.isNotEmpty
+                        ? NetworkImage(widget.photoUrl)
+                        : null,
+                child: widget.photoUrl.isEmpty
+                    ? const Icon(Icons.person, size: 45)
+                    : null,
+              ),
+            ),
+          ),
+
+          Positioned(
+            top: 132,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 5,
+              ),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xFF4AE45B),
+                    Color(0xFF087A22),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(25),
+                border: Border.all(
+                  color: gold,
+                  width: 2,
+                ),
+              ),
+              child: Text(
+                'LV$currentLevel',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ),
+
+          Positioned(
+            bottom: 0,
+            child: Text(
+              widget.displayName,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _curtain() {
+    return Container(
+      width: 45,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Color(0xFF003C2A),
+            Color(0xFF006C42),
+            Color(0xFF002C20),
+          ],
+        ),
+        borderRadius: BorderRadius.vertical(
+          bottom: Radius.circular(30),
+        ),
+      ),
+    );
+  }
+
+  Widget _levelBadges() {
+    const labels = [
+      'LV1-20',
+      'LV21-40',
+      'LV41-60',
+      'LV61-80',
+      'LV81-100',
+    ];
+
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 18,
+      runSpacing: 25,
+      children: List.generate(5, (index) {
+        final start = index * 20 + 1;
+        final active = currentLevel >= start;
+
+        return SizedBox(
+          width: (MediaQuery.of(context).size.width - 72) / 3,
+          height: 130,
+          child: CustomPaint(
+            painter: _ShieldPainter(active),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '✦ LV$start ✦',
+                  style: const TextStyle(
+                    color: Color(0xFFFFE6A1),
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  labels[index],
+                  style: TextStyle(
+                    color: active
+                        ? const Color(0xFFFFE58A)
+                        : Colors.white54,
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _upgradeRow(String title, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Icon(icon, color: const Color(0xFFD6E1D3)),
+          const SizedBox(width: 12),
+          Text(
+            title,
+            style: const TextStyle(
+              color: Color(0xFFD6E1D3),
+              fontSize: 16,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _format(int value) {
+    if (value >= 1000000000) {
+      return '${(value / 1000000000).toStringAsFixed(2)}B';
+    }
+    if (value >= 1000000) {
+      return '${(value / 1000000).toStringAsFixed(2)}M';
+    }
+    if (value >= 1000) {
+      return '${(value / 1000).toStringAsFixed(1)}K';
+    }
+    return value.toString();
+  }
 }
 
-class _ProfileShortcut {
-  final String title;
-  final IconData icon;
-  final List<Color> colors;
-  final VoidCallback onTap;
+class _ShieldPainter extends CustomPainter {
+  final bool active;
 
-  const _ProfileShortcut(
-    this.title,
-    this.icon,
-    this.colors,
-    this.onTap,
-  );
+  const _ShieldPainter(this.active);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(size.width / 2, 3)
+      ..cubicTo(
+        size.width * .72,
+        15,
+        size.width * .96,
+        4,
+        size.width * .96,
+        28,
+      )
+      ..lineTo(size.width * .92, size.height * .78)
+      ..cubicTo(
+        size.width * .9,
+        size.height * .91,
+        size.width * .64,
+        size.height * .91,
+        size.width / 2,
+        size.height - 3,
+      )
+      ..cubicTo(
+        size.width * .36,
+        size.height * .91,
+        size.width * .1,
+        size.height * .91,
+        size.width * .08,
+        size.height * .78,
+      )
+      ..lineTo(size.width * .04, 28)
+      ..cubicTo(
+        size.width * .04,
+        4,
+        size.width * .28,
+        15,
+        size.width / 2,
+        3,
+      )
+      ..close();
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = LinearGradient(
+          colors: active
+              ? const [
+                  Color(0xFF8D0719),
+                  Color(0xFF43000A),
+                ]
+              : const [
+                  Color(0xFF503333),
+                  Color(0xFF251919),
+                ],
+        ).createShader(Offset.zero & size),
+    );
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..color = const Color(0xFFFFC12E),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ShieldPainter oldDelegate) {
+    return active != oldDelegate.active;
+  }
 }
