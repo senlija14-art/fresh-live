@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -33,6 +34,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   bool _loading = true;
   bool _leaving = false;
+  bool _roomJoined = false;
   String? _error;
 
   String _userName = 'Fresh Live User';
@@ -90,7 +92,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
       final room = await _supabase
           .from('live_rooms')
-          .select('owner_id')
+          .select('owner_id, seat_count')
           .eq('room_id', widget.roomId)
           .maybeSingle();
 
@@ -122,9 +124,15 @@ class _RoomScreenState extends State<RoomScreen> {
             '',
       );
 
-      if (returnedAppId != null &&
-          returnedAppId != _zegoAppId) {
+      if (returnedAppId != _zegoAppId) {
         throw Exception('ZEGOCLOUD App ID does not match.');
+      }
+
+      final returnedRoomId = data['room_id']?.toString();
+
+      if (returnedRoomId != null &&
+          returnedRoomId != widget.roomId) {
+        throw Exception('ZEGOCLOUD room ID does not match.');
       }
 
       final token = (
@@ -150,6 +158,8 @@ class _RoomScreenState extends State<RoomScreen> {
           'p_room_id': widget.roomId,
         },
       );
+
+      _roomJoined = true;
 
       if (!mounted) return;
 
@@ -196,8 +206,14 @@ class _RoomScreenState extends State<RoomScreen> {
         final id = row['id']?.toString() ?? '';
         final photo = row['photo_url']?.toString() ?? '';
 
-        if (id.isNotEmpty && photo.trim().isNotEmpty) {
-          updated[id.replaceAll('-', '_')] = photo;
+        if (id.isNotEmpty) {
+          final zegoId = id.replaceAll('-', '_');
+
+          if (photo.trim().isNotEmpty) {
+            updated[zegoId] = photo;
+          } else {
+            updated.remove(zegoId);
+          }
         }
       }
 
@@ -328,9 +344,10 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _leaveRoom() async {
-    if (_leaving) return;
+    if (_leaving || !_roomJoined) return;
 
     _leaving = true;
+    _roomJoined = false;
 
     try {
       await _supabase.rpc(
@@ -391,7 +408,9 @@ class _RoomScreenState extends State<RoomScreen> {
                       _loading = true;
                       _error = null;
                       _leaving = false;
+                      _roomJoined = false;
                     });
+
                     _initializeRoom();
                   },
                   child: const Text('Retry'),
