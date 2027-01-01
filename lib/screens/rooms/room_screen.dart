@@ -29,6 +29,9 @@ class _RoomScreenState extends State<RoomScreen> {
 
   bool _loading = true;
   bool _joinedDatabase = false;
+  bool _effectiveIsHost = false;
+  bool _leaving = false;
+
   String? _error;
   String? _token;
   String? _userId;
@@ -43,18 +46,36 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _prepareRoom() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+
     try {
       final user = _supabase.auth.currentUser;
       if (user == null) {
         throw Exception('Please sign in before entering a room.');
       }
 
-      final micPermission = await Permission.microphone.request();
-      if (!micPermission.isGranted) {
+      final permission = await Permission.microphone.request();
+      if (!permission.isGranted) {
         throw Exception(
           'Microphone permission is required. Enable it in Android Settings.',
         );
       }
+
+      final room = await _supabase
+          .from('live_rooms')
+          .select('owner_id')
+          .eq('room_id', widget.roomId)
+          .maybeSingle();
+
+      final ownerId = room?['owner_id']?.toString();
+      final isHost = ownerId != null && ownerId == user.id
+          ? true
+          : widget.isHost;
 
       final profile = await _supabase
           .from('profiles')
@@ -62,10 +83,9 @@ class _RoomScreenState extends State<RoomScreen> {
           .eq('user_id', user.id)
           .maybeSingle();
 
+      final rawName = profile?['display_name']?.toString().trim();
       final displayName =
-          (profile?['display_name'] as String?)?.trim().isNotEmpty == true
-              ? (profile!['display_name'] as String).trim()
-              : 'Fresh Live User';
+          rawName != null && rawName.isNotEmpty ? rawName : 'Fresh Live User';
 
       final response = await _supabase.functions.invoke(
         _tokenFunctionName,
@@ -82,12 +102,14 @@ class _RoomScreenState extends State<RoomScreen> {
       }
 
       final token = (data['token'] ?? data['kitToken'] ?? '').toString();
-      final returnedAppId =
-          int.tryParse((data['app_id'] ?? data['appID'] ?? _zegoAppId).toString());
+      final returnedAppId = int.tryParse(
+        (data['app_id'] ?? data['appID'] ?? _zegoAppId).toString(),
+      );
 
       if (token.isEmpty || !token.startsWith('04')) {
         throw Exception('A valid ZEGOCLOUD token was not returned.');
       }
+
       if (returnedAppId != _zegoAppId) {
         throw Exception(
           'ZEGOCLOUD App ID mismatch. Check the super-handler function.',
@@ -99,6 +121,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
       if (!mounted) return;
       setState(() {
+        _effectiveIsHost = isHost;
         _token = token;
         _userId = user.id;
         _userName = displayName;
@@ -114,10 +137,19 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   List<ZegoLiveAudioRoomLayoutRowConfig> _buildSeatRows() {
-    final total = widget.seatCount.clamp(10, 30);
-    final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
-    var remaining = total;
+    final allowedCounts = <int>{10, 12, 15, 20, 30};
+    final total = allowedCounts.contains(widget.seatCount)
+        ? widget.seatCount
+        : 12;
 
+    final rows = <ZegoLiveAudioRoomLayoutRowConfig>[
+      ZegoLiveAudioRoomLayoutRowConfig(
+        count: 1,
+        alignment: ZegoLiveAudioRoomLayoutAlignment.center,
+      ),
+    ];
+
+    var remaining = total - 1;
     while (remaining > 0) {
       final count = remaining >= 4 ? 4 : remaining;
       rows.add(
@@ -132,7 +164,7 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   ZegoUIKitPrebuiltLiveAudioRoomConfig _buildConfig() {
-    final config = widget.isHost
+    final config = _effectiveIsHost
         ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
         : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
 
@@ -140,7 +172,7 @@ class _RoomScreenState extends State<RoomScreen> {
     config.seat.layout.rowConfigs = _buildSeatRows();
     config.seat.showSoundWaveInAudioMode = true;
 
-    if (widget.isHost) {
+    if (_effectiveIsHost) {
       config.seat.takeIndexWhenJoining = 0;
       config.seat.closeWhenJoining = false;
       config.turnOnMicrophoneWhenJoining = true;
@@ -153,17 +185,15 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _leaveRoom() async {
+    if (_leaving) return;
+    _leaving = true;
+
     if (_joinedDatabase) {
       try {
         await RoomService.instance.leaveRoom(widget.roomId);
       } catch (_) {}
       _joinedDatabase = false;
     }
-  }
-
-  Future<bool> _handleBack() async {
-    await _leaveRoom();
-    return true;
   }
 
   @override
@@ -177,7 +207,10 @@ class _RoomScreenState extends State<RoomScreen> {
       );
     }
 
-    if (_error != null || _token == null || _userId == null || _userName == null) {
+    if (_error != null ||
+        _token == null ||
+        _userId == null ||
+        _userName == null) {
       return Scaffold(
         backgroundColor: const Color(0xFF10091F),
         appBar: AppBar(
@@ -191,7 +224,11 @@ class _RoomScreenState extends State<RoomScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
+                const Icon(
+                  Icons.error_outline,
+                  color: Colors.redAccent,
+                  size: 48,
+                ),
                 const SizedBox(height: 12),
                 Text(
                   _error ?? 'Room connection could not be prepared.',
@@ -200,13 +237,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton(
-                  onPressed: () {
-                    setState(() {
-                      _loading = true;
-                      _error = null;
-                    });
-                    _prepareRoom();
-                  },
+                  onPressed: _prepareRoom,
                   child: const Text('Try Again'),
                 ),
                 TextButton(
@@ -224,7 +255,7 @@ class _RoomScreenState extends State<RoomScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
-        await _handleBack();
+        await _leaveRoom();
         if (mounted) {
           Navigator.of(context).pop();
         }
@@ -247,7 +278,8 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   void dispose() {
-    if (_joinedDatabase) {
+    if (_joinedDatabase && !_leaving) {
+      _leaving = true;
       RoomService.instance.leaveRoom(widget.roomId).catchError((_) {});
       _joinedDatabase = false;
     }
