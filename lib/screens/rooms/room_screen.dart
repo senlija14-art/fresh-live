@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -24,7 +23,7 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> {
-  static const int _zegoAppId = 169319773;
+  static const int _zegoAppId = 2141705394;
   static const String _tokenFunctionName = 'zego-room-token';
 
   final SupabaseClient _supabase = Supabase.instance.client;
@@ -409,19 +408,11 @@ class _RoomScreenState extends State<RoomScreen> {
         : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
 
     config.seat.hostIndexes = [0];
-
-    // Keep seats open for direct seat-taking.
     config.seat.closeWhenJoining = false;
-
-    // Keep the seat positions fixed.
     config.seat.showSoundWaveInAudioMode = false;
     config.seat.layout.rowConfigs = _makeRows();
     config.seat.layout.rowSpacing = 18;
-
-    // Load each seated user's actual profile photo.
     config.seat.avatarBuilder = _buildSeatAvatar;
-
-    // Keep the default seat UI and add the microphone indicator.
     config.seat.keepOriginalForeground = true;
     config.seat.foregroundBuilder = _buildSeatForeground;
 
