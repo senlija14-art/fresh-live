@@ -75,30 +75,38 @@ class RoomService {
       throw Exception('Room ID is missing.');
     }
 
-    final members = await _db
+    final result = await _db
         .from('live_room_members')
         .select('room_id, user_id, last_seen')
         .eq('room_id', roomId)
         .order('last_seen');
 
-    if (members.isEmpty) {
+    if (result.isEmpty) {
       return [];
     }
 
+    final members = List<Map<String, dynamic>>.from(result);
     final userIds = members
-        .map((item) => item['user_id'].toString())
+        .map((member) => member['user_id'].toString())
+        .where((id) => id.isNotEmpty)
         .toSet()
         .toList();
+
+    if (userIds.isEmpty) {
+      return [];
+    }
 
     final profiles = await _db
         .from('profiles')
         .select('id, display_name, photo_url')
         .inFilter('id', userIds);
 
-    final profileMap = {
-      for (final profile in profiles)
-        profile['id'].toString(): profile,
-    };
+    final profileMap = <String, Map<String, dynamic>>{};
+
+    for (final profile in profiles) {
+      final data = Map<String, dynamic>.from(profile);
+      profileMap[data['id'].toString()] = data;
+    }
 
     final room = await _db
         .from('live_rooms')
@@ -108,7 +116,7 @@ class RoomService {
 
     final ownerId = room?['owner_id']?.toString();
 
-    return members.map<RoomMember>((member) {
+    return members.map((member) {
       final userId = member['user_id'].toString();
       final profile = profileMap[userId];
 
@@ -116,8 +124,7 @@ class RoomService {
         id: userId,
         roomId: roomId,
         userId: userId,
-        userName:
-            profile?['display_name']?.toString() ?? 'User',
+        userName: (profile?['display_name'] ?? 'User').toString(),
         userPhoto: profile?['photo_url']?.toString(),
         role: userId == ownerId ? 'host' : 'audience',
         joinedAt: DateTime.tryParse(
@@ -161,8 +168,16 @@ class RoomService {
       return;
     }
 
-    // Room closure is controlled by the database lifecycle.
-    // Do not delete a room while other members may still be inside.
-    return;
+    final members = await _db
+        .from('live_room_members')
+        .select('user_id')
+        .eq('room_id', roomId);
+
+    if (members.isNotEmpty) {
+      return;
+    }
+
+    // Room deletion is intentionally not performed here.
+    // The database room lifecycle must decide when to close it.
   }
 }
