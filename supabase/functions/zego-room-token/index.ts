@@ -1,4 +1,4 @@
-const ZEGO_APP_ID = 2141705394;
+const ZEGO_APP_ID = 169319773;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
