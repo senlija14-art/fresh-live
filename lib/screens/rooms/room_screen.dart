@@ -47,6 +47,7 @@ class _RoomScreenState extends State<RoomScreen> {
   String? _error;
 
   String _userName = 'Fresh Live User';
+  String _roomName = 'Loading room...';
   String _zegoToken = '';
   String _zegoUserId = '';
   String _photoUrl = '';
@@ -73,7 +74,6 @@ class _RoomScreenState extends State<RoomScreen> {
         throw Exception('Room ID is missing.');
       }
 
-      // Permission না পেলেও ব্যবহারকারী রুমে ঢুকে শুনতে পারবে।
       await Permission.microphone.request();
 
       final profile = await _supabase
@@ -85,11 +85,8 @@ class _RoomScreenState extends State<RoomScreen> {
       final name =
           profile?['display_name']?.toString().trim() ?? '';
 
-      _userName =
-          name.isEmpty ? 'Fresh Live User' : name;
-
-      _photoUrl =
-          profile?['photo_url']?.toString() ?? '';
+      _userName = name.isEmpty ? 'Fresh Live User' : name;
+      _photoUrl = profile?['photo_url']?.toString() ?? '';
 
       if (_photoUrl.isNotEmpty) {
         _avatarUrls.value = {
@@ -98,15 +95,25 @@ class _RoomScreenState extends State<RoomScreen> {
         };
       }
 
+      // গুরুত্বপূর্ণ: বর্তমান room_id দিয়ে শুধু ওই রুমের নাম লোড হবে।
       final room = await _supabase
           .from('live_rooms')
-          .select('owner_id, seat_count')
+          .select('room_name, owner_id, seat_count')
           .eq('room_id', widget.roomId)
           .maybeSingle();
 
       if (room == null) {
         throw Exception('Room not found.');
       }
+
+      final savedRoomName =
+          (room['room_name'] ?? '').toString().trim();
+
+      _roomName = savedRoomName.isNotEmpty
+          ? savedRoomName
+          : (widget.roomName.trim().isNotEmpty
+              ? widget.roomName.trim()
+              : 'Live Room');
 
       _isHost = widget.isHost ||
           room['owner_id']?.toString() == user.id;
@@ -307,7 +314,6 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  // গুরুত্বপূর্ণ: এই Builder অবশ্যই non-null Widget ফেরত দেবে।
   Widget _buildSeatBackground(
     BuildContext context,
     Size size,
@@ -387,7 +393,6 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  // ZEGO-এর সাধারণ RowConfig-এ সর্বোচ্চ ৪টি সিট রাখা যায়।
   List<ZegoLiveAudioRoomLayoutRowConfig> _makeRows() {
     final count = [
       10,
@@ -421,7 +426,6 @@ class _RoomScreenState extends State<RoomScreen> {
     return rows;
   }
 
-  // দর্শক সিটে বসার অনুরোধ পাঠাবে।
   Future<void> _requestSeat() async {
     if (_isHost || _seatRequestSent) return;
 
@@ -564,7 +568,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              _infoLine('Room', widget.roomName),
+              _infoLine('Room', _roomName),
               _infoLine('Room ID', widget.roomId),
               _infoLine('Members', '$_memberCount'),
               _infoLine('Voice seats', '${widget.seatCount}'),
@@ -737,6 +741,50 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 5),
+
+          // প্রতিটি রুমের আলাদা নাম এখানে দেখাবে।
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 260),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 11,
+                vertical: 5,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xAA07152E),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: _gold.withValues(alpha: .65),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.meeting_room_rounded,
+                    color: _gold,
+                    size: 15,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      _roomName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _gold,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
           const SizedBox(height: 5),
           Row(
             children: [
@@ -1065,20 +1113,15 @@ class _RoomScreenState extends State<RoomScreen> {
 
     config.background = const _FreshRoomBackground();
 
-    // Host-এর জন্য প্রথম সিট সংরক্ষিত।
     config.seat.hostIndexes = [0];
 
-    // Host ঢুকলেই প্রথম সিটে বসবে।
     if (_isHost) {
       config.seat.takeIndexWhenJoining = 0;
     }
 
-    // Host ঢোকার পর সিটগুলো খোলা থাকবে।
     config.seat.closeWhenJoining = false;
-
     config.seat.showSoundWaveInAudioMode = false;
 
-    // স্ক্রিনের বাইরে যেন সিট না যায়।
     config.seat.layout.rowConfigs = _makeRows();
     config.seat.layout.rowSpacing = 20;
 
@@ -1087,7 +1130,6 @@ class _RoomScreenState extends State<RoomScreen> {
     config.seat.keepOriginalForeground = true;
     config.seat.foregroundBuilder = _buildSeatForeground;
 
-    // Speaker নিজের খালি সিটে ক্লিক করে বসতে পারবে।
     config.seat.canAutoSwitchOnClicked = (index) {
       return true;
     };
@@ -1095,7 +1137,6 @@ class _RoomScreenState extends State<RoomScreen> {
     config.bottomMenuBar.visible = true;
     config.bottomMenuBar.showInRoomMessageButton = true;
 
-    // Audience-এর জন্য আলাদা সিট অনুরোধের বাটন।
     if (!_isHost) {
       config.bottomMenuBar.audienceExtendButtons = [
         _seatRequestButton(),
