@@ -22,18 +22,18 @@ class RoomMember {
 
   bool get isHost => role == 'host';
 
-  factory RoomMember.fromMap(
-    Map<String, dynamic> map,
-  ) {
+  factory RoomMember.fromMap(Map<String, dynamic> map) {
     return RoomMember(
-      id: (map['id'] ?? '').toString(),
+      id: (map['id'] ?? map['user_id'] ?? '').toString(),
       roomId: (map['room_id'] ?? '').toString(),
       userId: (map['user_id'] ?? '').toString(),
-      userName: (map['user_name'] ?? '').toString(),
-      userPhoto: map['user_photo']?.toString(),
+      userName: (map['user_name'] ?? map['display_name'] ?? 'User')
+          .toString(),
+      userPhoto: map['user_photo']?.toString() ??
+          map['photo_url']?.toString(),
       role: (map['role'] ?? 'audience').toString(),
       joinedAt: DateTime.tryParse(
-            (map['joined_at'] ?? '').toString(),
+            (map['joined_at'] ?? map['last_seen'] ?? '').toString(),
           ) ??
           DateTime.fromMillisecondsSinceEpoch(0),
       isMuted: map['is_muted'] == true,
