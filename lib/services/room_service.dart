@@ -13,15 +13,12 @@ class RoomService {
 
   String get _userId {
     final user = _db.auth.currentUser;
-
     if (user == null) {
       throw Exception('Please login first.');
     }
-
     return user.id;
   }
 
-  // Get the permanent room owned by the current user.
   Future<Map<String, dynamic>?> getMyPermanentRoom() async {
     _userId;
 
@@ -53,7 +50,6 @@ class RoomService {
     return id;
   }
 
-  // Get voice seats.
   Future<List<RoomSeat>> getSeats(String roomId) async {
     if (roomId.trim().isEmpty) {
       throw Exception('Room ID is missing.');
@@ -61,16 +57,19 @@ class RoomService {
 
     final result = await _db
         .from('room_seats')
-        .select()
+        .select('room_id, seat_number, user_id, updated_at')
         .eq('room_id', roomId)
-        .order('seat_index');
+        .order('seat_number');
 
     return result
-        .map<RoomSeat>((item) => RoomSeat.fromMap(item))
+        .map<RoomSeat>(
+          (item) => RoomSeat.fromMap(
+            Map<String, dynamic>.from(item),
+          ),
+        )
         .toList();
   }
 
-  // Get room members.
   Future<List<RoomMember>> getMembers(String roomId) async {
     if (roomId.trim().isEmpty) {
       throw Exception('Room ID is missing.');
@@ -87,7 +86,6 @@ class RoomService {
         .toList();
   }
 
-  // Register the user inside the room.
   Future<void> joinRoom(String roomId) async {
     if (roomId.trim().isEmpty) {
       throw Exception('Room ID is missing.');
@@ -103,14 +101,8 @@ class RoomService {
     );
   }
 
-  // Remove the user from room membership.
-  // The permanent room itself must never be deleted here.
   Future<void> leaveRoom(String roomId) async {
-    if (_db.auth.currentUser == null) {
-      return;
-    }
-
-    if (roomId.trim().isEmpty) {
+    if (_db.auth.currentUser == null || roomId.trim().isEmpty) {
       return;
     }
 
@@ -122,7 +114,6 @@ class RoomService {
     );
   }
 
-  // Permanent rooms are preserved even when empty.
   Future<void> closeRoomIfEmpty(String roomId) async {
     return;
   }
