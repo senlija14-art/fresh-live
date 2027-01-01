@@ -85,7 +85,8 @@ class _RoomScreenState extends State<RoomScreen> {
 
       final receivedToken = data['token']?.toString().trim() ?? '';
 
-      if (receivedToken.isEmpty || !receivedToken.startsWith('04')) {
+      if (receivedToken.isEmpty ||
+          !receivedToken.startsWith('04')) {
         throw Exception('The ZEGOCLOUD token is invalid.');
       }
 
@@ -97,7 +98,15 @@ class _RoomScreenState extends State<RoomScreen> {
         throw Exception('ZEGOCLOUD App ID mismatch.');
       }
 
-      if (!mounted) return;
+      // Register the user in the Supabase room membership system.
+      await RoomService.instance.joinRoom(widget.roomId);
+
+      _joined = true;
+
+      if (!mounted) {
+        await _safeLeaveDatabase();
+        return;
+      }
 
       setState(() {
         _token = receivedToken;
@@ -109,7 +118,8 @@ class _RoomScreenState extends State<RoomScreen> {
 
       setState(() {
         _error =
-            'Token Function error (${e.status}): ${e.details ?? e.reasonPhrase ?? 'Unknown error'}';
+            'Token Function error (${e.status}): '
+            '${e.details ?? e.reasonPhrase ?? 'Unknown error'}';
         _loading = false;
       });
     } catch (e) {
@@ -119,6 +129,18 @@ class _RoomScreenState extends State<RoomScreen> {
         _error = e.toString().replaceFirst('Exception: ', '');
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _safeLeaveDatabase() async {
+    if (!_joined) return;
+
+    try {
+      await RoomService.instance.leaveRoom(widget.roomId);
+    } catch (_) {
+      // Keep the room itself untouched.
+    } finally {
+      _joined = false;
     }
   }
 
@@ -143,8 +165,7 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Widget _buildRoom() {
-    final client = Supabase.instance.client;
-    final user = client.auth.currentUser!;
+    final user = Supabase.instance.client.auth.currentUser!;
 
     final userName =
         user.userMetadata?['display_name']?.toString() ??
@@ -156,12 +177,20 @@ class _RoomScreenState extends State<RoomScreen> {
         ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
         : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
 
-    // Audience can request a seat and speak through the ZEGOCLOUD
-    // built-in seat and microphone controls.
     config.seat.hostIndexes = [0];
     config.seat.layout.rowConfigs = _seatRows();
 
-    // Do not add seat movement or speaking animations.
+    if (widget.isHost) {
+      config.seat.takeIndexWhenJoining = 0;
+
+      // Allow audience members to take available seats.
+      config.seat.closeWhenJoining = false;
+    }
+
+    // Keep ZEGOCLOUD's built-in seat and microphone controls.
+    // Speaking indicators are displayed around the avatar.
+    // No seat movement or size animation is added.
+
     return ZegoUIKitPrebuiltLiveAudioRoom(
       appID: _appId,
       token: _token!,
@@ -177,12 +206,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
     _leaving = true;
 
-    try {
-      if (_joined) {
-        await RoomService.instance.leaveRoom(widget.roomId);
-        _joined = false;
-      }
-    } catch (_) {}
+    await _safeLeaveDatabase();
 
     if (mounted) {
       Navigator.of(context).pop();
@@ -191,12 +215,8 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   void dispose() {
-    if (!_leaving && _joined) {
-      unawaited(
-        RoomService.instance
-            .leaveRoom(widget.roomId)
-            .catchError((_) {}),
-      );
+    if (_joined) {
+      unawaited(_safeLeaveDatabase());
     }
 
     super.dispose();
