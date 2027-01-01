@@ -25,7 +25,7 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> {
   static const int _zegoAppId = 169319773;
-  static const String _tokenFunctionName = 'super-handler';
+  static const String _tokenFunctionName = 'zego-room-token';
 
   final SupabaseClient _supabase = Supabase.instance.client;
 
