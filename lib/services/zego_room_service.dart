@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 import 'package:zego_uikit_prebuilt_live_audio_room/zego_uikit_prebuilt_live_audio_room.dart';
 
@@ -7,7 +6,7 @@ class ZegoRoomService {
 
   static final ZegoRoomService instance = ZegoRoomService._();
 
-  static const int appId = 2141705394;
+  static const int appId = 169319773;
 
   bool _initialized = false;
 
