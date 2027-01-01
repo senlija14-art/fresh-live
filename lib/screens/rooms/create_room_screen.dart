@@ -17,9 +17,9 @@ class CreateRoomScreen extends StatefulWidget {
 class _CreateRoomScreenState extends State<CreateRoomScreen> {
   static const Color _background = Color(0xFF210039);
   static const Color _deepPurple = Color(0xFF310052);
-  static const Color _purple = Color(0xFF7900B8);
   static const Color _gold = Color(0xFFFFD66B);
   static const String _bucket = 'room-images';
+  static const List<int> _seatOptions = [10, 12, 15, 20, 30];
 
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
@@ -27,8 +27,11 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
   Uint8List? _imageBytes;
   XFile? _selectedImage;
+
+  int _selectedSeatCount = 12;
   bool _loading = true;
   bool _creating = false;
+
   Map<String, dynamic>? _existingRoom;
 
   @override
@@ -45,6 +48,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
   void _message(String value) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(value),
@@ -65,6 +69,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() => _loading = false);
       _message('Could not check your existing room: $e');
     }
@@ -72,9 +77,11 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
   Future<void> _openExistingRoom() async {
     final room = _existingRoom;
+
     if (room == null || _creating) return;
 
     final roomId = room['room_id']?.toString() ?? '';
+
     if (roomId.isEmpty) {
       _message('Room ID is missing.');
       return;
@@ -91,7 +98,9 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     } catch (e) {
       _message('Could not open room: $e');
     } finally {
-      if (mounted) setState(() => _creating = false);
+      if (mounted) {
+        setState(() => _creating = false);
+      }
     }
   }
 
@@ -108,6 +117,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       if (image == null) return;
 
       final bytes = await image.readAsBytes();
+
       if (!mounted) return;
 
       setState(() {
@@ -121,10 +131,14 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
   String _extension(String name) {
     final dot = name.lastIndexOf('.');
+
     if (dot < 0) return 'jpg';
 
     final ext = name.substring(dot + 1).toLowerCase();
-    return ['jpg', 'jpeg', 'png', 'webp'].contains(ext) ? ext : 'jpg';
+
+    return ['jpg', 'jpeg', 'png', 'webp'].contains(ext)
+        ? ext
+        : 'jpg';
   }
 
   Future<void> _createRoom() async {
@@ -146,17 +160,21 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       return;
     }
 
-    String? imagePath;
-
     try {
-      // Check once more before creating to prevent duplicate rooms.
-      final existing = await RoomService.instance.getMyPermanentRoom();
+      final existing =
+          await RoomService.instance.getMyPermanentRoom();
 
       if (existing != null) {
-        final existingId = existing['room_id']?.toString() ?? '';
+        final existingId =
+            existing['room_id']?.toString() ?? '';
+
         if (existingId.isNotEmpty) {
           await RoomService.instance.joinRoom(existingId);
-          if (mounted) Navigator.pop<String>(context, existingId);
+
+          if (mounted) {
+            Navigator.pop<String>(context, existingId);
+          }
+
           return;
         }
       }
@@ -165,7 +183,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
           'room_${user.id}_${DateTime.now().microsecondsSinceEpoch}';
 
       final ext = _extension(_selectedImage!.name);
-      imagePath = '${user.id}/$roomId.$ext';
+      final imagePath = '${user.id}/$roomId.$ext';
 
       await client.storage.from(_bucket).uploadBinary(
         imagePath,
@@ -188,7 +206,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         params: {
           'p_room_id': roomId,
           'p_room_name': _nameController.text.trim(),
-          'p_seat_count': 12,
+          'p_seat_count': _selectedSeatCount,
           'p_category': 'Chat',
           'p_is_private': false,
         },
@@ -199,18 +217,26 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       if (result is String && result.isNotEmpty) {
         savedId = result;
       } else if (result is Map) {
-        savedId = (result['room_id'] ?? result['id'] ?? roomId).toString();
-      } else if (result is List && result.isNotEmpty && result.first is Map) {
-        savedId = (result.first['room_id'] ?? roomId).toString();
+        savedId =
+            (result['room_id'] ?? result['id'] ?? roomId).toString();
+      } else if (result is List &&
+          result.isNotEmpty &&
+          result.first is Map) {
+        savedId =
+            (result.first['room_id'] ?? roomId).toString();
       }
 
-      await client.from('live_rooms').update({
-        'cover_image_url': imageUrl,
-      }).eq('room_id', savedId);
+      await client
+          .from('live_rooms')
+          .update({
+            'cover_image_url': imageUrl,
+          })
+          .eq('room_id', savedId);
 
       await RoomService.instance.joinRoom(savedId);
 
       if (!mounted) return;
+
       Navigator.pop<String>(context, savedId);
     } on PostgrestException catch (e) {
       _message('Room creation failed: ${e.message}');
@@ -219,7 +245,9 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     } catch (e) {
       _message('Unable to create room: $e');
     } finally {
-      if (mounted) setState(() => _creating = false);
+      if (mounted) {
+        setState(() => _creating = false);
+      }
     }
   }
 
@@ -246,6 +274,51 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
           style: const TextStyle(fontWeight: FontWeight.w900),
         ),
       ),
+    );
+  }
+
+  Widget _seatSelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Select Voice Seats',
+          style: TextStyle(
+            color: _gold,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: _seatOptions.map((count) {
+            final selected = _selectedSeatCount == count;
+
+            return ChoiceChip(
+              label: Text('$count Seats'),
+              selected: selected,
+              selectedColor: const Color(0xFF9200D8),
+              backgroundColor: _deepPurple,
+              labelStyle: TextStyle(
+                color: selected ? _gold : Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+              side: BorderSide(
+                color: selected ? _gold : Colors.white30,
+              ),
+              onSelected: _creating
+                  ? null
+                  : (_) {
+                      setState(() {
+                        _selectedSeatCount = count;
+                      });
+                    },
+            );
+          }).toList(),
+        ),
+      ],
     );
   }
 
@@ -301,7 +374,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                _existingRoom!['room_name']?.toString() ??
+                                _existingRoom!['room_name']
+                                        ?.toString() ??
                                     'My Room',
                                 style: const TextStyle(
                                   color: Colors.white,
@@ -311,9 +385,13 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                               ),
                               const SizedBox(height: 22),
                               _button(
-                                text: _creating ? 'OPENING...' : 'OPEN MY ROOM',
+                                text: _creating
+                                    ? 'OPENING...'
+                                    : 'OPEN MY ROOM',
                                 icon: Icons.login_rounded,
-                                onPressed: _creating ? null : _openExistingRoom,
+                                onPressed: _creating
+                                    ? null
+                                    : _openExistingRoom,
                               ),
                             ],
                           ),
@@ -340,17 +418,20 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                                 height: 180,
                                 decoration: BoxDecoration(
                                   color: _deepPurple,
-                                  borderRadius: BorderRadius.circular(16),
+                                  borderRadius:
+                                      BorderRadius.circular(16),
                                   border: Border.all(color: _gold),
                                 ),
                                 clipBehavior: Clip.antiAlias,
                                 child: _imageBytes == null
                                     ? const Center(
                                         child: Column(
-                                          mainAxisSize: MainAxisSize.min,
+                                          mainAxisSize:
+                                              MainAxisSize.min,
                                           children: [
                                             Icon(
-                                              Icons.add_photo_alternate,
+                                              Icons
+                                                  .add_photo_alternate,
                                               color: _gold,
                                               size: 42,
                                             ),
@@ -374,28 +455,38 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                             TextFormField(
                               controller: _nameController,
                               maxLength: 40,
-                              style: const TextStyle(color: Colors.white),
+                              style: const TextStyle(
+                                color: Colors.white,
+                              ),
                               decoration: InputDecoration(
                                 labelText: 'Room Name',
-                                labelStyle: const TextStyle(color: _gold),
+                                labelStyle:
+                                    const TextStyle(color: _gold),
                                 filled: true,
                                 fillColor: _deepPurple,
                                 border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(13),
+                                  borderRadius:
+                                      BorderRadius.circular(13),
                                 ),
                               ),
                               validator: (value) {
-                                if (value == null || value.trim().isEmpty) {
+                                if (value == null ||
+                                    value.trim().isEmpty) {
                                   return 'Enter room name.';
                                 }
                                 return null;
                               },
                             ),
                             const SizedBox(height: 18),
+                            _seatSelector(),
+                            const SizedBox(height: 25),
                             _button(
-                              text: _creating ? 'CREATING...' : 'CREATE ROOM',
+                              text: _creating
+                                  ? 'CREATING...'
+                                  : 'CREATE ROOM',
                               icon: Icons.add_circle,
-                              onPressed: _creating ? null : _createRoom,
+                              onPressed:
+                                  _creating ? null : _createRoom,
                             ),
                           ],
                         ),
