@@ -1,130 +1,111 @@
-
-import 'dart:async';
-
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zego_uikit_prebuilt_live_audio_room/zego_uikit_prebuilt_live_audio_room.dart';
 
-import '../../core/app_theme.dart';
 import '../../services/room_service.dart';
 
 class RoomScreen extends StatefulWidget {
+  const RoomScreen({
+    super.key,
+    required this.roomId,
+    this.roomName = 'Fresh Live',
+    this.seatCount = 12,
+    this.isHost = false,
+  });
+
   final String roomId;
   final String roomName;
   final int seatCount;
   final bool isHost;
-
-  const RoomScreen({
-    super.key,
-    required this.roomId,
-    required this.roomName,
-    required this.seatCount,
-    this.isHost = false,
-  });
 
   @override
   State<RoomScreen> createState() => _RoomScreenState();
 }
 
 class _RoomScreenState extends State<RoomScreen> {
-  static const int _appId = 169319773;
+  static const int _zegoAppId = 169319773;
   static const String _tokenFunctionName = 'super-handler';
 
   bool _loading = true;
-  bool _leaving = false;
-  bool _joined = false;
-
+  bool _joinedDatabase = false;
   String? _error;
   String? _token;
+  String? _userId;
+  String? _userName;
+
+  SupabaseClient get _supabase => Supabase.instance.client;
 
   @override
   void initState() {
     super.initState();
-    _loadToken();
+    _prepareRoom();
   }
 
-  Future<void> _loadToken() async {
-    if (!mounted) return;
-
-    setState(() {
-      _loading = true;
-      _error = null;
-      _token = null;
-    });
-
+  Future<void> _prepareRoom() async {
     try {
-      final client = Supabase.instance.client;
-      final user = client.auth.currentUser;
-
+      final user = _supabase.auth.currentUser;
       if (user == null) {
-        throw Exception('Please sign in first.');
+        throw Exception('Please sign in before entering a room.');
       }
 
-      if (widget.roomId.trim().isEmpty) {
-        throw Exception('Room ID is missing.');
+      final micPermission = await Permission.microphone.request();
+      if (!micPermission.isGranted) {
+        throw Exception(
+          'Microphone permission is required. Enable it in Android Settings.',
+        );
       }
 
-      if (![10, 12, 15, 20, 30].contains(widget.seatCount)) {
-        throw Exception('Invalid room seat count.');
-      }
+      final profile = await _supabase
+          .from('profiles')
+          .select('display_name')
+          .eq('id', user.id)
+          .maybeSingle();
 
-      final response = await client.functions.invoke(
+      final displayName =
+          (profile?['display_name'] as String?)?.trim().isNotEmpty == true
+              ? (profile!['display_name'] as String).trim()
+              : 'Fresh Live User';
+
+      final response = await _supabase.functions.invoke(
         _tokenFunctionName,
-        body: {'room_id': widget.roomId.trim()},
+        body: <String, dynamic>{
+          'room_id': widget.roomId,
+          'user_id': user.id,
+          'user_name': displayName,
+        },
       );
 
       final data = response.data;
-
       if (data is! Map) {
-        throw Exception('Invalid token server response.');
+        throw Exception('The voice token service returned an invalid response.');
       }
 
-      if (data['error'] != null) {
-        throw Exception(data['error'].toString());
+      final token = (data['token'] ?? data['kitToken'] ?? '').toString();
+      final returnedAppId =
+          int.tryParse((data['app_id'] ?? data['appID'] ?? _zegoAppId).toString());
+
+      if (token.isEmpty || !token.startsWith('04')) {
+        throw Exception('A valid ZEGOCLOUD token was not returned.');
+      }
+      if (returnedAppId != _zegoAppId) {
+        throw Exception(
+          'ZEGOCLOUD App ID mismatch. Check the super-handler function.',
+        );
       }
 
-      final receivedToken = data['token']?.toString().trim() ?? '';
-
-      if (receivedToken.isEmpty ||
-          !receivedToken.startsWith('04')) {
-        throw Exception('The ZEGOCLOUD token is invalid.');
-      }
-
-      final returnedAppId = int.tryParse(
-        data['app_id']?.toString() ?? '',
-      );
-
-      if (returnedAppId != _appId) {
-        throw Exception('ZEGOCLOUD App ID mismatch.');
-      }
-
-      // Register the user in the Supabase room membership system.
       await RoomService.instance.joinRoom(widget.roomId);
+      _joinedDatabase = true;
 
-      _joined = true;
-
-      if (!mounted) {
-        await _safeLeaveDatabase();
-        return;
-      }
-
-      setState(() {
-        _token = receivedToken;
-        _loading = false;
-        _error = null;
-      });
-    } on FunctionException catch (e) {
       if (!mounted) return;
-
       setState(() {
-        _error =
-            'Token Function error (${e.status}): '
-            '${e.details ?? e.reasonPhrase ?? 'Unknown error'}';
+        _token = token;
+        _userId = user.id;
+        _userName = displayName;
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
-
       setState(() {
         _error = e.toString().replaceFirst('Exception: ', '');
         _loading = false;
@@ -132,151 +113,146 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  Future<void> _safeLeaveDatabase() async {
-    if (!_joined) return;
-
-    try {
-      await RoomService.instance.leaveRoom(widget.roomId);
-    } catch (_) {
-      // Keep the room itself untouched.
-    } finally {
-      _joined = false;
-    }
-  }
-
-  List<ZegoLiveAudioRoomLayoutRowConfig> _seatRows() {
+  List<ZegoLiveAudioRoomLayoutRowConfig> _buildSeatRows() {
+    final total = widget.seatCount.clamp(10, 30);
     final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
-    var remaining = widget.seatCount;
+    var remaining = total;
 
     while (remaining > 0) {
-      final count = remaining > 4 ? 4 : remaining;
-
+      final count = remaining >= 4 ? 4 : remaining;
       rows.add(
         ZegoLiveAudioRoomLayoutRowConfig(
           count: count,
-          alignment: ZegoLiveAudioRoomLayoutAlignment.center,
+          alignment: ZegoLiveAudioRoomLayoutAlignment.spaceAround,
         ),
       );
-
       remaining -= count;
     }
-
     return rows;
   }
 
-  Widget _buildRoom() {
-    final user = Supabase.instance.client.auth.currentUser!;
-
-    final userName =
-        user.userMetadata?['display_name']?.toString() ??
-        user.userMetadata?['full_name']?.toString() ??
-        user.email ??
-        'Fresh Live User';
-
+  ZegoUIKitPrebuiltLiveAudioRoomConfig _buildConfig() {
     final config = widget.isHost
         ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
         : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
 
     config.seat.hostIndexes = [0];
-    config.seat.layout.rowConfigs = _seatRows();
+    config.seat.layout.rowConfigs = _buildSeatRows();
+    config.seat.showSoundWaveInAudioMode = true;
 
     if (widget.isHost) {
       config.seat.takeIndexWhenJoining = 0;
-
-      // Allow audience members to take available seats.
       config.seat.closeWhenJoining = false;
+      config.turnOnMicrophoneWhenJoining = true;
+    } else {
+      config.turnOnMicrophoneWhenJoining = false;
     }
 
-    // Keep ZEGOCLOUD's built-in seat and microphone controls.
-    // Speaking indicators are displayed around the avatar.
-    // No seat movement or size animation is added.
-
-    return ZegoUIKitPrebuiltLiveAudioRoom(
-      appID: _appId,
-      token: _token!,
-      userID: user.id.replaceAll('-', '_'),
-      userName: userName,
-      roomID: widget.roomId,
-      config: config,
-    );
+    config.useSpeakerWhenJoining = true;
+    return config;
   }
 
   Future<void> _leaveRoom() async {
-    if (_leaving) return;
-
-    _leaving = true;
-
-    await _safeLeaveDatabase();
-
-    if (mounted) {
-      Navigator.of(context).pop();
+    if (_joinedDatabase) {
+      try {
+        await RoomService.instance.leaveRoom(widget.roomId);
+      } catch (_) {
+        // Keep the room UI exit available even if the membership cleanup fails.
+      }
+      _joinedDatabase = false;
     }
   }
 
-  @override
-  void dispose() {
-    if (_joined) {
-      unawaited(_safeLeaveDatabase());
-    }
-
-    super.dispose();
+  Future<bool> _handleBack() async {
+    await _leaveRoom();
+    return true;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.deepPurple,
-      appBar: AppBar(
-        backgroundColor: AppColors.deepPurple,
-        foregroundColor: AppColors.gold,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: _leaveRoom,
+    if (_loading) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF10091F),
+        body: Center(
+          child: CircularProgressIndicator(color: Color(0xFFFFD45C)),
         ),
-        title: Text(
-          widget.roomName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+      );
+    }
+
+    if (_error != null || _token == null || _userId == null || _userName == null) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF10091F),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF10091F),
+          foregroundColor: Colors.white,
+          title: const Text('Unable to Join Room'),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
+                const SizedBox(height: 12),
+                Text(
+                  _error ?? 'Room connection could not be prepared.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: () {
+                    setState(() {
+                      _loading = true;
+                      _error = null;
+                    });
+                    _prepareRoom();
+                  },
+                  child: const Text('Try Again'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Go Back'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        await _handleBack();
+        if (mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: ZegoUIKitPrebuiltLiveAudioRoom(
+            appID: _zegoAppId,
+            appSign: '',
+            token: _token!,
+            userID: _userId!,
+            userName: _userName!,
+            roomID: widget.roomId,
+            config: _buildConfig(),
+          ),
         ),
       ),
-      body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(
-                color: AppColors.gold,
-              ),
-            )
-          : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(22),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.error_outline,
-                          color: AppColors.gold,
-                          size: 48,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          _error!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                        const SizedBox(height: 18),
-                        FilledButton(
-                          onPressed: _loadToken,
-                          child: const Text('TRY AGAIN'),
-                        ),
-                        TextButton(
-                          onPressed: _leaveRoom,
-                          child: const Text('LEAVE ROOM'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : _buildRoom(),
     );
+  }
+
+  @override
+  void dispose() {
+    if (_joinedDatabase) {
+      RoomService.instance.leaveRoom(widget.roomId).catchError((_) {});
+      _joinedDatabase = false;
+    }
+    super.dispose();
   }
 }
