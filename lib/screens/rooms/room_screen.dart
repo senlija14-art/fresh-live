@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -26,7 +27,11 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> {
-  static const int _appId = 2141705394;
+  // Updated ZEGOCLOUD App ID from Supabase Dashboard.
+  static const int _appId = 169319773;
+
+  // Function slug shown in the Supabase Test panel.
+  static const String _tokenFunctionName = 'super-handler';
 
   bool _loading = true;
   bool _leaving = false;
@@ -40,13 +45,13 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _loadToken() async {
-    if (mounted) {
-      setState(() {
-        _loading = true;
-        _error = null;
-        _token = null;
-      });
-    }
+    if (!mounted) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+      _token = null;
+    });
 
     try {
       final client = Supabase.instance.client;
@@ -65,31 +70,40 @@ class _RoomScreenState extends State<RoomScreen> {
       }
 
       final response = await client.functions.invoke(
-        'zego-room-token',
-        body: {'room_id': widget.roomId},
+        _tokenFunctionName,
+        body: {
+          'room_id': widget.roomId.trim(),
+        },
       );
 
       final data = response.data;
 
-      if (data is! Map || data['token'] == null) {
-        throw Exception(
-          data is Map && data['error'] != null
-              ? data['error'].toString()
-              : 'ZEGOCLOUD token was not returned.',
-        );
+      if (data is! Map) {
+        throw Exception('Invalid token server response.');
       }
 
-      final returnedAppId = int.tryParse(data['app_id'].toString());
+      if (data['error'] != null) {
+        throw Exception(data['error'].toString());
+      }
+
+      if (data['token'] == null) {
+        throw Exception('ZEGOCLOUD token was not returned.');
+      }
+
+      final returnedAppId = int.tryParse(
+        data['app_id']?.toString() ?? '',
+      );
 
       if (returnedAppId != _appId) {
         throw Exception(
-          'ZEGOCLOUD App ID mismatch. Check the Supabase Edge Function.',
+          'ZEGOCLOUD App ID mismatch. Check ZEGO_APP_ID in Supabase.',
         );
       }
 
       final receivedToken = data['token'].toString().trim();
 
-      if (receivedToken.isEmpty || !receivedToken.startsWith('04')) {
+      if (receivedToken.isEmpty ||
+          !receivedToken.startsWith('04')) {
         throw Exception('The ZEGOCLOUD token is invalid.');
       }
 
@@ -100,11 +114,19 @@ class _RoomScreenState extends State<RoomScreen> {
         _loading = false;
         _error = null;
       });
-    } catch (error) {
+    } on FunctionException catch (e) {
       if (!mounted) return;
 
       setState(() {
-        _error = error.toString().replaceFirst('Exception: ', '');
+        _error =
+            'Token Function error (${e.status}): ${e.details ?? e.reasonPhrase ?? 'Unknown error'}';
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
         _loading = false;
       });
     }
@@ -144,7 +166,8 @@ class _RoomScreenState extends State<RoomScreen> {
       appID: _appId,
       token: _token!,
       userID: user.id.replaceAll('-', '_'),
-      userName: user.userMetadata?['display_name']?.toString() ??
+      userName:
+          user.userMetadata?['display_name']?.toString() ??
           user.email ??
           'Fresh Live User',
       roomID: widget.roomId,
@@ -170,7 +193,9 @@ class _RoomScreenState extends State<RoomScreen> {
   void dispose() {
     if (!_leaving) {
       unawaited(
-        RoomService.instance.leaveRoom(widget.roomId).catchError((_) {}),
+        RoomService.instance
+            .leaveRoom(widget.roomId)
+            .catchError((_) {}),
       );
     }
 
@@ -216,7 +241,9 @@ class _RoomScreenState extends State<RoomScreen> {
                         Text(
                           _error!,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white),
+                          style: const TextStyle(
+                            color: Colors.white,
+                          ),
                         ),
                         const SizedBox(height: 18),
                         FilledButton(
