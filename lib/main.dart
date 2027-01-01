@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -10,7 +9,7 @@ const String supabaseProjectUrl =
 const String supabaseAnonKey =
     String.fromEnvironment('SUPABASE_ANON_KEY');
 
-const int zegoAppId = 2141705394;
+const int zegoAppId = 169319773;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
