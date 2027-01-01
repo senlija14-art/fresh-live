@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../bag/item_bag_screen.dart';
 import 'edit_profile_screen.dart';
+import 'level_details_screen.dart';
 import '../store/store_screen.dart';
 import '../wallet/wallet_screen.dart';
 
@@ -57,7 +58,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       Map<String, dynamic> result = {};
 
-      // Load the user's existing profile.
       final profileData = await client
           .from('profiles')
           .select()
@@ -68,7 +68,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         result = Map<String, dynamic>.from(profileData);
       }
 
-      // Load the original public ID independently.
       String existingId = '';
 
       try {
@@ -79,19 +78,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
             .maybeSingle();
 
         if (idData != null) {
-          existingId = (idData['public_id'] ?? '').toString().trim();
+          existingId =
+              (idData['public_id'] ?? '').toString().trim();
         }
       } catch (_) {
-        // Try the profile's existing public_id below.
-      }
-
-      if (existingId.isEmpty) {
-        existingId = (result['public_id'] ?? '').toString().trim();
+        // Use the existing profile public ID if available.
       }
 
       if (existingId.isEmpty) {
         existingId =
-            (user.userMetadata?['public_id'] ?? '').toString().trim();
+            (result['public_id'] ?? '').toString().trim();
+      }
+
+      if (existingId.isEmpty) {
+        existingId =
+            (user.userMetadata?['public_id'] ?? '')
+                .toString()
+                .trim();
       }
 
       if (!mounted) return;
@@ -112,7 +115,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   String get displayName {
-    final name = (profile['display_name'] ?? '').toString().trim();
+    final name =
+        (profile['display_name'] ?? '').toString().trim();
 
     if (name.isNotEmpty) return name;
 
@@ -132,8 +136,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       (profile['photo_url'] ?? '').toString().trim();
 
   int get userLevel => number(profile['level']);
-  int get sendingLevel => number(profile['sending_level']);
-  int get receivingLevel => number(profile['receiving_level']);
+
+  int get sendingLevel =>
+      number(profile['sending_level']);
+
+  int get receivingLevel =>
+      number(profile['receiving_level']);
 
   Future<void> copyId() async {
     if (publicId.isEmpty) {
@@ -141,7 +149,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
-    await Clipboard.setData(ClipboardData(text: publicId));
+    await Clipboard.setData(
+      ClipboardData(text: publicId),
+    );
 
     if (!mounted) return;
 
@@ -180,7 +190,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
+            onPressed: () =>
+                Navigator.pop(dialogContext),
             child: const Text(
               'OK',
               style: TextStyle(color: gold),
@@ -206,11 +217,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
+            onPressed: () =>
+                Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
+            onPressed: () =>
+                Navigator.pop(dialogContext, true),
             child: const Text('Log out'),
           ),
         ],
@@ -222,7 +235,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Widget levelBadge(String label, int value, Color color) {
+  void openLevels() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LevelDetailsScreen(
+          displayName: displayName,
+          photoUrl: photoUrl,
+          wealthLevel: sendingLevel,
+          charmLevel: receivingLevel,
+          gameLevel: userLevel,
+        ),
+      ),
+    );
+  }
+
+  Widget levelBadge(
+    String label,
+    int value,
+    Color color,
+  ) {
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: 7,
@@ -299,8 +331,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: CircleAvatar(
               radius: 52,
               backgroundColor: purple,
-              backgroundImage:
-                  photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+              backgroundImage: photoUrl.isNotEmpty
+                  ? NetworkImage(photoUrl)
+                  : null,
               child: photoUrl.isEmpty
                   ? const Icon(
                       Icons.person,
@@ -337,8 +370,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ],
           ),
           const SizedBox(height: 8),
-
-          // Public ID and all level labels stay together.
           Wrap(
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -372,7 +403,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                       Text(
-                        publicId.isEmpty ? 'Not available' : publicId,
+                        publicId.isEmpty
+                            ? 'Not available'
+                            : publicId,
                         style: const TextStyle(
                           color: white,
                           fontWeight: FontWeight.bold,
@@ -395,7 +428,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 sendingLevel,
                 const Color(0xFFFF72A8),
               ),
-              levelBadge('RECEIVE', receivingLevel, aqua),
+              levelBadge(
+                'RECEIVE',
+                receivingLevel,
+                aqua,
+              ),
             ],
           ),
         ],
@@ -428,7 +465,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget statItem(String value, String label, IconData icon) {
+  Widget statItem(
+    String value,
+    String label,
+    IconData icon,
+  ) {
     return Expanded(
       child: Column(
         children: [
@@ -565,7 +606,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: items.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+      gridDelegate:
+          const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 4,
         mainAxisExtent: 88,
         crossAxisSpacing: 5,
@@ -759,12 +801,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'Level',
               Icons.workspace_premium,
               [Color(0xFFFFC34A), Color(0xFFE66A20)],
-              () => showInfo(
-                'My Levels',
-                'User Level: $userLevel\n'
-                'Sending Level: $sendingLevel\n'
-                'Receiving Level: $receivingLevel',
-              ),
+              openLevels,
             ),
             _ProfileShortcut(
               'Settings',
@@ -806,7 +843,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: SafeArea(
           child: loading
               ? const Center(
-                  child: CircularProgressIndicator(color: gold),
+                  child: CircularProgressIndicator(
+                    color: gold,
+                  ),
                 )
               : error != null
                   ? Center(
@@ -824,7 +863,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             Text(
                               error!,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: white),
+                              style: const TextStyle(
+                                color: white,
+                              ),
                             ),
                             const SizedBox(height: 15),
                             FilledButton(
