@@ -1,9 +1,9 @@
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/live_room.dart';
 import '../../services/live_room_service.dart';
-import '../../services/room_service.dart';
 import '../rooms/create_room_screen.dart';
 import '../rooms/room_screen.dart';
 
@@ -47,13 +47,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadRooms() async {
     if (!mounted) return;
+
     setState(() {
       _loading = true;
       _error = null;
     });
+
     try {
       final rooms = await LiveRoomService.instance.getLiveRooms();
+
       if (!mounted) return;
+
       setState(() {
         _rooms
           ..clear()
@@ -62,6 +66,7 @@ class _HomeScreenState extends State<HomeScreen> {
       });
     } catch (error) {
       if (!mounted) return;
+
       setState(() {
         _loading = false;
         _error = error.toString();
@@ -72,11 +77,15 @@ class _HomeScreenState extends State<HomeScreen> {
   List<LiveRoom> get _visibleRooms {
     final query = _searchQuery.toLowerCase().trim();
     final userId = Supabase.instance.client.auth.currentUser?.id;
+
     final result = _rooms.where((room) {
       final matchesText = query.isEmpty ||
           room.roomName.toLowerCase().contains(query) ||
           room.roomId.toLowerCase().contains(query);
-      final matchesMine = _selectedTab != 'Mine' || room.ownerId == userId;
+
+      final matchesMine =
+          _selectedTab != 'Mine' || room.ownerId == userId;
+
       return matchesText && matchesMine;
     }).toList();
 
@@ -85,11 +94,13 @@ class _HomeScreenState extends State<HomeScreen> {
     } else {
       result.sort((a, b) => b.viewerCount.compareTo(a.viewerCount));
     }
+
     return result;
   }
 
   void _toast(String message) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
@@ -101,11 +112,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openSearch() async {
     final controller = TextEditingController(text: _searchQuery);
+
     final value = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: deep,
-        title: const Text('Search Rooms', style: TextStyle(color: gold)),
+        title: const Text(
+          'Search Rooms',
+          style: TextStyle(color: gold),
+        ),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -130,14 +145,19 @@ class _HomeScreenState extends State<HomeScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: purple),
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            style: FilledButton.styleFrom(
+              backgroundColor: purple,
+            ),
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text),
             child: const Text('Search'),
           ),
         ],
       ),
     );
+
     controller.dispose();
+
     if (value != null && mounted) {
       setState(() => _searchQuery = value.trim());
     }
@@ -145,37 +165,59 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _createRoom() async {
     if (_creatingRoom) return;
+
     setState(() => _creatingRoom = true);
+
     try {
       final roomId = await Navigator.push<String>(
         context,
-        MaterialPageRoute(builder: (_) => const CreateRoomScreen()),
+        MaterialPageRoute(
+          builder: (_) => const CreateRoomScreen(),
+        ),
       );
-      if (!mounted || roomId == null || roomId.trim().isEmpty) return;
+
+      if (!mounted || roomId == null || roomId.trim().isEmpty) {
+        return;
+      }
+
       await _loadRooms();
-      final room = await LiveRoomService.instance.getRoom(roomId);
+
+      final room =
+          await LiveRoomService.instance.getRoom(roomId);
+
       if (room == null) {
         _toast('Room created, but room details could not be loaded.');
         return;
       }
+
       await _enterRoom(room, isHost: true);
     } catch (error) {
       _toast('Could not open room: $error');
     } finally {
-      if (mounted) setState(() => _creatingRoom = false);
+      if (mounted) {
+        setState(() => _creatingRoom = false);
+      }
     }
   }
 
-  Future<void> _enterRoom(LiveRoom room, {required bool isHost}) async {
+  Future<void> _enterRoom(
+    LiveRoom room, {
+    required bool isHost,
+  }) async {
     if (room.roomId.trim().isEmpty) {
       _toast('Room ID not found.');
       return;
     }
-    final allowedSeats = [10, 12, 15, 20, 30];
-    final seats = allowedSeats.contains(room.seatCount) ? room.seatCount : 12;
+
+    const allowedSeats = [10, 12, 15, 20, 30];
+
+    final seats = allowedSeats.contains(room.seatCount)
+        ? room.seatCount
+        : 12;
+
     try {
-      await RoomService.instance.joinRoom(room.roomId);
       if (!mounted) return;
+
       await Navigator.push<void>(
         context,
         MaterialPageRoute(
@@ -187,7 +229,10 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       );
-      if (mounted) await _loadRooms();
+
+      if (mounted) {
+        await _loadRooms();
+      }
     } catch (error) {
       _toast('Could not enter room: $error');
     }
@@ -196,38 +241,54 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _showRanking() async {
     final ranked = List<LiveRoom>.from(_rooms)
       ..sort((a, b) => b.viewerCount.compareTo(a.viewerCount));
+
     final top = ranked.take(10).toList();
+
     if (!mounted) return;
+
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: deep,
-        title: const Text('Ranking', style: TextStyle(color: gold)),
+        title: const Text(
+          'Ranking',
+          style: TextStyle(color: gold),
+        ),
         content: SizedBox(
           width: double.maxFinite,
           child: top.isEmpty
-              ? const Text('No live rooms available yet.',
-                  style: TextStyle(color: Colors.white))
+              ? const Text(
+                  'No live rooms available yet.',
+                  style: TextStyle(color: Colors.white),
+                )
               : ListView.builder(
                   shrinkWrap: true,
                   itemCount: top.length,
                   itemBuilder: (context, index) {
                     final room = top[index];
+
                     return ListTile(
                       dense: true,
                       leading: CircleAvatar(
                         backgroundColor: purple,
-                        child: Text('${index + 1}',
-                            style: const TextStyle(color: Colors.white)),
+                        child: Text(
+                          '${index + 1}',
+                          style: const TextStyle(color: Colors.white),
+                        ),
                       ),
-                      title: Text(room.roomName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white)),
-                      subtitle: Text('${room.viewerCount} viewers',
-                          style: const TextStyle(color: gold)),
+                      title: Text(
+                        room.roomName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      subtitle: Text(
+                        '${room.viewerCount} viewers',
+                        style: const TextStyle(color: gold),
+                      ),
                       onTap: () {
                         Navigator.pop(dialogContext);
+
                         _enterRoom(
                           room,
                           isHost: room.ownerId ==
@@ -253,9 +314,14 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: deep,
-        title: Text(title, style: const TextStyle(color: gold)),
-        content: Text('$title features will be available here.',
-            style: const TextStyle(color: Colors.white)),
+        title: Text(
+          title,
+          style: const TextStyle(color: gold),
+        ),
+        content: Text(
+          '$title features will be available here.',
+          style: const TextStyle(color: Colors.white),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
@@ -321,12 +387,24 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.fromLTRB(12, 5, 10, 5),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF17002C), Color(0xFF4A087C), Color(0xFF210039)],
+          colors: [
+            Color(0xFF17002C),
+            Color(0xFF4A087C),
+            Color(0xFF210039),
+          ],
         ),
         border: Border(
-          bottom: BorderSide(color: gold.withValues(alpha: 0.75), width: 1.2),
+          bottom: BorderSide(
+            color: gold.withValues(alpha: 0.75),
+            width: 1.2,
+          ),
         ),
-        boxShadow: const [BoxShadow(color: Color(0xAA9D19FF), blurRadius: 12)],
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0xAA9D19FF),
+            blurRadius: 12,
+          ),
+        ],
       ),
       child: Row(
         children: [
@@ -342,18 +420,28 @@ class _HomeScreenState extends State<HomeScreen> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: const LinearGradient(
-                  colors: [Color(0xFF8E20D5), Color(0xFF31004F)]),
+                colors: [
+                  Color(0xFF8E20D5),
+                  Color(0xFF31004F),
+                ],
+              ),
               border: Border.all(color: gold, width: 1.5),
               boxShadow: const [
-                BoxShadow(color: Color(0xAAE58BFF), blurRadius: 8)
+                BoxShadow(
+                  color: Color(0xAAE58BFF),
+                  blurRadius: 8,
+                ),
               ],
             ),
             child: IconButton(
               padding: EdgeInsets.zero,
               tooltip: 'Search',
               onPressed: _openSearch,
-              icon: const Icon(Icons.search_rounded,
-                  color: Colors.white, size: 22),
+              icon: const Icon(
+                Icons.search_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
             ),
           ),
           const SizedBox(width: 7),
@@ -366,10 +454,17 @@ class _HomeScreenState extends State<HomeScreen> {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(24),
                 gradient: const LinearGradient(
-                    colors: [Color(0xFF9B28E8), Color(0xFF3B005F)]),
+                  colors: [
+                    Color(0xFF9B28E8),
+                    Color(0xFF3B005F),
+                  ],
+                ),
                 border: Border.all(color: gold, width: 2.2),
                 boxShadow: const [
-                  BoxShadow(color: Color(0xFFFFC94A), blurRadius: 8)
+                  BoxShadow(
+                    color: Color(0xFFFFC94A),
+                    blurRadius: 8,
+                  ),
                 ],
               ),
               child: Row(
@@ -380,11 +475,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       width: 15,
                       height: 15,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: gold),
+                        strokeWidth: 2,
+                        color: gold,
+                      ),
                     )
                   else
-                    const Icon(Icons.add_circle,
-                        color: Colors.white, size: 18),
+                    const Icon(
+                      Icons.add_circle,
+                      color: Colors.white,
+                      size: 18,
+                    ),
                   const SizedBox(width: 4),
                   const Text(
                     'Create Room',
@@ -405,6 +505,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _headerTab(String label, IconData icon) {
     final selected = _selectedTab == label;
+
     return InkWell(
       onTap: () => setState(() => _selectedTab = label),
       child: SizedBox(
@@ -412,7 +513,11 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: selected ? gold : Colors.white70, size: 18),
+            Icon(
+              icon,
+              color: selected ? gold : Colors.white70,
+              size: 18,
+            ),
             const SizedBox(height: 1),
             Text(
               label,
@@ -430,7 +535,9 @@ class _HomeScreenState extends State<HomeScreen> {
               decoration: BoxDecoration(
                 color: bright,
                 borderRadius: BorderRadius.circular(4),
-                boxShadow: const [BoxShadow(color: bright, blurRadius: 5)],
+                boxShadow: const [
+                  BoxShadow(color: bright, blurRadius: 5),
+                ],
               ),
             ),
           ],
@@ -588,19 +695,28 @@ class _HomeScreenState extends State<HomeScreen> {
           _featureCard(
             'Ranking',
             Icons.workspace_premium_rounded,
-            const [Color(0xFF9C6819), Color(0xFF3A1600)],
+            const [
+              Color(0xFF9C6819),
+              Color(0xFF3A1600),
+            ],
             _showRanking,
           ),
           _featureCard(
             'CP',
             Icons.favorite_rounded,
-            const [Color(0xFFE21B9A), Color(0xFF5A064B)],
+            const [
+              Color(0xFFE21B9A),
+              Color(0xFF5A064B),
+            ],
             () => _showFeature('CP'),
           ),
           _featureCard(
             'Family',
             Icons.shield_rounded,
-            const [Color(0xFF168E49), Color(0xFF06381E)],
+            const [
+              Color(0xFF168E49),
+              Color(0xFF06381E),
+            ],
             () => _showFeature('Family'),
           ),
         ],
@@ -609,7 +725,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _featureCard(
-      String title, IconData icon, List<Color> colors, VoidCallback onTap) {
+    String title,
+    IconData icon,
+    List<Color> colors,
+    VoidCallback onTap,
+  ) {
     return Expanded(
       child: InkWell(
         onTap: onTap,
@@ -620,21 +740,28 @@ class _HomeScreenState extends State<HomeScreen> {
             borderRadius: BorderRadius.circular(13),
             border: Border.all(color: gold, width: 2),
             gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: colors),
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: colors,
+            ),
             boxShadow: const [
-              BoxShadow(color: Color(0x887A20B5), blurRadius: 6)
+              BoxShadow(
+                color: Color(0x887A20B5),
+                blurRadius: 6,
+              ),
             ],
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(title,
-                  style: const TextStyle(
-                      color: Color(0xFFFFEAA2),
-                      fontWeight: FontWeight.w900,
-                      fontSize: 13)),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Color(0xFFFFEAA2),
+                  fontWeight: FontWeight.w900,
+                  fontSize: 13,
+                ),
+              ),
               const SizedBox(height: 3),
               Icon(icon, color: gold, size: 39),
             ],
@@ -644,38 +771,49 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-
   Widget _buildRoomGrid() {
     if (_loading) {
       return const Padding(
         padding: EdgeInsets.all(35),
-        child: Center(child: CircularProgressIndicator(color: gold)),
+        child: Center(
+          child: CircularProgressIndicator(color: gold),
+        ),
       );
     }
+
     if (_error != null) {
       return Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            Text('Could not load rooms: $_error',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white)),
+            Text(
+              'Could not load rooms: $_error',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white),
+            ),
             const SizedBox(height: 8),
             OutlinedButton(
-                onPressed: _loadRooms, child: const Text('Try Again')),
+              onPressed: _loadRooms,
+              child: const Text('Try Again'),
+            ),
           ],
         ),
       );
     }
 
     final rooms = _visibleRooms;
+
     if (rooms.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(28),
         child: Center(
-          child: Text('No live rooms available.',
-              style: TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.w700)),
+          child: Text(
+            'No live rooms available.',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
       );
     }
@@ -692,7 +830,9 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisSpacing: 8,
           childAspectRatio: 0.83,
         ),
-        itemBuilder: (context, index) => _roomCard(rooms[index], index),
+        itemBuilder: (context, index) {
+          return _roomCard(rooms[index], index);
+        },
       ),
     );
   }
@@ -700,11 +840,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _roomCard(LiveRoom room, int index) {
     final userId = Supabase.instance.client.auth.currentUser?.id;
     final isHost = room.ownerId == userId;
+
     final frameColors = [
       const Color(0xFFFFD64F),
       const Color(0xFFB9D9FF),
       const Color(0xFFFF9BC8),
     ];
+
     return InkWell(
       onTap: () => _enterRoom(room, isHost: isHost),
       borderRadius: BorderRadius.circular(15),
@@ -712,11 +854,21 @@ class _HomeScreenState extends State<HomeScreen> {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: frameColors[index % 3], width: 2),
+          border: Border.all(
+            color: frameColors[index % 3],
+            width: 2,
+          ),
           gradient: const LinearGradient(
-              colors: [Color(0xFF230039), Color(0xFF6E16A0)]),
+            colors: [
+              Color(0xFF230039),
+              Color(0xFF6E16A0),
+            ],
+          ),
           boxShadow: const [
-            BoxShadow(color: Color(0x886A0A9D), blurRadius: 6)
+            BoxShadow(
+              color: Color(0x886A0A9D),
+              blurRadius: 6,
+            ),
           ],
         ),
         child: Stack(
@@ -727,8 +879,9 @@ class _HomeScreenState extends State<HomeScreen> {
               Image.network(
                 room.coverImageUrl!,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) =>
-                    const ColoredBox(color: deep),
+                errorBuilder: (_, __, ___) {
+                  return const ColoredBox(color: deep);
+                },
               )
             else
               const ColoredBox(color: deep),
@@ -740,7 +893,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   colors: [
                     Color(0x18000000),
                     Colors.transparent,
-                    Color(0xEE21002F)
+                    Color(0xEE21002F),
                   ],
                   stops: [0, 0.48, 1],
                 ),
@@ -750,34 +903,48 @@ class _HomeScreenState extends State<HomeScreen> {
               left: 7,
               top: 7,
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 7,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: red,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: gold, width: 0.8),
+                  border: Border.all(
+                    color: gold,
+                    width: 0.8,
+                  ),
                 ),
-                child: const Text('● LIVE',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 8)),
+                child: const Text(
+                  '● LIVE',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 8,
+                  ),
+                ),
               ),
             ),
             Positioned(
               right: 7,
               top: 7,
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 7,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                    color: Colors.black54,
-                    borderRadius: BorderRadius.circular(12)),
-                child: Text('♟ ${room.viewerCount}',
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 10)),
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '♟ ${room.viewerCount}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 10,
+                  ),
+                ),
               ),
             ),
             Positioned(
@@ -790,26 +957,35 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: const Color(0xD51B0030),
                   borderRadius: BorderRadius.circular(9),
                   border: Border.all(
-                      color: gold.withValues(alpha: 0.7), width: 0.8),
+                    color: gold.withValues(alpha: 0.7),
+                    width: 0.8,
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(room.roomName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 11)),
-                    const SizedBox(height: 2),
                     Text(
-                      room.category.isEmpty ? "Let's chat!" : room.category,
+                      room.roomName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          color: Colors.white70, fontSize: 9),
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 11,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      room.category.isEmpty
+                          ? "Let's chat!"
+                          : room.category,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 9,
+                      ),
                     ),
                   ],
                 ),
@@ -825,17 +1001,30 @@ class _HomeScreenState extends State<HomeScreen> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(9),
                   gradient: const LinearGradient(
-                      colors: [Color(0xFFFFE78A), Color(0xFF9D4A00)]),
-                  border: Border.all(color: Colors.white, width: 1),
+                    colors: [
+                      Color(0xFFFFE78A),
+                      Color(0xFF9D4A00),
+                    ],
+                  ),
+                  border: Border.all(
+                    color: Colors.white,
+                    width: 1,
+                  ),
                   boxShadow: const [
-                    BoxShadow(color: Color(0xAAFFD45A), blurRadius: 5)
+                    BoxShadow(
+                      color: Color(0xAAFFD45A),
+                      blurRadius: 5,
+                    ),
                   ],
                 ),
-                child: Text('${index + 1}',
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 19)),
+                child: Text(
+                  '${index + 1}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 19,
+                  ),
+                ),
               ),
             ),
           ],
@@ -847,30 +1036,55 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildMiniVoiceBar() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 9,
+        vertical: 4,
+      ),
       decoration: const BoxDecoration(
         color: deep,
-        border: Border(top: BorderSide(color: gold, width: 1)),
+        border: Border(
+          top: BorderSide(
+            color: gold,
+            width: 1,
+          ),
+        ),
       ),
       child: Row(
         children: [
-          const Icon(Icons.graphic_eq_rounded, color: gold),
+          const Icon(
+            Icons.graphic_eq_rounded,
+            color: gold,
+          ),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(widget.miniVoiceRoomName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.w700)),
+            child: Text(
+              widget.miniVoiceRoomName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
           if (widget.onMiniVoiceReturn != null)
             IconButton(
-                onPressed: widget.onMiniVoiceReturn,
-                icon: const Icon(Icons.open_in_full, color: gold)),
+              onPressed: widget.onMiniVoiceReturn,
+              icon: const Icon(
+                Icons.open_in_full,
+                color: gold,
+              ),
+            ),
           if (widget.onMiniVoiceExit != null)
             IconButton(
-                onPressed: () async => widget.onMiniVoiceExit!.call(),
-                icon: const Icon(Icons.close_rounded, color: Colors.white)),
+              onPressed: () async {
+                await widget.onMiniVoiceExit!.call();
+              },
+              icon: const Icon(
+                Icons.close_rounded,
+                color: Colors.white,
+              ),
+            ),
         ],
       ),
     );
