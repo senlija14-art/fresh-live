@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -14,7 +16,7 @@ class RoomScreen extends StatefulWidget {
     super.key,
     required this.roomId,
     this.roomName = 'Fresh Live',
-    this.seatCount = 12,
+    this.seatCount = 10,
     this.isHost = false,
   });
 
@@ -25,11 +27,9 @@ class RoomScreen extends StatefulWidget {
 class _RoomScreenState extends State<RoomScreen> {
   static const int _zegoAppId = 169319773;
   static const String _tokenFunctionName = 'zego-room-token';
-
-  static const Color _purpleTop = Color(0xFF180027);
-  static const Color _purpleMid = Color(0xFF39005E);
-  static const Color _purpleBottom = Color(0xFF210039);
-  static const Color _gold = Color(0xFFFFD66B);
+  static const Color _gold = Color(0xFFFFD76A);
+  static const Color _navy = Color(0xFF101D3A);
+  static const Color _purple = Color(0xFF392052);
 
   final SupabaseClient _supabase = Supabase.instance.client;
   final ValueNotifier<Map<String, String>> _avatarUrls =
@@ -38,12 +38,15 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _loading = true;
   bool _leaving = false;
   bool _roomJoined = false;
+  bool _isHost = false;
   String? _error;
   String _userName = 'Fresh Live User';
   String _zegoToken = '';
   String _zegoUserId = '';
-  bool _isHost = false;
+  String _photoUrl = '';
+  String _publicId = '';
   int _memberCount = 0;
+  int _selectedTab = 0;
 
   @override
   void initState() {
@@ -61,9 +64,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
       final permission = await Permission.microphone.request();
       if (!permission.isGranted) {
-        throw Exception(
-          'Microphone permission is required to speak in the room.',
-        );
+        throw Exception('Microphone permission is required to speak.');
       }
 
       final profile = await _supabase
@@ -72,14 +73,14 @@ class _RoomScreenState extends State<RoomScreen> {
           .eq('id', user.id)
           .maybeSingle();
 
-      final displayName = profile?['display_name']?.toString().trim() ?? '';
-      _userName = displayName.isNotEmpty ? displayName : 'Fresh Live User';
-
-      final photoUrl = profile?['photo_url']?.toString() ?? '';
-      if (photoUrl.trim().isNotEmpty) {
+      final name = profile?['display_name']?.toString().trim() ?? '';
+      _userName = name.isEmpty ? 'Fresh Live User' : name;
+      _photoUrl = profile?['photo_url']?.toString() ?? '';
+      _publicId = '';
+      if (_photoUrl.isNotEmpty) {
         _avatarUrls.value = {
           ..._avatarUrls.value,
-          user.id.replaceAll('-', '_'): photoUrl,
+          user.id.replaceAll('-', '_'): _photoUrl,
         };
       }
 
@@ -88,7 +89,6 @@ class _RoomScreenState extends State<RoomScreen> {
           .select('owner_id, seat_count')
           .eq('room_id', widget.roomId)
           .maybeSingle();
-
       if (room == null) throw Exception('Room not found.');
       _isHost = widget.isHost || room['owner_id']?.toString() == user.id;
 
@@ -100,46 +100,41 @@ class _RoomScreenState extends State<RoomScreen> {
           'user_name': _userName,
         },
       );
-
       if (response.status != 200 || response.data == null) {
         throw Exception('Could not get voice room token.');
       }
 
       final data = Map<String, dynamic>.from(response.data);
-      final returnedAppId = int.tryParse(
+      final appId = int.tryParse(
         data['app_id']?.toString() ?? data['appId']?.toString() ?? '',
       );
-
-      if (returnedAppId != _zegoAppId) {
+      if (appId != _zegoAppId) {
         throw Exception('ZEGOCLOUD App ID does not match.');
       }
-
       final returnedRoomId = data['room_id']?.toString();
       if (returnedRoomId != null && returnedRoomId != widget.roomId) {
         throw Exception('ZEGOCLOUD room ID does not match.');
       }
-
       final token = (
         data['token'] ?? data['zego_token'] ?? data['zegoToken']
       )?.toString();
-
       if (token == null || !token.startsWith('04')) {
         throw Exception('Invalid ZEGOCLOUD token.');
       }
 
       _zegoToken = token;
-      _zegoUserId =
-          data['user_id']?.toString().trim().isNotEmpty == true
-              ? data['user_id'].toString()
-              : user.id.replaceAll('-', '_');
+      final returnedUserId = data['user_id']?.toString().trim() ?? '';
+      _zegoUserId = returnedUserId.isNotEmpty
+          ? returnedUserId
+          : user.id.replaceAll('-', '_');
 
       await _supabase.rpc(
         'join_live_room',
         params: {'p_room_id': widget.roomId},
       );
       _roomJoined = true;
-
       await _refreshMemberCount();
+
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -156,37 +151,33 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> _refreshMemberCount() async {
     try {
-      final result = await _supabase
+      final rows = await _supabase
           .from('live_room_members')
           .select('user_id')
           .eq('room_id', widget.roomId);
-      if (!mounted) return;
-      setState(() => _memberCount = result.length);
+      if (mounted) setState(() => _memberCount = rows.length);
     } catch (e) {
-      debugPrint('Member count loading error: $e');
+      debugPrint('Room member count error: $e');
     }
   }
 
-  Future<void> _loadSeatAvatars(
-    Map<int, ZegoUIKitUser> takenSeats,
-  ) async {
-    final zegoIds = takenSeats.values
-        .map((user) => user.id)
+  Future<void> _loadSeatAvatars(Map<int, ZegoUIKitUser> takenSeats) async {
+    final ids = takenSeats.values
+        .map((u) => u.id)
         .where((id) => id.isNotEmpty)
+        .map((id) => id.replaceAll('_', '-'))
         .toSet()
         .toList();
-    if (zegoIds.isEmpty) return;
+    if (ids.isEmpty) return;
 
-    final profileIds = zegoIds.map((id) => id.replaceAll('_', '-')).toList();
     try {
-      final result = await _supabase
+      final rows = await _supabase
           .from('profiles')
           .select('id, photo_url')
-          .inFilter('id', profileIds);
+          .inFilter('id', ids);
       if (!mounted) return;
-
       final updated = Map<String, String>.from(_avatarUrls.value);
-      for (final row in result) {
+      for (final row in rows) {
         final id = row['id']?.toString() ?? '';
         final photo = row['photo_url']?.toString() ?? '';
         if (id.isEmpty) continue;
@@ -213,19 +204,16 @@ class _RoomScreenState extends State<RoomScreen> {
     return ValueListenableBuilder<Map<String, String>>(
       valueListenable: _avatarUrls,
       builder: (context, avatars, child) {
-        final photoUrl = avatars[user.id];
-        if (photoUrl == null || photoUrl.trim().isEmpty) {
-          return _defaultAvatar(size, user.name);
-        }
+        final url = avatars[user.id];
+        if (url == null || url.isEmpty) return _defaultAvatar(size, user.name);
         return ClipOval(
           child: SizedBox(
             width: size.width,
             height: size.height,
             child: Image.network(
-              photoUrl,
+              url,
               fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) =>
-                  _defaultAvatar(size, user.name),
+              errorBuilder: (_, __, ___) => _defaultAvatar(size, user.name),
             ),
           ),
         );
@@ -234,25 +222,52 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Widget _defaultAvatar(Size size, String name) {
-    final initial = name.trim().isNotEmpty
-        ? name.trim()[0].toUpperCase()
-        : '?';
     return Container(
       width: size.width,
       height: size.height,
       decoration: const BoxDecoration(
         shape: BoxShape.circle,
-        color: Color(0xFF603A91),
+        gradient: LinearGradient(
+          colors: [Color(0xFF1C633D), Color(0xFFB98A25)],
+        ),
       ),
       alignment: Alignment.center,
       child: Text(
-        initial,
+        name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase(),
         style: TextStyle(
           color: Colors.white,
-          fontSize: size.width * 0.42,
+          fontSize: size.width * .42,
           fontWeight: FontWeight.bold,
         ),
       ),
+    );
+  }
+
+  Widget? _buildSeatBackground(
+    BuildContext context,
+    Size size,
+    ZegoUIKitUser? user,
+    Map<String, dynamic> extraInfo,
+  ) {
+    return Container(
+      width: size.width,
+      height: size.height,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: const LinearGradient(
+          colors: [Color(0xFFFFEBA8), Color(0xFFB47A1D), Color(0xFF56340B)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(color: _gold, width: 1.8),
+        boxShadow: const [
+          BoxShadow(color: Color(0x665D451B), blurRadius: 7, spreadRadius: 1),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: user == null
+          ? const Icon(Icons.chair_alt_rounded, color: Color(0xFF6B4311), size: 29)
+          : null,
     );
   }
 
@@ -267,17 +282,17 @@ class _RoomScreenState extends State<RoomScreen> {
       top: 0,
       right: 0,
       child: Container(
-        width: 21,
-        height: 21,
+        width: 19,
+        height: 19,
         decoration: BoxDecoration(
-          color: const Color(0xFF21102E),
+          color: const Color(0xFF111A35),
           shape: BoxShape.circle,
-          border: Border.all(color: _gold, width: 1),
+          border: Border.all(color: _gold, width: 1.2),
         ),
         alignment: Alignment.center,
         child: SizedBox(
-          width: 16,
-          height: 16,
+          width: 14,
+          height: 14,
           child: ZegoMicrophoneStateIcon(targetUser: user),
         ),
       ),
@@ -285,21 +300,21 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   List<ZegoLiveAudioRoomLayoutRowConfig> _makeRows() {
-    const allowedSeats = [10, 12, 15, 20, 30];
-    final count = allowedSeats.contains(widget.seatCount)
+    final count = [10, 12, 15, 20, 30].contains(widget.seatCount)
         ? widget.seatCount
-        : 12;
+        : 10;
     final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
     var remaining = count;
     while (remaining > 0) {
-      final rowCount = remaining >= 5 ? 5 : remaining;
+      final inRow = math.min(5, remaining);
       rows.add(
         ZegoLiveAudioRoomLayoutRowConfig(
-          count: rowCount,
+          count: inRow,
+          seatSpacing: 5,
           alignment: ZegoLiveAudioRoomLayoutAlignment.spaceAround,
         ),
       );
-      remaining -= rowCount;
+      remaining -= inRow;
     }
     return rows;
   }
@@ -323,10 +338,10 @@ class _RoomScreenState extends State<RoomScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
-  void _showRoomInfo() {
+  void _showInfo() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF2B0644),
+      backgroundColor: const Color(0xFF111C37),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -337,20 +352,14 @@ class _RoomScreenState extends State<RoomScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'ROOM INFORMATION',
-                style: TextStyle(
-                  color: _gold,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 16,
-                ),
-              ),
+              const Text('ROOM INFORMATION',
+                  style: TextStyle(color: _gold, fontWeight: FontWeight.bold)),
               const SizedBox(height: 14),
               _infoLine('Room', widget.roomName),
               _infoLine('Room ID', widget.roomId),
               _infoLine('Members', '$_memberCount'),
               _infoLine('Voice seats', '${widget.seatCount}'),
-              _infoLine('Your role', _isHost ? 'Host' : 'Member'),
+              _infoLine('Role', _isHost ? 'Host' : 'Member'),
             ],
           ),
         ),
@@ -358,97 +367,271 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget _infoLine(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 95,
-            child: Text(label, style: const TextStyle(color: Colors.white60)),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
+  Widget _infoLine(String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 100,
+              child: Text(label, style: const TextStyle(color: Colors.white60)),
             ),
+            Expanded(
+              child: Text(value,
+                  style: const TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ),
+      );
+
+  void _showAction(String title, String message) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF111C37),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title,
+                  style: const TextStyle(
+                      color: _gold, fontSize: 17, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              Text(message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70)),
+              const SizedBox(height: 12),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _roomHeader() {
+  Widget _profilePill() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 5, 8, 9),
+      padding: const EdgeInsets.fromLTRB(5, 4, 12, 4),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF2B0644), Color(0xFF4B087A)],
-        ),
-        border: Border(
-          bottom: BorderSide(color: _gold.withValues(alpha: 0.55)),
-        ),
+        color: const Color(0xCC07152E),
+        borderRadius: BorderRadius.circular(28),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            onPressed: _exitRoom,
-            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-            tooltip: 'Leave room',
+          CircleAvatar(
+            radius: 23,
+            backgroundColor: const Color(0xFF37643D),
+            backgroundImage: _photoUrl.isNotEmpty ? NetworkImage(_photoUrl) : null,
+            child: _photoUrl.isEmpty
+                ? const Icon(Icons.person, color: Colors.white, size: 25)
+                : null,
           ),
-          Expanded(
+          const SizedBox(width: 8),
+          Flexible(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  widget.roomName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _gold,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                  ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 175),
+                  child: Text(_userName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold)),
                 ),
-                const SizedBox(height: 2),
                 Text(
-                  'ID: ${widget.roomId}  •  $_memberCount members',
+                  'ID:${_publicId.isEmpty ? widget.roomId : _publicId}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 9,
-                  ),
+                  style: const TextStyle(color: Colors.white70, fontSize: 10),
                 ),
               ],
             ),
           ),
-          IconButton(
-            onPressed: _showRoomInfo,
-            icon: const Icon(Icons.info_outline_rounded, color: _gold),
-            tooltip: 'Room information',
-          ),
-          if (_isHost)
-            IconButton(
-              onPressed: _showRoomInfo,
-              icon: const Icon(Icons.settings_rounded, color: _gold),
-              tooltip: 'Room settings',
-            ),
         ],
       ),
     );
   }
 
+  Widget _topHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 7, 12, 3),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: _profilePill()),
+              IconButton(
+                onPressed: () => _showAction('Share room', 'Room sharing will be connected to the app share service.'),
+                icon: const Icon(Icons.share_outlined, color: Colors.white, size: 29),
+              ),
+              IconButton(
+                onPressed: _exitRoom,
+                icon: const Icon(Icons.power_settings_new, color: Colors.white, size: 30),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xCC07152E),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.emoji_events, color: _gold, size: 24),
+                    SizedBox(width: 5),
+                    Text('0', style: TextStyle(color: Colors.white, fontSize: 14)),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              CircleAvatar(
+                radius: 17,
+                backgroundColor: const Color(0xFF205B37),
+                backgroundImage: _photoUrl.isNotEmpty ? NetworkImage(_photoUrl) : null,
+                child: _photoUrl.isEmpty
+                    ? const Icon(Icons.person, color: Colors.white, size: 18)
+                    : null,
+              ),
+              const SizedBox(width: 7),
+              Container(
+                width: 37,
+                height: 37,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFF23552C),
+                  border: Border.all(color: _gold, width: 1.5),
+                ),
+                child: const Text('1',
+                    style: TextStyle(color: _gold, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabsAndWelcome() {
+    const labels = ['All', 'Chat', 'Gifts', 'Notify'];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: List.generate(labels.length, (i) {
+              final selected = _selectedTab == i;
+              return GestureDetector(
+                onTap: () {
+                  setState(() => _selectedTab = i);
+                  if (i == 1) {
+                    _showAction('Room chat', 'Room-wide chat needs the room_messages database connection.');
+                  } else if (i == 2) {
+                    _showAction('Gifts', 'Gift catalogue and send transaction need the room gift backend connection.');
+                  } else if (i == 3) {
+                    _showAction('Notifications', 'Room notifications will appear here when enabled.');
+                  }
+                },
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 23, top: 8, bottom: 8),
+                  child: Column(
+                    children: [
+                      Text(labels[i],
+                          style: TextStyle(
+                            color: selected ? const Color(0xFFFFE56B) : Colors.white,
+                            fontSize: 17,
+                            fontWeight: selected ? FontWeight.bold : FontWeight.w400,
+                          )),
+                      const SizedBox(height: 5),
+                      Container(
+                        width: selected ? 22 : 0,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFE56B),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+            decoration: BoxDecoration(
+              color: const Color(0xCC071323),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              'Welcome to Fresh Live. Please respect each other and talk politely.',
+              style: TextStyle(color: Color(0xFFFFF1A5), fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sideShortcuts() {
+    return Positioned(
+      right: 7,
+      bottom: 95,
+      child: Column(
+        children: [
+          _sideButton(Icons.music_note, 'Music', () => _showAction('Music', 'Room music player connection is not configured in this screen.')),
+          const SizedBox(height: 15),
+          _sideButton(Icons.directions_car, 'Cars', () => _showAction('Cars', 'Your owned car effects will be shown here after inventory is connected.')),
+          const SizedBox(height: 15),
+          _sideButton(Icons.sports_esports, 'Games', () => _showAction('Games', 'Room games will open here.')),
+        ],
+      ),
+    );
+  }
+
+  Widget _sideButton(IconData icon, String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(15),
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: const Color(0xBB102044),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: _gold.withValues(alpha: .8)),
+        ),
+        child: Icon(icon, color: _gold, size: 27),
+      ),
+    );
+  }
+
+  Widget _loadingScreen() => const Scaffold(
+        backgroundColor: _navy,
+        body: Center(child: CircularProgressIndicator(color: _gold)),
+      );
+
   Widget _errorScreen() {
     return Scaffold(
-      backgroundColor: _purpleBottom,
+      backgroundColor: _navy,
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [_purpleTop, _purpleMid, _purpleBottom],
+            colors: [_navy, _purple, Color(0xFF241A40)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
@@ -459,23 +642,13 @@ class _RoomScreenState extends State<RoomScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
-                  Icons.error_outline_rounded,
-                  color: Colors.redAccent,
-                  size: 42,
-                ),
+                const Icon(Icons.error_outline, color: Colors.redAccent, size: 42),
                 const SizedBox(height: 12),
-                Text(
-                  _error ?? 'Something went wrong.',
-                  style: const TextStyle(color: Colors.white),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 20),
+                Text(_error ?? 'Something went wrong.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white)),
+                const SizedBox(height: 18),
                 FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF9200D8),
-                    foregroundColor: Colors.white,
-                  ),
                   onPressed: () {
                     setState(() {
                       _loading = true;
@@ -489,10 +662,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
                 TextButton(
                   onPressed: () => Navigator.of(context).maybePop(),
-                  child: const Text(
-                    'GO BACK',
-                    style: TextStyle(color: _gold),
-                  ),
+                  child: const Text('GO BACK', style: TextStyle(color: _gold)),
                 ),
               ],
             ),
@@ -511,38 +681,25 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return Scaffold(
-        backgroundColor: _purpleBottom,
-        body: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [_purpleTop, _purpleMid, _purpleBottom],
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-            ),
-          ),
-          child: const Center(
-            child: CircularProgressIndicator(color: _gold),
-          ),
-        ),
-      );
-    }
-
+    if (_loading) return _loadingScreen();
     if (_error != null) return _errorScreen();
 
     final config = _isHost
         ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
         : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
 
+    config.background = const _FreshRoomBackground();
     config.seat.hostIndexes = [0];
     config.seat.closeWhenJoining = false;
     config.seat.showSoundWaveInAudioMode = false;
     config.seat.layout.rowConfigs = _makeRows();
-    config.seat.layout.rowSpacing = 18;
+    config.seat.layout.rowSpacing = 19;
     config.seat.avatarBuilder = _buildSeatAvatar;
+    config.seat.backgroundBuilder = _buildSeatBackground;
     config.seat.keepOriginalForeground = true;
     config.seat.foregroundBuilder = _buildSeatForeground;
+    config.bottomMenuBar.visible = true;
+    config.bottomMenuBar.showInRoomMessageButton = true;
 
     return PopScope(
       canPop: false,
@@ -550,41 +707,79 @@ class _RoomScreenState extends State<RoomScreen> {
         if (!didPop) _exitRoom();
       },
       child: Scaffold(
-        backgroundColor: _purpleBottom,
-        body: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [_purpleTop, _purpleMid, _purpleBottom],
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-            ),
-          ),
-          child: SafeArea(
-            child: Column(
-              children: [
-                _roomHeader(),
-                Expanded(
-                  child: ZegoUIKitPrebuiltLiveAudioRoom(
-                    appID: _zegoAppId,
-                    token: _zegoToken,
-                    userID: _zegoUserId,
-                    userName: _userName,
-                    roomID: widget.roomId,
-                    config: config,
-                    events: ZegoUIKitPrebuiltLiveAudioRoomEvents(
-                      seat: ZegoLiveAudioRoomSeatEvents(
-                        onChanged: (takenSeats, untakenSeats) {
-                          _loadSeatAvatars(takenSeats);
-                        },
+        backgroundColor: _navy,
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Column(
+                children: [
+                  _topHeader(),
+                  _tabsAndWelcome(),
+                  Expanded(
+                    child: ZegoUIKitPrebuiltLiveAudioRoom(
+                      appID: _zegoAppId,
+                      token: _zegoToken,
+                      userID: _zegoUserId,
+                      userName: _userName,
+                      roomID: widget.roomId,
+                      config: config,
+                      events: ZegoUIKitPrebuiltLiveAudioRoomEvents(
+                        seat: ZegoLiveAudioRoomSeatEvents(
+                          onChanged: (takenSeats, untakenSeats) {
+                            _loadSeatAvatars(takenSeats);
+                          },
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+              _sideShortcuts(),
+            ],
           ),
         ),
       ),
     );
   }
+}
+
+class _FreshRoomBackground extends StatelessWidget {
+  const _FreshRoomBackground();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      foregroundPainter: _StarPainter(),
+      child: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              Color(0xFF101D3A),
+              Color(0xFF18294B),
+              Color(0xFF39234F),
+              Color(0xFF151D3A),
+            ],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StarPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = const Color(0x668FC7F2);
+    for (int i = 0; i < 45; i++) {
+      final x = (i * 73.7) % size.width;
+      final y = (i * 113.9) % size.height;
+      final radius = 0.8 + (i % 3) * 0.65;
+      canvas.drawCircle(Offset(x, y), radius, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
