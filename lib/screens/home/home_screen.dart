@@ -302,8 +302,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 9),
                       _buildFeatureCards(),
                       const SizedBox(height: 11),
-                      _buildTopRoom(),
-                      const SizedBox(height: 9),
                       _buildRoomGrid(),
                     ],
                   ),
@@ -443,10 +441,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildContactBanner() {
     return InkWell(
-      onTap: () => _showFeature('Contact Us'),
+      onTap: () => _showFeature('Weekly Star'),
       borderRadius: BorderRadius.circular(17),
       child: Container(
-        height: 116,
+        height: 122,
         margin: const EdgeInsets.symmetric(horizontal: 10),
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
@@ -455,84 +453,126 @@ class _HomeScreenState extends State<HomeScreen> {
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF270044), Color(0xFF8E0CCB), Color(0xFF3A005C)],
+            colors: [
+              Color(0xFF16003B),
+              Color(0xFF4B16A0),
+              Color(0xFF9A43D8),
+              Color(0xFF26004E),
+            ],
           ),
           boxShadow: const [
-            BoxShadow(color: Color(0xAAE35BFF), blurRadius: 10)
+            BoxShadow(
+              color: Color(0xCCB45CFF),
+              blurRadius: 16,
+              spreadRadius: 1,
+            ),
+            BoxShadow(
+              color: Color(0x99FFD66B),
+              blurRadius: 5,
+            ),
           ],
         ),
         child: Stack(
           children: [
-            const Positioned(
-              left: 10,
-              top: 8,
-              child: Icon(Icons.auto_awesome,
-                  color: Color(0xFFFFF0B5), size: 18),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: Alignment.center,
+                    radius: 1.15,
+                    colors: [
+                      const Color(0x66E8B8FF),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
             ),
             const Positioned(
-              right: 12,
-              top: 8,
-              child: Icon(Icons.star, color: Color(0xFFFFE28B), size: 15),
+              left: 15,
+              top: 12,
+              child: Icon(
+                Icons.auto_awesome,
+                color: Color(0xFFFFF0B5),
+                size: 20,
+              ),
             ),
-            Positioned(
-              left: 13,
-              top: 20,
+            const Positioned(
+              right: 18,
+              top: 10,
+              child: Icon(
+                Icons.star_rounded,
+                color: Color(0xFFFFE28B),
+                size: 25,
+              ),
+            ),
+            const Positioned(
+              left: 24,
               bottom: 12,
-              child: Row(
+              child: Icon(
+                Icons.stars_rounded,
+                color: Color(0xFFFFE28B),
+                size: 30,
+              ),
+            ),
+            const Positioned(
+              right: 24,
+              bottom: 10,
+              child: Icon(
+                Icons.workspace_premium_rounded,
+                color: Color(0xFFFFE28B),
+                size: 34,
+              ),
+            ),
+            Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const Text(
-                    'Contact\nUs',
+                    'Weekly',
                     style: TextStyle(
-                      color: Color(0xFFFFD66B),
-                      fontSize: 31,
+                      color: Colors.white,
+                      fontSize: 37,
                       height: 0.95,
                       fontWeight: FontWeight.w900,
                       fontStyle: FontStyle.italic,
+                      letterSpacing: 1.2,
                       shadows: [
                         Shadow(
-                            color: Colors.black,
-                            blurRadius: 5,
-                            offset: Offset(2, 3)),
-                        Shadow(color: Color(0xFFFFE6A0), blurRadius: 7),
+                          color: Colors.black87,
+                          blurRadius: 5,
+                          offset: Offset(2, 3),
+                        ),
+                        Shadow(
+                          color: Color(0xFFFFE7A0),
+                          blurRadius: 12,
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 5),
-                  Container(
-                    width: 27,
-                    height: 27,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: gold, width: 1.5),
+                  const Text(
+                    'STAR',
+                    style: TextStyle(
+                      color: Color(0xFFFFE6A0),
+                      fontSize: 31,
+                      height: 0.98,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 5,
+                      shadows: [
+                        Shadow(
+                          color: Colors.black87,
+                          blurRadius: 5,
+                          offset: Offset(2, 3),
+                        ),
+                        Shadow(
+                          color: Color(0xFFFFD45A),
+                          blurRadius: 10,
+                        ),
+                      ],
                     ),
-                    child: const Icon(Icons.arrow_forward,
-                        color: gold, size: 17),
                   ),
                 ],
               ),
-            ),
-            Positioned(
-              right: 9,
-              bottom: 7,
-              child: Container(
-                width: 112,
-                height: 95,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(48),
-                  gradient: const RadialGradient(
-                    colors: [Color(0xFFFFD77C), Color(0xFF9B32D1)],
-                  ),
-                  border: Border.all(color: gold, width: 2),
-                ),
-                child: const Icon(Icons.workspace_premium_rounded,
-                    color: Color(0xFFFFF0B5), size: 64),
-              ),
-            ),
-            const Positioned(
-              right: 111,
-              bottom: 14,
-              child: Icon(Icons.auto_awesome,
-                  color: Color(0xFFFFD66B), size: 30),
             ),
           ],
         ),
@@ -604,117 +644,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildTopRoom() {
-    final topRoom = _visibleRooms.isEmpty ? null : _visibleRooms.first;
-    final image = topRoom?.coverImageUrl;
-    return Container(
-      height: 142,
-      margin: const EdgeInsets.symmetric(horizontal: 10),
-      padding: const EdgeInsets.fromLTRB(9, 8, 9, 7),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(19),
-        border: Border.all(color: gold, width: 2.5),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF2A0048), Color(0xFF7200A6), Color(0xFF28003F)],
-        ),
-        boxShadow: const [
-          BoxShadow(color: Color(0xAAE35BFF), blurRadius: 8)
-        ],
-      ),
-      child: Column(
-        children: [
-          const Text(
-            '✦  TOP 1 LIVE ROOM  ✦',
-            style: TextStyle(
-                color: Color(0xFFFFE69A),
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 1),
-          ),
-          const SizedBox(height: 5),
-          Expanded(
-            child: InkWell(
-              onTap: topRoom == null
-                  ? _showRanking
-                  : () => _enterRoom(
-                        topRoom,
-                        isHost: topRoom.ownerId ==
-                            Supabase.instance.client.auth.currentUser?.id,
-                      ),
-              borderRadius: BorderRadius.circular(12),
-              child: Row(
-                children: [
-                  const SizedBox(width: 5),
-                  Container(
-                    width: 75,
-                    height: 75,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: gold, width: 3),
-                      boxShadow: const [
-                        BoxShadow(color: Color(0xFFFFD45A), blurRadius: 8)
-                      ],
-                    ),
-                    child: CircleAvatar(
-                      backgroundColor: deep,
-                      backgroundImage:
-                          image != null && image.isNotEmpty
-                              ? NetworkImage(image)
-                              : null,
-                      child: image == null || image.isEmpty
-                          ? const Icon(Icons.person, color: gold, size: 39)
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Container(
-                      height: 75,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: gold, width: 2),
-                        gradient: const LinearGradient(
-                            colors: [Color(0xFFFFD84E), Color(0xFFB51648)]),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Text('TOP 1',
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 25,
-                                  fontWeight: FontWeight.w900,
-                                  shadows: [
-                                    Shadow(
-                                        color: Colors.black54, blurRadius: 4)
-                                  ])),
-                          Text(
-                            topRoom?.roomName ?? 'No live room yet',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 11),
-                          ),
-                          if (topRoom != null)
-                            Text('${topRoom.viewerCount} viewers',
-                                style: const TextStyle(
-                                    color: Colors.white, fontSize: 9)),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   Widget _buildRoomGrid() {
     if (_loading) {
