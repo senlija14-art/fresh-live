@@ -27,6 +27,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool loading = true;
   String? error;
   Map<String, dynamic> profile = {};
+  String loadedPublicId = '';
 
   @override
   void initState() {
@@ -49,40 +50,55 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     try {
       final user = client.auth.currentUser;
+
       if (user == null) {
         throw Exception('Please sign in again.');
       }
 
-      final data = await client
+      Map<String, dynamic> result = {};
+
+      // Load the user's existing profile.
+      final profileData = await client
           .from('profiles')
           .select()
           .eq('user_id', user.id)
           .maybeSingle();
 
-      Map<String, dynamic> result =
-          Map<String, dynamic>.from(data ?? {});
+      if (profileData != null) {
+        result = Map<String, dynamic>.from(profileData);
+      }
 
-      // Recover the existing public ID from user_public_ids.
-      if ((result['public_id'] ?? '').toString().isEmpty) {
-        try {
-          final idData = await client
-              .from('user_public_ids')
-              .select('public_id')
-              .eq('user_id', user.id)
-              .maybeSingle();
+      // Load the original public ID independently.
+      String existingId = '';
 
-          if (idData != null) {
-            result['public_id'] = idData['public_id'];
-          }
-        } catch (_) {
-          // Keep the profile data if the ID lookup fails.
+      try {
+        final idData = await client
+            .from('user_public_ids')
+            .select('public_id')
+            .eq('user_id', user.id)
+            .maybeSingle();
+
+        if (idData != null) {
+          existingId = (idData['public_id'] ?? '').toString().trim();
         }
+      } catch (_) {
+        // Try the profile's existing public_id below.
+      }
+
+      if (existingId.isEmpty) {
+        existingId = (result['public_id'] ?? '').toString().trim();
+      }
+
+      if (existingId.isEmpty) {
+        existingId =
+            (user.userMetadata?['public_id'] ?? '').toString().trim();
       }
 
       if (!mounted) return;
 
       setState(() {
         profile = result;
+        loadedPublicId = existingId;
         loading = false;
       });
     } catch (e) {
@@ -95,28 +111,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  String get displayName =>
-      (profile['display_name'] ?? 'Fresh Live User').toString();
+  String get displayName {
+    final name = (profile['display_name'] ?? '').toString().trim();
 
-  String get publicId =>
-      (profile['public_id'] ?? '').toString();
+    if (name.isNotEmpty) return name;
+
+    final metadataName =
+        (client.auth.currentUser?.userMetadata?['display_name'] ?? '')
+            .toString()
+            .trim();
+
+    if (metadataName.isNotEmpty) return metadataName;
+
+    return 'Fresh Live User';
+  }
+
+  String get publicId => loadedPublicId;
 
   String get photoUrl =>
-      (profile['photo_url'] ?? '').toString();
+      (profile['photo_url'] ?? '').toString().trim();
 
   int get userLevel => number(profile['level']);
   int get sendingLevel => number(profile['sending_level']);
   int get receivingLevel => number(profile['receiving_level']);
 
   Future<void> copyId() async {
-    if (publicId.isEmpty) return;
+    if (publicId.isEmpty) {
+      showInfo('Public ID', 'Your Public ID is not available.');
+      return;
+    }
 
     await Clipboard.setData(ClipboardData(text: publicId));
 
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('ID copied successfully')),
+      const SnackBar(
+        content: Text('ID copied successfully'),
+      ),
     );
   }
 
@@ -137,12 +169,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
+        backgroundColor: purple,
+        title: Text(
+          title,
+          style: const TextStyle(color: gold),
+        ),
+        content: Text(
+          message,
+          style: const TextStyle(color: white),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('OK'),
+            child: const Text(
+              'OK',
+              style: TextStyle(color: gold),
+            ),
           ),
         ],
       ),
@@ -153,8 +195,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Log out'),
-        content: const Text('Are you sure you want to log out?'),
+        backgroundColor: purple,
+        title: const Text(
+          'Log out',
+          style: TextStyle(color: gold),
+        ),
+        content: const Text(
+          'Are you sure you want to log out?',
+          style: TextStyle(color: white),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -176,13 +225,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget levelBadge(String label, int value, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: 8,
+        horizontal: 7,
         vertical: 5,
       ),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.18),
+        gradient: LinearGradient(
+          colors: [
+            color.withOpacity(0.28),
+            color.withOpacity(0.10),
+          ],
+        ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(0.18),
+            blurRadius: 7,
+          ),
+        ],
       ),
       child: Text(
         '$label $value',
@@ -197,22 +257,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget profileHeader() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 30, 12, 20),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 25, 12, 20),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color(0xFF8D5A00),
-            Color(0xFF4D176A),
-            Color(0xFF26003D),
+            Color(0xFF7133A0),
+            Color(0xFF40105F),
+            Color(0xFF210039),
           ],
         ),
         border: Border.all(
-          color: gold.withOpacity(0.7),
+          color: gold.withOpacity(0.8),
           width: 1.5,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFB45CFF).withOpacity(0.22),
+            blurRadius: 18,
+            spreadRadius: 1,
+          ),
+        ],
       ),
       child: Column(
         children: [
@@ -223,8 +291,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               border: Border.all(color: gold, width: 2.5),
               boxShadow: [
                 BoxShadow(
-                  color: gold.withOpacity(0.35),
-                  blurRadius: 15,
+                  color: gold.withOpacity(0.4),
+                  blurRadius: 16,
                 ),
               ],
             ),
@@ -268,45 +336,65 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 3),
-          InkWell(
-            onTap: copyId,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text(
-                  'ID: ',
-                  style: TextStyle(
-                    color: gold,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-                Text(
-                  publicId.isEmpty ? 'Not assigned' : publicId,
-                  style: const TextStyle(
-                    color: white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 17,
-                  ),
-                ),
-                const SizedBox(width: 5),
-                const Icon(
-                  Icons.copy,
-                  color: gold,
-                  size: 15,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 13),
+          const SizedBox(height: 8),
+
+          // Public ID and all level labels stay together.
           Wrap(
             alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 6,
             runSpacing: 7,
             children: [
+              InkWell(
+                onTap: copyId,
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.20),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: gold.withOpacity(0.8),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'ID: ',
+                        style: TextStyle(
+                          color: gold,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
+                      Text(
+                        publicId.isEmpty ? 'Not available' : publicId,
+                        style: const TextStyle(
+                          color: white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      const Icon(
+                        Icons.copy,
+                        color: gold,
+                        size: 13,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               levelBadge('LV', userLevel, gold),
-              levelBadge('SEND', sendingLevel, const Color(0xFFFF72A8)),
+              levelBadge(
+                'SEND',
+                sendingLevel,
+                const Color(0xFFFF72A8),
+              ),
               levelBadge('RECEIVE', receivingLevel, aqua),
             ],
           ),
@@ -317,7 +405,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget statistics() {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.symmetric(vertical: 17),
       child: Row(
         children: [
           statItem(
@@ -344,8 +432,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Expanded(
       child: Column(
         children: [
-          Icon(icon, color: aqua, size: 20),
-          const SizedBox(height: 4),
+          Icon(icon, color: aqua, size: 21),
+          const SizedBox(height: 5),
           Text(
             value,
             style: const TextStyle(
@@ -386,6 +474,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             border: Border.all(
               color: Colors.white.withOpacity(0.45),
             ),
+            boxShadow: [
+              BoxShadow(
+                color: colors.first.withOpacity(0.25),
+                blurRadius: 10,
+              ),
+            ],
           ),
           child: Row(
             children: [
@@ -436,8 +530,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: colors.first.withOpacity(0.25),
-                    blurRadius: 7,
+                    color: colors.first.withOpacity(0.3),
+                    blurRadius: 8,
                     offset: const Offset(0, 3),
                   ),
                 ],
@@ -466,9 +560,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget shortcutGrid(
-    List<_ProfileShortcut> items,
-  ) {
+  Widget shortcutGrid(List<_ProfileShortcut> items) {
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -519,9 +611,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 22),
         children: [
           profileHeader(),
-
           statistics(),
-
           Row(
             children: [
               membershipCard(
@@ -555,9 +645,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ],
           ),
-
           const SizedBox(height: 13),
-
           sectionCard([
             _ProfileShortcut(
               'Wallet',
@@ -596,54 +684,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'Reward',
               Icons.card_giftcard,
               [Color(0xFFFF6A8C), Color(0xFFFFB34B)],
-              () => showInfo('Reward', 'Reward details are not connected yet.'),
+              () => showInfo(
+                'Reward',
+                'Reward details are not connected yet.',
+              ),
             ),
           ]),
-
           const SizedBox(height: 13),
-
           sectionCard([
             _ProfileShortcut(
               'Host Center',
               Icons.account_circle,
               [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo('Host Center', 'Host Center is not connected yet.'),
+              () => showInfo(
+                'Host Center',
+                'Host Center is not connected yet.',
+              ),
             ),
             _ProfileShortcut(
               'Family',
               Icons.people,
               [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo('Family', 'Family is not connected yet.'),
+              () => showInfo(
+                'Family',
+                'Family is not connected yet.',
+              ),
             ),
             _ProfileShortcut(
               'CP',
               Icons.favorite,
               [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo('CP', 'CP is not connected yet.'),
+              () => showInfo(
+                'CP',
+                'CP is not connected yet.',
+              ),
             ),
             _ProfileShortcut(
               'Brother and Sister',
               Icons.groups,
               [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo('Brother and Sister', 'This feature is not connected yet.'),
+              () => showInfo(
+                'Brother and Sister',
+                'This feature is not connected yet.',
+              ),
             ),
             _ProfileShortcut(
               'Invite Friend',
               Icons.person_add_alt_1,
               [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo('Invite Friend', 'Invite Friend is not connected yet.'),
+              () => showInfo(
+                'Invite Friend',
+                'Invite Friend is not connected yet.',
+              ),
             ),
             _ProfileShortcut(
               'Recruitment',
               Icons.person_add_alt,
               [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo('Recruitment', 'Recruitment is not connected yet.'),
+              () => showInfo(
+                'Recruitment',
+                'Recruitment is not connected yet.',
+              ),
             ),
             _ProfileShortcut(
               'Contact Us',
               Icons.support_agent,
               [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo('Contact Us', 'Contact Us is not connected yet.'),
+              () => showInfo(
+                'Contact Us',
+                'Contact Us is not connected yet.',
+              ),
             ),
             _ProfileShortcut(
               'Level',
@@ -660,7 +770,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'Settings',
               Icons.settings,
               [Color(0xFF00C6C8), Color(0xFF0087D4)],
-              () => showInfo('Settings', 'Settings is not connected yet.'),
+              () => showInfo(
+                'Settings',
+                'Settings is not connected yet.',
+              ),
             ),
             _ProfileShortcut(
               'Log out',
