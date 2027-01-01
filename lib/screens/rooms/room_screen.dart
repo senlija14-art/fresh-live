@@ -243,7 +243,7 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget? _buildSeatBackground(
+  Widget _buildSeatBackground(
     BuildContext context,
     Size size,
     ZegoUIKitUser? user,
