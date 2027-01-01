@@ -27,14 +27,13 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> {
-  // Updated ZEGOCLOUD App ID from Supabase Dashboard.
   static const int _appId = 169319773;
-
-  // Function slug shown in the Supabase Test panel.
   static const String _tokenFunctionName = 'super-handler';
 
   bool _loading = true;
   bool _leaving = false;
+  bool _joined = false;
+
   String? _error;
   String? _token;
 
@@ -71,9 +70,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
       final response = await client.functions.invoke(
         _tokenFunctionName,
-        body: {
-          'room_id': widget.roomId.trim(),
-        },
+        body: {'room_id': widget.roomId.trim()},
       );
 
       final data = response.data;
@@ -86,8 +83,10 @@ class _RoomScreenState extends State<RoomScreen> {
         throw Exception(data['error'].toString());
       }
 
-      if (data['token'] == null) {
-        throw Exception('ZEGOCLOUD token was not returned.');
+      final receivedToken = data['token']?.toString().trim() ?? '';
+
+      if (receivedToken.isEmpty || !receivedToken.startsWith('04')) {
+        throw Exception('The ZEGOCLOUD token is invalid.');
       }
 
       final returnedAppId = int.tryParse(
@@ -95,16 +94,7 @@ class _RoomScreenState extends State<RoomScreen> {
       );
 
       if (returnedAppId != _appId) {
-        throw Exception(
-          'ZEGOCLOUD App ID mismatch. Check ZEGO_APP_ID in Supabase.',
-        );
-      }
-
-      final receivedToken = data['token'].toString().trim();
-
-      if (receivedToken.isEmpty ||
-          !receivedToken.startsWith('04')) {
-        throw Exception('The ZEGOCLOUD token is invalid.');
+        throw Exception('ZEGOCLOUD App ID mismatch.');
       }
 
       if (!mounted) return;
@@ -153,23 +143,30 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Widget _buildRoom() {
-    final user = Supabase.instance.client.auth.currentUser!;
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser!;
+
+    final userName =
+        user.userMetadata?['display_name']?.toString() ??
+        user.userMetadata?['full_name']?.toString() ??
+        user.email ??
+        'Fresh Live User';
 
     final config = widget.isHost
         ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
         : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
 
+    // Audience can request a seat and speak through the ZEGOCLOUD
+    // built-in seat and microphone controls.
     config.seat.hostIndexes = [0];
     config.seat.layout.rowConfigs = _seatRows();
 
+    // Do not add seat movement or speaking animations.
     return ZegoUIKitPrebuiltLiveAudioRoom(
       appID: _appId,
       token: _token!,
       userID: user.id.replaceAll('-', '_'),
-      userName:
-          user.userMetadata?['display_name']?.toString() ??
-          user.email ??
-          'Fresh Live User',
+      userName: userName,
       roomID: widget.roomId,
       config: config,
     );
@@ -181,7 +178,10 @@ class _RoomScreenState extends State<RoomScreen> {
     _leaving = true;
 
     try {
-      await RoomService.instance.leaveRoom(widget.roomId);
+      if (_joined) {
+        await RoomService.instance.leaveRoom(widget.roomId);
+        _joined = false;
+      }
     } catch (_) {}
 
     if (mounted) {
@@ -191,7 +191,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   void dispose() {
-    if (!_leaving) {
+    if (!_leaving && _joined) {
       unawaited(
         RoomService.instance
             .leaveRoom(widget.roomId)
@@ -241,9 +241,7 @@ class _RoomScreenState extends State<RoomScreen> {
                         Text(
                           _error!,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                          ),
+                          style: const TextStyle(color: Colors.white),
                         ),
                         const SizedBox(height: 18),
                         FilledButton(
