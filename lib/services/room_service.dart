@@ -75,15 +75,57 @@ class RoomService {
       throw Exception('Room ID is missing.');
     }
 
-    final result = await _db
-        .from('room_members')
-        .select()
+    final members = await _db
+        .from('live_room_members')
+        .select('room_id, user_id, last_seen')
         .eq('room_id', roomId)
-        .order('joined_at');
+        .order('last_seen');
 
-    return result
-        .map<RoomMember>((item) => RoomMember.fromMap(item))
+    if (members.isEmpty) {
+      return [];
+    }
+
+    final userIds = members
+        .map((item) => item['user_id'].toString())
+        .toSet()
         .toList();
+
+    final profiles = await _db
+        .from('profiles')
+        .select('id, display_name, photo_url')
+        .inFilter('id', userIds);
+
+    final profileMap = {
+      for (final profile in profiles)
+        profile['id'].toString(): profile,
+    };
+
+    final room = await _db
+        .from('live_rooms')
+        .select('owner_id')
+        .eq('room_id', roomId)
+        .maybeSingle();
+
+    final ownerId = room?['owner_id']?.toString();
+
+    return members.map<RoomMember>((member) {
+      final userId = member['user_id'].toString();
+      final profile = profileMap[userId];
+
+      return RoomMember(
+        id: userId,
+        roomId: roomId,
+        userId: userId,
+        userName:
+            profile?['display_name']?.toString() ?? 'User',
+        userPhoto: profile?['photo_url']?.toString(),
+        role: userId == ownerId ? 'host' : 'audience',
+        joinedAt: DateTime.tryParse(
+              member['last_seen']?.toString() ?? '',
+            ) ??
+            DateTime.fromMillisecondsSinceEpoch(0),
+      );
+    }).toList();
   }
 
   Future<void> joinRoom(String roomId) async {
@@ -115,6 +157,12 @@ class RoomService {
   }
 
   Future<void> closeRoomIfEmpty(String roomId) async {
+    if (roomId.trim().isEmpty) {
+      return;
+    }
+
+    // Room closure is controlled by the database lifecycle.
+    // Do not delete a room while other members may still be inside.
     return;
   }
 }
