@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zego_uikit_prebuilt_live_audio_room/zego_uikit_prebuilt_live_audio_room.dart';
 
@@ -30,6 +31,7 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _loading = true;
   bool _leaving = false;
   String? _error;
+
   String _userName = 'Fresh Live User';
   String _zegoToken = '';
   bool _isHost = false;
@@ -50,6 +52,14 @@ class _RoomScreenState extends State<RoomScreen> {
 
       if (widget.roomId.trim().isEmpty) {
         throw Exception('Room ID is missing.');
+      }
+
+      final permission = await Permission.microphone.request();
+
+      if (!permission.isGranted) {
+        throw Exception(
+          'Microphone permission is required to speak in the room.',
+        );
       }
 
       final profile = await _supabase
@@ -147,7 +157,6 @@ class _RoomScreenState extends State<RoomScreen> {
         : 12;
 
     final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
-
     var remaining = count;
 
     while (remaining > 0) {
@@ -156,8 +165,7 @@ class _RoomScreenState extends State<RoomScreen> {
       rows.add(
         ZegoLiveAudioRoomLayoutRowConfig(
           count: rowCount,
-          alignment:
-              ZegoLiveAudioRoomLayoutAlignment.spaceAround,
+          alignment: ZegoLiveAudioRoomLayoutAlignment.spaceAround,
         ),
       );
 
@@ -179,8 +187,8 @@ class _RoomScreenState extends State<RoomScreen> {
           'p_room_id': widget.roomId,
         },
       );
-    } catch (_) {
-      // Leave request may already have been processed.
+    } catch (e) {
+      debugPrint('Leave room error: $e');
     }
   }
 
@@ -220,9 +228,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 const SizedBox(height: 12),
                 Text(
                   _error!,
-                  style: const TextStyle(
-                    color: Colors.white,
-                  ),
+                  style: const TextStyle(color: Colors.white),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 20),
@@ -232,7 +238,6 @@ class _RoomScreenState extends State<RoomScreen> {
                       _loading = true;
                       _error = null;
                     });
-
                     _initializeRoom();
                   },
                   child: const Text('Retry'),
@@ -249,6 +254,11 @@ class _RoomScreenState extends State<RoomScreen> {
         : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
 
     config.seat.hostIndexes = [0];
+
+    // Keep seats open so users can take empty seats directly.
+    config.seat.closeWhenJoining = false;
+
+    // Keep the seat positions stable.
     config.seat.showSoundWaveInAudioMode = false;
     config.seat.layout.rowConfigs = _makeRows();
     config.seat.layout.rowSpacing = 18;
