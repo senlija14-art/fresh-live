@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:zego_uikit/zego_uikit.dart';
 import 'package:zego_uikit_prebuilt_live_audio_room/zego_uikit_prebuilt_live_audio_room.dart';
 
 class RoomScreen extends StatefulWidget {
@@ -28,12 +29,16 @@ class _RoomScreenState extends State<RoomScreen> {
 
   final SupabaseClient _supabase = Supabase.instance.client;
 
+  final ValueNotifier<Map<String, String>> _avatarUrls =
+      ValueNotifier<Map<String, String>>({});
+
   bool _loading = true;
   bool _leaving = false;
   String? _error;
 
   String _userName = 'Fresh Live User';
   String _zegoToken = '';
+  String _zegoUserId = '';
   bool _isHost = false;
 
   @override
@@ -64,7 +69,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
       final profile = await _supabase
           .from('profiles')
-          .select('display_name')
+          .select('display_name, photo_url')
           .eq('id', user.id)
           .maybeSingle();
 
@@ -74,6 +79,15 @@ class _RoomScreenState extends State<RoomScreen> {
       _userName = displayName.isNotEmpty
           ? displayName
           : 'Fresh Live User';
+
+      final photoUrl = profile?['photo_url']?.toString() ?? '';
+
+      if (photoUrl.trim().isNotEmpty) {
+        _avatarUrls.value = {
+          ..._avatarUrls.value,
+          user.id.replaceAll('-', '_'): photoUrl,
+        };
+      }
 
       final room = await _supabase
           .from('live_rooms')
@@ -126,6 +140,11 @@ class _RoomScreenState extends State<RoomScreen> {
 
       _zegoToken = token;
 
+      _zegoUserId =
+          data['user_id']?.toString().trim().isNotEmpty == true
+              ? data['user_id'].toString()
+              : user.id.replaceAll('-', '_');
+
       await _supabase.rpc(
         'join_live_room',
         params: {
@@ -147,6 +166,140 @@ class _RoomScreenState extends State<RoomScreen> {
         _loading = false;
       });
     }
+  }
+
+  Future<void> _loadSeatAvatars(
+    Map<int, ZegoUIKitUser> takenSeats,
+  ) async {
+    final zegoIds = takenSeats.values
+        .map((user) => user.id)
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+
+    if (zegoIds.isEmpty) return;
+
+    final profileIds = zegoIds
+        .map((id) => id.replaceAll('_', '-'))
+        .toList();
+
+    try {
+      final result = await _supabase
+          .from('profiles')
+          .select('id, photo_url')
+          .inFilter('id', profileIds);
+
+      if (!mounted) return;
+
+      final updated = Map<String, String>.from(_avatarUrls.value);
+
+      for (final row in result) {
+        final id = row['id']?.toString() ?? '';
+        final photo = row['photo_url']?.toString() ?? '';
+
+        if (id.isNotEmpty && photo.trim().isNotEmpty) {
+          updated[id.replaceAll('-', '_')] = photo;
+        }
+      }
+
+      _avatarUrls.value = updated;
+    } catch (e) {
+      debugPrint('Seat avatar loading error: $e');
+    }
+  }
+
+  Widget? _buildSeatAvatar(
+    BuildContext context,
+    Size size,
+    ZegoUIKitUser? user,
+    Map<String, dynamic> extraInfo,
+  ) {
+    if (user == null) return null;
+
+    return ValueListenableBuilder<Map<String, String>>(
+      valueListenable: _avatarUrls,
+      builder: (context, avatars, child) {
+        final photoUrl = avatars[user.id];
+
+        if (photoUrl == null || photoUrl.trim().isEmpty) {
+          return _defaultAvatar(size, user.name);
+        }
+
+        return ClipOval(
+          child: SizedBox(
+            width: size.width,
+            height: size.height,
+            child: Image.network(
+              photoUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) {
+                return _defaultAvatar(size, user.name);
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _defaultAvatar(Size size, String name) {
+    final initial = name.trim().isNotEmpty
+        ? name.trim()[0].toUpperCase()
+        : '?';
+
+    return Container(
+      width: size.width,
+      height: size.height,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        color: Color(0xFF38234F),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        initial,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: size.width * 0.42,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSeatForeground(
+    BuildContext context,
+    Size size,
+    ZegoUIKitUser? user,
+    Map<String, dynamic> extraInfo,
+  ) {
+    if (user == null) {
+      return const SizedBox.shrink();
+    }
+
+    return Positioned(
+      top: 0,
+      right: 0,
+      child: Container(
+        width: 21,
+        height: 21,
+        decoration: BoxDecoration(
+          color: const Color(0xFF151020),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: const Color(0xFFFFD45C),
+            width: 1,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: SizedBox(
+          width: 16,
+          height: 16,
+          child: ZegoMicrophoneStateIcon(
+            targetUser: user,
+          ),
+        ),
+      ),
+    );
   }
 
   List<ZegoLiveAudioRoomLayoutRowConfig> _makeRows() {
@@ -195,6 +348,7 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void dispose() {
     _leaveRoom();
+    _avatarUrls.dispose();
     super.dispose();
   }
 
@@ -237,6 +391,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     setState(() {
                       _loading = true;
                       _error = null;
+                      _leaving = false;
                     });
                     _initializeRoom();
                   },
@@ -255,13 +410,20 @@ class _RoomScreenState extends State<RoomScreen> {
 
     config.seat.hostIndexes = [0];
 
-    // Keep seats open so users can take empty seats directly.
+    // Keep seats open for direct seat-taking.
     config.seat.closeWhenJoining = false;
 
-    // Keep the seat positions stable.
+    // Keep the seat positions fixed.
     config.seat.showSoundWaveInAudioMode = false;
     config.seat.layout.rowConfigs = _makeRows();
     config.seat.layout.rowSpacing = 18;
+
+    // Load each seated user's actual profile photo.
+    config.seat.avatarBuilder = _buildSeatAvatar;
+
+    // Keep the default seat UI and add the microphone indicator.
+    config.seat.keepOriginalForeground = true;
+    config.seat.foregroundBuilder = _buildSeatForeground;
 
     return PopScope(
       onPopInvokedWithResult: (didPop, result) {
@@ -275,10 +437,17 @@ class _RoomScreenState extends State<RoomScreen> {
           child: ZegoUIKitPrebuiltLiveAudioRoom(
             appID: _zegoAppId,
             token: _zegoToken,
-            userID: _supabase.auth.currentUser!.id,
+            userID: _zegoUserId,
             userName: _userName,
             roomID: widget.roomId,
             config: config,
+            events: ZegoUIKitPrebuiltLiveAudioRoomEvents(
+              seat: ZegoLiveAudioRoomSeatEvents(
+                onChanged: (takenSeats, untakenSeats) {
+                  _loadSeatAvatars(takenSeats);
+                },
+              ),
+            ),
           ),
         ),
       ),
