@@ -1,8 +1,11 @@
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../services/room_service.dart';
 
 class CreateRoomScreen extends StatefulWidget {
   const CreateRoomScreen({super.key});
@@ -15,42 +18,88 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   static const Color _background = Color(0xFF210039);
   static const Color _deepPurple = Color(0xFF310052);
   static const Color _purple = Color(0xFF7900B8);
-  static const Color _brightPurple = Color(0xFFB52CFF);
   static const Color _gold = Color(0xFFFFD66B);
-
-  // Create this public bucket in Supabase Storage with upload permission.
-  static const String _roomImageBucket = 'room-images';
+  static const String _bucket = 'room-images';
 
   final _formKey = GlobalKey<FormState>();
-  final _roomNameController = TextEditingController();
-  final _imagePicker = ImagePicker();
+  final _nameController = TextEditingController();
+  final _picker = ImagePicker();
 
-  XFile? _selectedImage;
   Uint8List? _imageBytes;
+  XFile? _selectedImage;
+  bool _loading = true;
   bool _creating = false;
+  Map<String, dynamic>? _existingRoom;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadExistingRoom();
+  }
 
   @override
   void dispose() {
-    _roomNameController.dispose();
+    _nameController.dispose();
     super.dispose();
   }
 
-  void _showMessage(String message) {
+  void _message(String value) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
+        content: Text(value),
         backgroundColor: _deepPurple,
-        behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
-  Future<void> _pickRoomImage() async {
+  Future<void> _loadExistingRoom() async {
+    try {
+      final room = await RoomService.instance.getMyPermanentRoom();
+
+      if (!mounted) return;
+
+      setState(() {
+        _existingRoom = room;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      _message('Could not check your existing room: $e');
+    }
+  }
+
+  Future<void> _openExistingRoom() async {
+    final room = _existingRoom;
+    if (room == null || _creating) return;
+
+    final roomId = room['room_id']?.toString() ?? '';
+    if (roomId.isEmpty) {
+      _message('Room ID is missing.');
+      return;
+    }
+
+    setState(() => _creating = true);
+
+    try {
+      await RoomService.instance.joinRoom(roomId);
+
+      if (!mounted) return;
+
+      Navigator.pop<String>(context, roomId);
+    } catch (e) {
+      _message('Could not open room: $e');
+    } finally {
+      if (mounted) setState(() => _creating = false);
+    }
+  }
+
+  Future<void> _pickImage() async {
     if (_creating) return;
 
     try {
-      final image = await _imagePicker.pickImage(
+      final image = await _picker.pickImage(
         source: ImageSource.gallery,
         imageQuality: 85,
         maxWidth: 1600,
@@ -65,144 +114,139 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         _selectedImage = image;
         _imageBytes = bytes;
       });
-    } catch (error) {
-      _showMessage('Could not select image: $error');
+    } catch (e) {
+      _message('Could not select image: $e');
     }
   }
 
-  String _fileExtension(String fileName) {
-    final dot = fileName.lastIndexOf('.');
-    if (dot < 0 || dot == fileName.length - 1) return 'jpg';
+  String _extension(String name) {
+    final dot = name.lastIndexOf('.');
+    if (dot < 0) return 'jpg';
 
-    final extension = fileName.substring(dot + 1).toLowerCase();
-    const allowed = ['jpg', 'jpeg', 'png', 'webp'];
-    return allowed.contains(extension) ? extension : 'jpg';
-  }
-
-  String _contentType(String extension) {
-    switch (extension) {
-      case 'png':
-        return 'image/png';
-      case 'webp':
-        return 'image/webp';
-      case 'jpg':
-      case 'jpeg':
-      default:
-        return 'image/jpeg';
-    }
+    final ext = name.substring(dot + 1).toLowerCase();
+    return ['jpg', 'jpeg', 'png', 'webp'].contains(ext) ? ext : 'jpg';
   }
 
   Future<void> _createRoom() async {
-    if (_creating) return;
-    if (!_formKey.currentState!.validate()) return;
+    if (_creating || !_formKey.currentState!.validate()) return;
 
-    if (_selectedImage == null || _imageBytes == null) {
-      _showMessage('Please select a room photo.');
-      return;
-    }
-
-    final client = Supabase.instance.client;
-    final user = client.auth.currentUser;
-
-    if (user == null) {
-      _showMessage('Please sign in first.');
+    if (_imageBytes == null || _selectedImage == null) {
+      _message('Please select a room photo.');
       return;
     }
 
     setState(() => _creating = true);
 
-    final roomId =
-        'room_${user.id}_${DateTime.now().microsecondsSinceEpoch}';
-    final extension = _fileExtension(_selectedImage!.name);
-    final imagePath = '${user.id}/$roomId.$extension';
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
 
-    var uploadedImage = false;
+    if (user == null) {
+      setState(() => _creating = false);
+      _message('Please sign in first.');
+      return;
+    }
+
+    String? imagePath;
 
     try {
-      await client.storage.from(_roomImageBucket).uploadBinary(
-            imagePath,
-            _imageBytes!,
-            fileOptions: FileOptions(
-              contentType: _contentType(extension),
-              upsert: false,
-            ),
-          );
-      uploadedImage = true;
+      // Check once more before creating to prevent duplicate rooms.
+      final existing = await RoomService.instance.getMyPermanentRoom();
+
+      if (existing != null) {
+        final existingId = existing['room_id']?.toString() ?? '';
+        if (existingId.isNotEmpty) {
+          await RoomService.instance.joinRoom(existingId);
+          if (mounted) Navigator.pop<String>(context, existingId);
+          return;
+        }
+      }
+
+      final roomId =
+          'room_${user.id}_${DateTime.now().microsecondsSinceEpoch}';
+
+      final ext = _extension(_selectedImage!.name);
+      imagePath = '${user.id}/$roomId.$ext';
+
+      await client.storage.from(_bucket).uploadBinary(
+        imagePath,
+        _imageBytes!,
+        fileOptions: FileOptions(
+          contentType: ext == 'png'
+              ? 'image/png'
+              : ext == 'webp'
+                  ? 'image/webp'
+                  : 'image/jpeg',
+          upsert: false,
+        ),
+      );
 
       final imageUrl =
-          client.storage.from(_roomImageBucket).getPublicUrl(imagePath);
+          client.storage.from(_bucket).getPublicUrl(imagePath);
 
       final result = await client.rpc(
         'create_live_room',
         params: {
           'p_room_id': roomId,
-          'p_room_name': _roomNameController.text.trim(),
+          'p_room_name': _nameController.text.trim(),
           'p_seat_count': 12,
           'p_category': 'Chat',
           'p_is_private': false,
         },
       );
 
-      var savedRoomId = roomId;
+      String savedId = roomId;
 
-      if (result is String && result.trim().isNotEmpty) {
-        savedRoomId = result.trim();
+      if (result is String && result.isNotEmpty) {
+        savedId = result;
       } else if (result is Map) {
-        final value = result['room_id'] ?? result['id'];
-        if (value != null) savedRoomId = value.toString();
-      } else if (result is List && result.isNotEmpty) {
-        final first = result.first;
-        if (first is String && first.trim().isNotEmpty) {
-          savedRoomId = first.trim();
-        } else if (first is Map) {
-          final value = first['room_id'] ?? first['id'];
-          if (value != null) savedRoomId = value.toString();
-        }
+        savedId = (result['room_id'] ?? result['id'] ?? roomId).toString();
+      } else if (result is List && result.isNotEmpty && result.first is Map) {
+        savedId = (result.first['room_id'] ?? roomId).toString();
       }
 
-      final savedRoom = await client
-          .from('live_rooms')
-          .select('room_id')
-          .eq('room_id', savedRoomId)
-          .maybeSingle();
+      await client.from('live_rooms').update({
+        'cover_image_url': imageUrl,
+      }).eq('room_id', savedId);
 
-      if (savedRoom == null) {
-        throw Exception(
-          'Room was not found after creation. Check the create_live_room RPC.',
-        );
-      }
-
-      await client
-          .from('live_rooms')
-          .update({'cover_image_url': imageUrl})
-          .eq('room_id', savedRoomId);
+      await RoomService.instance.joinRoom(savedId);
 
       if (!mounted) return;
-      Navigator.pop<String>(context, savedRoomId);
-    } on PostgrestException catch (error) {
-      if (uploadedImage) {
-        try {
-          await client.storage.from(_roomImageBucket).remove([imagePath]);
-        } catch (_) {}
-      }
-      _showMessage('Room creation failed: ${error.message}');
-    } on StorageException catch (error) {
-      _showMessage(
-        'Room photo upload failed: ${error.message}. '
-        'Check the "$_roomImageBucket" storage bucket and its upload policy.',
-      );
-    } catch (error) {
-      if (uploadedImage) {
-        try {
-          await client.storage.from(_roomImageBucket).remove([imagePath]);
-        } catch (_) {}
-      }
-      _showMessage('Unable to create room: $error');
+      Navigator.pop<String>(context, savedId);
+    } on PostgrestException catch (e) {
+      _message('Room creation failed: ${e.message}');
+    } on StorageException catch (e) {
+      _message('Photo upload failed: ${e.message}');
+    } catch (e) {
+      _message('Unable to create room: $e');
     } finally {
-      if (mounted) {
-        setState(() => _creating = false);
-      }
+      if (mounted) setState(() => _creating = false);
     }
+  }
+
+  Widget _button({
+    required String text,
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    return SizedBox(
+      height: 50,
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: const Color(0xFF9200D8),
+          foregroundColor: Colors.white,
+          side: const BorderSide(color: _gold, width: 1.4),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        onPressed: onPressed,
+        icon: Icon(icon),
+        label: Text(
+          text,
+          style: const TextStyle(fontWeight: FontWeight.w900),
+        ),
+      ),
+    );
   }
 
   @override
@@ -211,279 +255,153 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       backgroundColor: _background,
       appBar: AppBar(
         backgroundColor: _deepPurple,
-        foregroundColor: Colors.white,
-        elevation: 0,
+        foregroundColor: _gold,
         title: const Text(
           'CREATE ROOM',
-          style: TextStyle(
-            color: _gold,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 1,
-          ),
+          style: TextStyle(fontWeight: FontWeight.w900),
         ),
       ),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF19002D),
-              Color(0xFF4A087C),
-              Color(0xFF7900A8),
-              Color(0xFF210039),
-            ],
-          ),
-        ),
-        child: SafeArea(
-          child: Form(
-            key: _formKey,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(17),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(19),
-                    border: Border.all(color: _gold, width: 1.5),
-                    gradient: const LinearGradient(
-                      colors: [_deepPurple, _purple],
-                    ),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x887F19D0),
-                        blurRadius: 13,
-                        spreadRadius: 1,
-                      ),
-                    ],
-                  ),
-                  child: const Column(
-                    children: [
-                      Icon(
-                        Icons.mic_rounded,
-                        color: _gold,
-                        size: 38,
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        'Create Your Live Room',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Add a room photo and choose a name.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
+      body: _loading
+          ? const Center(
+              child: CircularProgressIndicator(color: _gold),
+            )
+          : Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Color(0xFF19002D),
+                    Color(0xFF4A087C),
+                    Color(0xFF210039),
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
                 ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Room Photo',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                InkWell(
-                  onTap: _pickRoomImage,
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    height: 172,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: _deepPurple.withValues(alpha: 0.8),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: _gold, width: 1.5),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: _imageBytes == null
-                        ? const Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
+              ),
+              child: SafeArea(
+                child: _existingRoom != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.add_photo_alternate_rounded,
+                              const Icon(
+                                Icons.meeting_room_rounded,
                                 color: _gold,
-                                size: 42,
+                                size: 64,
                               ),
-                              SizedBox(height: 8),
-                              Text(
-                                'Tap to select room photo',
+                              const SizedBox(height: 15),
+                              const Text(
+                                'YOUR PERMANENT ROOM',
                                 style: TextStyle(
+                                  color: _gold,
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                _existingRoom!['room_name']?.toString() ??
+                                    'My Room',
+                                style: const TextStyle(
                                   color: Colors.white,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Choose an image from your gallery',
-                                style: TextStyle(
-                                  color: Colors.white60,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          )
-                        : Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Image.memory(
-                                _imageBytes!,
-                                fit: BoxFit.cover,
-                              ),
-                              Positioned(
-                                right: 8,
-                                bottom: 8,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _deepPurple,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(color: _gold),
-                                  ),
-                                  child: const Text(
-                                    'Change Photo',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
+                              const SizedBox(height: 22),
+                              _button(
+                                text: _creating ? 'OPENING...' : 'OPEN MY ROOM',
+                                icon: Icons.login_rounded,
+                                onPressed: _creating ? null : _openExistingRoom,
                               ),
                             ],
                           ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Room Name',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: _roomNameController,
-                  enabled: !_creating,
-                  maxLength: 40,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: InputDecoration(
-                    counterStyle: const TextStyle(color: Colors.white60),
-                    hintText: 'Enter room name',
-                    hintStyle: const TextStyle(color: Colors.white54),
-                    prefixIcon: const Icon(
-                      Icons.meeting_room_rounded,
-                      color: _gold,
-                    ),
-                    filled: true,
-                    fillColor: _deepPurple.withValues(alpha: 0.8),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(13),
-                      borderSide: BorderSide(
-                        color: _gold.withValues(alpha: 0.8),
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(13),
-                      borderSide: const BorderSide(
-                        color: _gold,
-                        width: 1.7,
-                      ),
-                    ),
-                    errorBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(13),
-                      borderSide: const BorderSide(color: Colors.redAccent),
-                    ),
-                    focusedErrorBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(13),
-                      borderSide: const BorderSide(color: Colors.redAccent),
-                    ),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please enter a room name.';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  height: 49,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      gradient: const LinearGradient(
-                        colors: [
-                          Color(0xFFFF4D67),
-                          Color(0xFFD00036),
-                          Color(0xFF85001F),
-                        ],
-                      ),
-                      border: Border.all(color: _gold, width: 1.5),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x99FF1744),
-                          blurRadius: 10,
-                          spreadRadius: 1,
                         ),
-                      ],
-                    ),
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        shadowColor: Colors.transparent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: _creating ? null : _createRoom,
-                      icon: _creating
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
+                      )
+                    : Form(
+                        key: _formKey,
+                        child: ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            const Text(
+                              'Create Your Live Room',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: _gold,
+                                fontSize: 21,
+                                fontWeight: FontWeight.w900,
                               ),
-                            )
-                          : const Icon(
-                              Icons.add_circle_outline_rounded,
-                              color: Colors.white,
                             ),
-                      label: Text(
-                        _creating ? 'CREATING ROOM...' : 'CREATE ROOM',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.6,
+                            const SizedBox(height: 20),
+                            InkWell(
+                              onTap: _pickImage,
+                              child: Container(
+                                height: 180,
+                                decoration: BoxDecoration(
+                                  color: _deepPurple,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(color: _gold),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: _imageBytes == null
+                                    ? const Center(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.add_photo_alternate,
+                                              color: _gold,
+                                              size: 42,
+                                            ),
+                                            SizedBox(height: 8),
+                                            Text(
+                                              'Select Room Photo',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      )
+                                    : Image.memory(
+                                        _imageBytes!,
+                                        fit: BoxFit.cover,
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            TextFormField(
+                              controller: _nameController,
+                              maxLength: 40,
+                              style: const TextStyle(color: Colors.white),
+                              decoration: InputDecoration(
+                                labelText: 'Room Name',
+                                labelStyle: const TextStyle(color: _gold),
+                                filled: true,
+                                fillColor: _deepPurple,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                              ),
+                              validator: (value) {
+                                if (value == null || value.trim().isEmpty) {
+                                  return 'Enter room name.';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 18),
+                            _button(
+                              text: _creating ? 'CREATING...' : 'CREATE ROOM',
+                              icon: Icons.add_circle,
+                              onPressed: _creating ? null : _createRoom,
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }
