@@ -11,18 +11,14 @@ class RoomService {
 
   SupabaseClient get _db => Supabase.instance.client;
 
-  String get currentUserId {
+  String get _userId {
     final user = _db.auth.currentUser;
-    if (user == null) {
-      throw Exception('Please login first');
-    }
+    if (user == null) throw Exception('Please login first.');
     return user.id;
   }
 
-  // Find the existing room owned by the current user.
-  // Supports common owner column names.
   Future<Map<String, dynamic>?> getMyPermanentRoom() async {
-    final userId = currentUserId;
+    final userId = _userId;
 
     const ownerColumns = [
       'owner_id',
@@ -40,9 +36,9 @@ class RoomService {
             .limit(1)
             .maybeSingle();
 
-        if (result != null) return result;
+        if (result != null) return Map<String, dynamic>.from(result);
       } catch (_) {
-        // Try the next supported owner column.
+        // Continue checking supported owner column names.
       }
     }
 
@@ -52,7 +48,9 @@ class RoomService {
   Future<String?> getMyPermanentRoomId() async {
     final room = await getMyPermanentRoom();
     final id = room?['room_id']?.toString();
-    return id == null || id.isEmpty ? null : id;
+
+    if (id == null || id.isEmpty) return null;
+    return id;
   }
 
   Future<List<RoomSeat>> getSeats(String roomId) async {
@@ -76,7 +74,11 @@ class RoomService {
   }
 
   Future<void> joinRoom(String roomId) async {
-    currentUserId;
+    if (roomId.trim().isEmpty) {
+      throw Exception('Room ID is missing.');
+    }
+
+    _userId;
 
     await _db.rpc(
       'join_live_room',
@@ -91,12 +93,10 @@ class RoomService {
       'leave_live_room',
       params: {'p_room_id': roomId},
     );
-
-    // Do not delete or close the permanent room.
   }
 
   Future<void> closeRoomIfEmpty(String roomId) async {
-    // Permanent rooms must remain saved even when empty.
-    // Deliberately do not call close_room_if_empty.
+    // Permanent rooms must not be deleted when empty.
+    // Do not call close_room_if_empty here.
   }
 }
