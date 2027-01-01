@@ -5,12 +5,16 @@ import 'package:zego_uikit_prebuilt_live_audio_room/zego_uikit_prebuilt_live_aud
 
 class RoomScreen extends StatefulWidget {
   final String roomId;
+  final String roomName;
   final int seatCount;
+  final bool isHost;
 
   const RoomScreen({
     super.key,
     required this.roomId,
+    this.roomName = 'Fresh Live',
     this.seatCount = 12,
+    this.isHost = false,
   });
 
   @override
@@ -24,6 +28,7 @@ class _RoomScreenState extends State<RoomScreen> {
   final SupabaseClient _supabase = Supabase.instance.client;
 
   bool _loading = true;
+  bool _leaving = false;
   String? _error;
   String _userName = 'Fresh Live User';
   String _zegoToken = '';
@@ -38,20 +43,27 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void> _initializeRoom() async {
     try {
       final user = _supabase.auth.currentUser;
+
       if (user == null) {
         throw Exception('Please login first.');
       }
 
+      if (widget.roomId.trim().isEmpty) {
+        throw Exception('Room ID is missing.');
+      }
+
       final profile = await _supabase
           .from('profiles')
-          .select()
+          .select('display_name')
           .eq('id', user.id)
           .maybeSingle();
 
-      _userName =
-          profile?['display_name']?.toString().trim().isNotEmpty == true
-              ? profile!['display_name'].toString()
-              : 'Fresh Live User';
+      final displayName =
+          profile?['display_name']?.toString().trim() ?? '';
+
+      _userName = displayName.isNotEmpty
+          ? displayName
+          : 'Fresh Live User';
 
       final room = await _supabase
           .from('live_rooms')
@@ -63,7 +75,8 @@ class _RoomScreenState extends State<RoomScreen> {
         throw Exception('Room not found.');
       }
 
-      _isHost = room['owner_id']?.toString() == user.id;
+      _isHost = widget.isHost ||
+          room['owner_id']?.toString() == user.id;
 
       final response = await _supabase.functions.invoke(
         _tokenFunctionName,
@@ -86,7 +99,8 @@ class _RoomScreenState extends State<RoomScreen> {
             '',
       );
 
-      if (returnedAppId != null && returnedAppId != _zegoAppId) {
+      if (returnedAppId != null &&
+          returnedAppId != _zegoAppId) {
         throw Exception('ZEGOCLOUD App ID does not match.');
       }
 
@@ -104,15 +118,20 @@ class _RoomScreenState extends State<RoomScreen> {
 
       await _supabase.rpc(
         'join_live_room',
-        params: {'p_room_id': widget.roomId},
+        params: {
+          'p_room_id': widget.roomId,
+        },
       );
 
       if (!mounted) return;
+
       setState(() {
         _loading = false;
+        _error = null;
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() {
         _error = e.toString();
         _loading = false;
@@ -121,18 +140,27 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   List<ZegoLiveAudioRoomLayoutRowConfig> _makeRows() {
-    final count = widget.seatCount.clamp(10, 30);
+    const allowedSeats = [10, 12, 15, 20, 30];
+
+    final count = allowedSeats.contains(widget.seatCount)
+        ? widget.seatCount
+        : 12;
+
     final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
+
     var remaining = count;
 
     while (remaining > 0) {
       final rowCount = remaining >= 4 ? 4 : remaining;
+
       rows.add(
         ZegoLiveAudioRoomLayoutRowConfig(
           count: rowCount,
-          alignment: ZegoLiveAudioRoomLayoutAlignment.spaceAround,
+          alignment:
+              ZegoLiveAudioRoomLayoutAlignment.spaceAround,
         ),
       );
+
       remaining -= rowCount;
     }
 
@@ -140,12 +168,20 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _leaveRoom() async {
+    if (_leaving) return;
+
+    _leaving = true;
+
     try {
       await _supabase.rpc(
         'leave_live_room',
-        params: {'p_room_id': widget.roomId},
+        params: {
+          'p_room_id': widget.roomId,
+        },
       );
-    } catch (_) {}
+    } catch (_) {
+      // Leave request may already have been processed.
+    }
   }
 
   @override
@@ -160,7 +196,9 @@ class _RoomScreenState extends State<RoomScreen> {
       return const Scaffold(
         backgroundColor: Color(0xFF160B2C),
         body: Center(
-          child: CircularProgressIndicator(color: Color(0xFFFFD45C)),
+          child: CircularProgressIndicator(
+            color: Color(0xFFFFD45C),
+          ),
         ),
       );
     }
@@ -182,7 +220,9 @@ class _RoomScreenState extends State<RoomScreen> {
                 const SizedBox(height: 12),
                 Text(
                   _error!,
-                  style: const TextStyle(color: Colors.white),
+                  style: const TextStyle(
+                    color: Colors.white,
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 20),
@@ -192,6 +232,7 @@ class _RoomScreenState extends State<RoomScreen> {
                       _loading = true;
                       _error = null;
                     });
+
                     _initializeRoom();
                   },
                   child: const Text('Retry'),
@@ -203,17 +244,20 @@ class _RoomScreenState extends State<RoomScreen> {
       );
     }
 
-    final config = (_isHost
+    final config = _isHost
         ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
-        : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience())
-      ..seat.hostIndexes = [0]
-      ..seat.showSoundWaveInAudioMode = false
-      ..seat.layout.rowConfigs = _makeRows()
-      ..seat.layout.rowSpacing = 18;
+        : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
+
+    config.seat.hostIndexes = [0];
+    config.seat.showSoundWaveInAudioMode = false;
+    config.seat.layout.rowConfigs = _makeRows();
+    config.seat.layout.rowSpacing = 18;
 
     return PopScope(
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) _leaveRoom();
+        if (didPop) {
+          _leaveRoom();
+        }
       },
       child: Scaffold(
         backgroundColor: const Color(0xFF160B2C),
