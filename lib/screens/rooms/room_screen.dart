@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -24,7 +23,7 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> {
-  static const int _zegoAppId = 2141705394;
+  static const int _zegoAppId = 169319773;
   static const String _tokenFunctionName = 'zego-room-token';
 
   final SupabaseClient _supabase = Supabase.instance.client;
