@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -15,155 +16,390 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  static const Color _top = Color(0xFF3B075F);
-  static const Color _mid = Color(0xFF7415A4);
-  static const Color _bottom = Color(0xFF210333);
-  static const Color _gold = Color(0xFFFFD978);
-  static const Color _cream = Color(0xFFFFF4D8);
-  static const Color _red = Color(0xFFB52B42);
+  static const Color purple = Color(0xFF31004F);
+  static const Color deepPurple = Color(0xFF180027);
+  static const Color gold = Color(0xFFFFD45C);
+  static const Color aqua = Color(0xFF20D9D0);
+  static const Color white = Colors.white;
 
-  final SupabaseClient _client = Supabase.instance.client;
-  bool _loading = true;
-  String? _error;
-  Map<String, dynamic>? _profile;
+  final SupabaseClient client = Supabase.instance.client;
+
+  bool loading = true;
+  String? error;
+  Map<String, dynamic> profile = {};
 
   @override
   void initState() {
     super.initState();
-    _loadProfile();
+    loadProfile();
   }
 
-  Future<void> _loadProfile() async {
-    if (!mounted) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final user = _client.auth.currentUser;
-      if (user == null) throw Exception('ব্যবহারকারী লগইন করা নেই।');
+  int number(dynamic value) {
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
 
-      // Fresh Live profiles table uses user_id, not id.
-      final data = await _client
+  Future<void> loadProfile() async {
+    if (!mounted) return;
+
+    setState(() {
+      loading = true;
+      error = null;
+    });
+
+    try {
+      final user = client.auth.currentUser;
+      if (user == null) {
+        throw Exception('Please sign in again.');
+      }
+
+      final data = await client
           .from('profiles')
           .select()
           .eq('user_id', user.id)
           .maybeSingle();
 
+      Map<String, dynamic> result =
+          Map<String, dynamic>.from(data ?? {});
+
+      // Recover the existing public ID from user_public_ids.
+      if ((result['public_id'] ?? '').toString().isEmpty) {
+        try {
+          final idData = await client
+              .from('user_public_ids')
+              .select('public_id')
+              .eq('user_id', user.id)
+              .maybeSingle();
+
+          if (idData != null) {
+            result['public_id'] = idData['public_id'];
+          }
+        } catch (_) {
+          // Keep the profile data if the ID lookup fails.
+        }
+      }
+
       if (!mounted) return;
+
       setState(() {
-        _profile = data;
-        _loading = false;
+        profile = result;
+        loading = false;
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() {
-        _error = e.toString();
-        _loading = false;
+        error = e.toString();
+        loading = false;
       });
     }
   }
 
-  int _number(String key) {
-    final value = _profile?[key];
-    if (value is num) return value.toInt();
-    return int.tryParse(value?.toString() ?? '') ?? 0;
+  String get displayName =>
+      (profile['display_name'] ?? 'Fresh Live User').toString();
+
+  String get publicId =>
+      (profile['public_id'] ?? '').toString();
+
+  String get photoUrl =>
+      (profile['photo_url'] ?? '').toString();
+
+  int get userLevel => number(profile['level']);
+  int get sendingLevel => number(profile['sending_level']);
+  int get receivingLevel => number(profile['receiving_level']);
+
+  Future<void> copyId() async {
+    if (publicId.isEmpty) return;
+
+    await Clipboard.setData(ClipboardData(text: publicId));
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('ID copied successfully')),
+    );
   }
 
-  Future<void> _editProfile() async {
-    final name = (_profile?['display_name'] ?? 'Fresh Live User').toString();
+  Future<void> editProfile() async {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => EditProfileScreen(currentName: name),
+        builder: (_) => EditProfileScreen(
+          currentName: displayName,
+        ),
       ),
     );
-    if (mounted) _loadProfile();
+
+    if (mounted) loadProfile();
   }
 
-  Future<void> _copyId() async {
-    final id = (_profile?['public_id'] ?? '').toString();
-    if (id.isEmpty) return;
-    await Clipboard.setData(ClipboardData(text: id));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('ID কপি হয়েছে')),
-    );
-  }
-
-  Future<void> _logout() async {
-    final yes = await showDialog<bool>(
+  void showInfo(String title, String message) {
+    showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('লগআউট'),
-        content: const Text('আপনি কি লগআউট করতে চান?'),
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('না')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: _red),
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('লগআউট'),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('OK'),
           ),
         ],
       ),
     );
-    if (yes == true) await _client.auth.signOut();
   }
 
-  void _message(String title, String detail) {
-    showDialog<void>(
+  Future<void> logout() async {
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text(title),
-        content: Text(detail),
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out'),
+        content: const Text('Are you sure you want to log out?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('ঠিক আছে')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Log out'),
+          ),
         ],
       ),
     );
+
+    if (confirmed == true) {
+      await client.auth.signOut();
+    }
   }
 
-  Widget _card({required Widget child, Color color = const Color(0xFFFFF4D8), EdgeInsets padding = const EdgeInsets.all(9)}) {
+  Widget levelBadge(String label, int value, Color color) {
     return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: _gold, width: 1.6),
-        boxShadow: const [
-          BoxShadow(color: Color(0x55000000), blurRadius: 7, offset: Offset(0, 3)),
-        ],
+      padding: const EdgeInsets.symmetric(
+        horizontal: 8,
+        vertical: 5,
       ),
-      child: child,
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.18),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color, width: 1),
+      ),
+      child: Text(
+        '$label $value',
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
     );
   }
 
-  Widget _membership(String title, String subtitle, IconData icon, List<Color> colors, VoidCallback tap) {
+  Widget profileHeader() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 30, 12, 20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFF8D5A00),
+            Color(0xFF4D176A),
+            Color(0xFF26003D),
+          ],
+        ),
+        border: Border.all(
+          color: gold.withOpacity(0.7),
+          width: 1.5,
+        ),
+      ),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: gold, width: 2.5),
+              boxShadow: [
+                BoxShadow(
+                  color: gold.withOpacity(0.35),
+                  blurRadius: 15,
+                ),
+              ],
+            ),
+            child: CircleAvatar(
+              radius: 52,
+              backgroundColor: purple,
+              backgroundImage:
+                  photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+              child: photoUrl.isEmpty
+                  ? const Icon(
+                      Icons.person,
+                      color: gold,
+                      size: 55,
+                    )
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: white,
+                    fontSize: 23,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: editProfile,
+                icon: const Icon(
+                  Icons.edit_square,
+                  color: gold,
+                  size: 22,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          InkWell(
+            onTap: copyId,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text(
+                  'ID: ',
+                  style: TextStyle(
+                    color: gold,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+                Text(
+                  publicId.isEmpty ? 'Not assigned' : publicId,
+                  style: const TextStyle(
+                    color: white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 17,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                const Icon(
+                  Icons.copy,
+                  color: gold,
+                  size: 15,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 13),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 6,
+            runSpacing: 7,
+            children: [
+              levelBadge('LV', userLevel, gold),
+              levelBadge('SEND', sendingLevel, const Color(0xFFFF72A8)),
+              levelBadge('RECEIVE', receivingLevel, aqua),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget statistics() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Row(
+        children: [
+          statItem(
+            number(profile['visitor_count']).toString(),
+            'Visitors',
+            Icons.visibility,
+          ),
+          statItem(
+            number(profile['following_count']).toString(),
+            'Following',
+            Icons.people,
+          ),
+          statItem(
+            number(profile['followers_count']).toString(),
+            'Followers',
+            Icons.groups,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget statItem(String value, String label, IconData icon) {
+    return Expanded(
+      child: Column(
+        children: [
+          Icon(icon, color: aqua, size: 20),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: const TextStyle(
+              color: white,
+              fontSize: 19,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: const TextStyle(
+              color: white,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget membershipCard(
+    String title,
+    IconData icon,
+    List<Color> colors,
+    VoidCallback onTap,
+  ) {
     return Expanded(
       child: InkWell(
-        onTap: tap,
-        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(17),
         child: Container(
-          height: 70,
-          padding: const EdgeInsets.all(8),
+          height: 85,
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: _gold, width: 1.5),
+            borderRadius: BorderRadius.circular(17),
             gradient: LinearGradient(colors: colors),
+            border: Border.all(
+              color: Colors.white.withOpacity(0.45),
+            ),
           ),
           child: Row(
             children: [
               Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(color: _cream, fontSize: 16, fontWeight: FontWeight.w900)),
-                    Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 9)),
-                  ],
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: white,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
               ),
-              Icon(icon, color: _gold, size: 31),
+              Icon(icon, color: gold, size: 39),
             ],
           ),
         ),
@@ -171,175 +407,268 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _shortcut(String title, IconData icon, VoidCallback tap) {
-    return Expanded(
-      child: InkWell(
-        onTap: tap,
-        borderRadius: BorderRadius.circular(9),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 1),
-          child: Column(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  gradient: const LinearGradient(colors: [Color(0xFFFFF4D1), Color(0xFFE9D49B)]),
-                  border: Border.all(color: _gold),
-                ),
-                child: Icon(icon, color: const Color(0xFF07563D), size: 26),
-              ),
-              const SizedBox(height: 3),
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _cream, fontSize: 9, fontWeight: FontWeight.w800)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _menu(String title, IconData icon, VoidCallback tap) {
+  Widget coloredShortcut(
+    String title,
+    IconData icon,
+    List<Color> colors,
+    VoidCallback onTap,
+  ) {
     return InkWell(
-      onTap: tap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        height: 40,
-        padding: const EdgeInsets.symmetric(horizontal: 9),
-        decoration: BoxDecoration(
-          color: const Color(0x22FFFFFF),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0x66FFE0A0)),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 3,
+          vertical: 10,
         ),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: _gold, size: 20),
-            const SizedBox(width: 9),
-            Expanded(child: Text(title, style: const TextStyle(color: _cream, fontSize: 12, fontWeight: FontWeight.w700))),
-            const Icon(Icons.chevron_right, color: _gold, size: 20),
+            Container(
+              width: 49,
+              height: 49,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(13),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: colors,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: colors.first.withOpacity(0.25),
+                    blurRadius: 7,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Icon(
+                icon,
+                color: white,
+                size: 27,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: white,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _stat(String value, String label, IconData icon) {
-    return Expanded(
-      child: Column(
-        children: [
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, color: _gold, size: 15),
-            const SizedBox(width: 4),
-            Text(value, style: const TextStyle(color: _cream, fontWeight: FontWeight.w900, fontSize: 16)),
-          ]),
-          Text(label, style: const TextStyle(color: Color(0xFFE8D8F1), fontSize: 10)),
-        ],
+  Widget shortcutGrid(
+    List<_ProfileShortcut> items,
+  ) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: items.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisExtent: 88,
+        crossAxisSpacing: 5,
+        mainAxisSpacing: 3,
       ),
+      itemBuilder: (context, index) {
+        final item = items[index];
+
+        return coloredShortcut(
+          item.title,
+          item.icon,
+          item.colors,
+          item.onTap,
+        );
+      },
     );
   }
 
-  Widget _body() {
-    final p = _profile ?? {};
-    final name = (p['display_name'] ?? 'Fresh Live User').toString();
-    final publicId = (p['public_id'] ?? '—').toString();
-    final photo = p['photo_url']?.toString() ?? '';
-    final level = (p['level'] ?? 1).toString();
+  Widget sectionCard(List<_ProfileShortcut> items) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 7,
+        vertical: 7,
+      ),
+      decoration: BoxDecoration(
+        color: const Color(0xFF34204C),
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(
+          color: const Color(0xFFB9A0D1),
+          width: 1.3,
+        ),
+      ),
+      child: shortcutGrid(items),
+    );
+  }
 
+  Widget buildProfileBody() {
     return RefreshIndicator(
-      color: _gold,
-      onRefresh: _loadProfile,
+      color: gold,
+      onRefresh: loadProfile,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(11, 8, 11, 12),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 22),
         children: [
-          _card(
-            color: const Color(0xFF5A117E),
-            child: Row(children: [
-              CircleAvatar(
-                radius: 30,
-                backgroundColor: _cream,
-                backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
-                child: photo.isEmpty ? const Icon(Icons.person, color: _top, size: 32) : null,
-              ),
-              const SizedBox(width: 9),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: _cream, fontSize: 17, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 4),
-                Row(children: [
-                  const Text('ID ', style: TextStyle(color: _gold, fontWeight: FontWeight.bold, fontSize: 10)),
-                  Flexible(child: Text(publicId, style: const TextStyle(color: Colors.white, fontSize: 11))),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(width: 26, height: 26),
-                    padding: EdgeInsets.zero,
-                    onPressed: _copyId,
-                    icon: const Icon(Icons.copy, color: _gold, size: 13),
+          profileHeader(),
+
+          statistics(),
+
+          Row(
+            children: [
+              membershipCard(
+                'VIP',
+                Icons.workspace_premium,
+                const [
+                  Color(0xFF7A16D4),
+                  Color(0xFFB34BFF),
+                ],
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const StoreScreen(),
                   ),
-                ]),
-              ])),
-              IconButton(onPressed: _editProfile, icon: const Icon(Icons.chevron_right, color: _cream)),
-            ]),
-          ),
-          const SizedBox(height: 8),
-          _card(
-            color: const Color(0x225FFFFFFF),
-            child: Row(children: [
-              _stat('${_number('following_count')}', 'Follow', Icons.people),
-              _stat('${_number('followers_count')}', 'Fans', Icons.groups),
-              _stat('${_number('visitor_count')}', 'Visitors', Icons.visibility),
-            ]),
-          ),
-          const SizedBox(height: 9),
-          Row(children: [
-            _membership('VIP', 'More Privileges', Icons.workspace_premium, const [Color(0xFF08734D), Color(0xFF013522)], () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreScreen()))),
-            const SizedBox(width: 7),
-            _membership('Family', 'A glorious group', Icons.shield, const [Color(0xFF7020A1), Color(0xFF2A0649)], () => _message('Family', 'Family screen is not connected yet.')),
-          ]),
-          const SizedBox(height: 8),
-          InkWell(
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreScreen())),
-            child: Container(
-              height: 64,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: _gold, width: 1.6),
-                gradient: const LinearGradient(colors: [Color(0xFF8D183E), Color(0xFFD34A37), Color(0xFF6B123A)]),
+                ),
               ),
-              child: const Row(children: [
-                Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('SVIP', style: TextStyle(color: _cream, fontSize: 21, fontWeight: FontWeight.w900)),
-                  Text('Super Many SVIP Privileges', style: TextStyle(color: Colors.white, fontSize: 9)),
-                ])),
-                Icon(Icons.workspace_premium, color: _gold, size: 43),
-              ]),
+              const SizedBox(width: 10),
+              membershipCard(
+                'SVIP',
+                Icons.diamond,
+                const [
+                  Color(0xFFFF2929),
+                  Color(0xFFFFA63C),
+                ],
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const StoreScreen(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 13),
+
+          sectionCard([
+            _ProfileShortcut(
+              'Wallet',
+              Icons.account_balance_wallet,
+              [Color(0xFFFF5BA7), Color(0xFFFFA43D)],
+              () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const WalletScreen(),
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 9),
-          _card(
-            child: Column(children: [
-              Row(children: [
-                _shortcut('Wallet', Icons.account_balance_wallet, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen()))),
-                _shortcut('Store', Icons.storefront, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreScreen()))),
-                _shortcut('Backpack', Icons.backpack, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ItemBagScreen()))),
-                _shortcut('Level', Icons.military_tech, () => _message('Level', 'আপনার বর্তমান Level: $level')),
-              ]),
-              Row(children: [
-                _shortcut('Honor', Icons.workspace_premium, () => _message('Honor', 'Honor details are not connected yet.')),
-                _shortcut('CP', Icons.favorite, () => _message('CP', 'CP details are not connected yet.')),
-                _shortcut('Task Center', Icons.assignment_turned_in, () => _message('Task Center', 'Task Center is not connected yet.')),
-                const Expanded(child: SizedBox()),
-              ]),
-            ]),
-          ),
-          const SizedBox(height: 9),
-          _menu('Work Center', Icons.work_outline, () => _message('Work Center', 'Work Center is not connected yet.')),
-          const SizedBox(height: 6),
-          _menu('Settings', Icons.settings, () => _message('Settings', 'Settings screen is not connected yet.')),
-          const SizedBox(height: 6),
-          _menu('Log out', Icons.logout, _logout),
+            _ProfileShortcut(
+              'Store',
+              Icons.storefront,
+              [Color(0xFF36A8FF), Color(0xFF5C5BFF)],
+              () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const StoreScreen(),
+                ),
+              ),
+            ),
+            _ProfileShortcut(
+              'Bag',
+              Icons.backpack,
+              [Color(0xFFFF8B53), Color(0xFFE83C85)],
+              () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const ItemBagScreen(),
+                ),
+              ),
+            ),
+            _ProfileShortcut(
+              'Reward',
+              Icons.card_giftcard,
+              [Color(0xFFFF6A8C), Color(0xFFFFB34B)],
+              () => showInfo('Reward', 'Reward details are not connected yet.'),
+            ),
+          ]),
+
+          const SizedBox(height: 13),
+
+          sectionCard([
+            _ProfileShortcut(
+              'Host Center',
+              Icons.account_circle,
+              [Color(0xFF00C6C8), Color(0xFF0087D4)],
+              () => showInfo('Host Center', 'Host Center is not connected yet.'),
+            ),
+            _ProfileShortcut(
+              'Family',
+              Icons.people,
+              [Color(0xFF00C6C8), Color(0xFF0087D4)],
+              () => showInfo('Family', 'Family is not connected yet.'),
+            ),
+            _ProfileShortcut(
+              'CP',
+              Icons.favorite,
+              [Color(0xFF00C6C8), Color(0xFF0087D4)],
+              () => showInfo('CP', 'CP is not connected yet.'),
+            ),
+            _ProfileShortcut(
+              'Brother and Sister',
+              Icons.groups,
+              [Color(0xFF00C6C8), Color(0xFF0087D4)],
+              () => showInfo('Brother and Sister', 'This feature is not connected yet.'),
+            ),
+            _ProfileShortcut(
+              'Invite Friend',
+              Icons.person_add_alt_1,
+              [Color(0xFF00C6C8), Color(0xFF0087D4)],
+              () => showInfo('Invite Friend', 'Invite Friend is not connected yet.'),
+            ),
+            _ProfileShortcut(
+              'Recruitment',
+              Icons.person_add_alt,
+              [Color(0xFF00C6C8), Color(0xFF0087D4)],
+              () => showInfo('Recruitment', 'Recruitment is not connected yet.'),
+            ),
+            _ProfileShortcut(
+              'Contact Us',
+              Icons.support_agent,
+              [Color(0xFF00C6C8), Color(0xFF0087D4)],
+              () => showInfo('Contact Us', 'Contact Us is not connected yet.'),
+            ),
+            _ProfileShortcut(
+              'Level',
+              Icons.workspace_premium,
+              [Color(0xFFFFC34A), Color(0xFFE66A20)],
+              () => showInfo(
+                'My Levels',
+                'User Level: $userLevel\n'
+                'Sending Level: $sendingLevel\n'
+                'Receiving Level: $receivingLevel',
+              ),
+            ),
+            _ProfileShortcut(
+              'Settings',
+              Icons.settings,
+              [Color(0xFF00C6C8), Color(0xFF0087D4)],
+              () => showInfo('Settings', 'Settings is not connected yet.'),
+            ),
+            _ProfileShortcut(
+              'Log out',
+              Icons.logout,
+              [Color(0xFFE74765), Color(0xFF92254F)],
+              logout,
+            ),
+          ]),
         ],
       ),
     );
@@ -348,32 +677,68 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _bottom,
+      backgroundColor: deepPurple,
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [_top, _mid, _bottom],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF4B0872),
+              Color(0xFF290044),
+              Color(0xFF130021),
+            ],
           ),
         ),
         child: SafeArea(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator(color: _gold))
-              : _error != null
-                  ? Center(child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.error_outline, color: _gold, size: 38),
-                        const SizedBox(height: 8),
-                        Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: _cream)),
-                        const SizedBox(height: 12),
-                        FilledButton(onPressed: _loadProfile, child: const Text('আবার চেষ্টা করো')),
-                      ]),
-                    ))
-                  : _body(),
+          child: loading
+              ? const Center(
+                  child: CircularProgressIndicator(color: gold),
+                )
+              : error != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.error_outline,
+                              color: gold,
+                              size: 42,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              error!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: white),
+                            ),
+                            const SizedBox(height: 15),
+                            FilledButton(
+                              onPressed: loadProfile,
+                              child: const Text('Try Again'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : buildProfileBody(),
         ),
       ),
     );
   }
+}
+
+class _ProfileShortcut {
+  final String title;
+  final IconData icon;
+  final List<Color> colors;
+  final VoidCallback onTap;
+
+  const _ProfileShortcut(
+    this.title,
+    this.icon,
+    this.colors,
+    this.onTap,
+  );
 }
