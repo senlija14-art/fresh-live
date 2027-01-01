@@ -90,8 +90,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     setState(() => _creating = true);
 
     try {
-      await RoomService.instance.joinRoom(roomId);
-
       if (!mounted) return;
 
       Navigator.pop<String>(context, roomId);
@@ -169,8 +167,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
             existing['room_id']?.toString() ?? '';
 
         if (existingId.isNotEmpty) {
-          await RoomService.instance.joinRoom(existingId);
-
           if (mounted) {
             Navigator.pop<String>(context, existingId);
           }
@@ -232,8 +228,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
             'cover_image_url': imageUrl,
           })
           .eq('room_id', savedId);
-
-      await RoomService.instance.joinRoom(savedId);
 
       if (!mounted) return;
 
