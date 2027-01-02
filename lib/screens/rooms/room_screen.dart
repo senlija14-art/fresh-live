@@ -1,4 +1,5 @@
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -43,6 +44,10 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _roomJoined = false;
   bool _isHost = false;
   bool _seatRequestSent = false;
+  bool _seatSyncRunning = false;
+
+  int? _lastSyncedSeatNumber;
+  int? _pendingSeatNumber;
 
   String? _error;
 
@@ -74,7 +79,11 @@ class _RoomScreenState extends State<RoomScreen> {
         throw Exception('Room ID is missing.');
       }
 
-      await Permission.microphone.request();
+      final permission = await Permission.microphone.request();
+
+      if (!permission.isGranted) {
+        throw Exception('Microphone permission is required.');
+      }
 
       final profile = await _supabase
           .from('profiles')
@@ -95,7 +104,6 @@ class _RoomScreenState extends State<RoomScreen> {
         };
       }
 
-      // গুরুত্বপূর্ণ: বর্তমান room_id দিয়ে শুধু ওই রুমের নাম লোড হবে।
       final room = await _supabase
           .from('live_rooms')
           .select('room_name, owner_id, seat_count')
@@ -251,6 +259,69 @@ class _RoomScreenState extends State<RoomScreen> {
       _avatarUrls.value = updated;
     } catch (e) {
       debugPrint('Seat avatar loading error: $e');
+    }
+  }
+
+  // ZEGOCLOUD seat index starts at 0.
+  // Supabase room_seats seat_number starts at 1.
+  Future<void> _syncLocalSeatToDatabase(
+    Map<int, ZegoUIKitUser> takenSeats,
+  ) async {
+    if (!_roomJoined || _leaving) return;
+
+    int? localSeatNumber;
+
+    for (final entry in takenSeats.entries) {
+      if (entry.value.id == _zegoUserId) {
+        localSeatNumber = entry.key + 1;
+        break;
+      }
+    }
+
+    _pendingSeatNumber = localSeatNumber;
+
+    if (_seatSyncRunning) return;
+
+    _seatSyncRunning = true;
+
+    try {
+      while (_roomJoined && !_leaving) {
+        final targetSeat = _pendingSeatNumber;
+
+        if (targetSeat == _lastSyncedSeatNumber) {
+          break;
+        }
+
+        try {
+          if (targetSeat == null) {
+            await _supabase.rpc(
+              'leave_room_seat',
+              params: {'p_room_id': widget.roomId},
+            );
+
+            _lastSyncedSeatNumber = null;
+          } else {
+            await _supabase.rpc(
+              'take_room_seat',
+              params: {
+                'p_room_id': widget.roomId,
+                'p_seat_number': targetSeat,
+              },
+            );
+
+            _lastSyncedSeatNumber = targetSeat;
+          }
+        } catch (e) {
+          debugPrint('Database seat sync error: $e');
+          break;
+        }
+
+        if (_pendingSeatNumber == _lastSyncedSeatNumber) {
+          break;
+        }
+      }
+    } finally {
+      _seatSyncRunning = false;
     }
   }
 
@@ -432,7 +503,12 @@ class _RoomScreenState extends State<RoomScreen> {
     final permission = await Permission.microphone.status;
 
     if (!permission.isGranted) {
-      await Permission.microphone.request();
+      final result = await Permission.microphone.request();
+
+      if (!result.isGranted) {
+        _showSnack('Microphone permission is required.');
+        return;
+      }
     }
 
     try {
@@ -449,12 +525,10 @@ class _RoomScreenState extends State<RoomScreen> {
       });
 
       if (!result) {
-        _showSnack(
-          'সিটের অনুরোধ পাঠানো যায়নি। আবার চেষ্টা করুন।',
-        );
+        _showSnack('Seat request could not be sent.');
       } else {
         _showSnack(
-          'সিটে বসার অনুরোধ পাঠানো হয়েছে। হোস্টের অনুমতির অপেক্ষা করুন।',
+          'Seat request sent. Waiting for host approval.',
         );
       }
     } catch (e) {
@@ -475,7 +549,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
       setState(() => _seatRequestSent = false);
 
-      _showSnack('সিটের অনুরোধ বাতিল হয়েছে।');
+      _showSnack('Seat request cancelled.');
     } catch (e) {
       if (mounted) {
         _showSnack('Request cancel failed: $e');
@@ -514,6 +588,15 @@ class _RoomScreenState extends State<RoomScreen> {
 
     _leaving = true;
     _roomJoined = false;
+
+    try {
+      await _supabase.rpc(
+        'leave_room_seat',
+        params: {'p_room_id': widget.roomId},
+      );
+    } catch (e) {
+      debugPrint('Leave seat error: $e');
+    }
 
     try {
       await _supabase.rpc(
@@ -723,7 +806,7 @@ class _RoomScreenState extends State<RoomScreen> {
               IconButton(
                 onPressed: () => _showAction(
                   'Share room',
-                  'Room sharing will be connected to the app share service.',
+                  'Room sharing is not connected yet.',
                 ),
                 icon: const Icon(
                   Icons.share_outlined,
@@ -742,8 +825,6 @@ class _RoomScreenState extends State<RoomScreen> {
             ],
           ),
           const SizedBox(height: 5),
-
-          // প্রতিটি রুমের আলাদা নাম এখানে দেখাবে।
           Align(
             alignment: Alignment.centerLeft,
             child: Container(
@@ -784,7 +865,6 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
             ),
           ),
-
           const SizedBox(height: 5),
           Row(
             children: [
@@ -882,17 +962,17 @@ class _RoomScreenState extends State<RoomScreen> {
                   if (i == 1) {
                     _showAction(
                       'Room chat',
-                      'Room-wide chat needs the room_messages database connection.',
+                      'Room chat database connection is not configured yet.',
                     );
                   } else if (i == 2) {
                     _showAction(
                       'Gifts',
-                      'Gift catalogue and send transaction need the room gift backend connection.',
+                      'Gift catalogue connection is not configured yet.',
                     );
                   } else if (i == 3) {
                     _showAction(
                       'Notifications',
-                      'Room notifications will appear here when enabled.',
+                      'Room notifications are not configured yet.',
                     );
                   }
                 },
@@ -965,7 +1045,7 @@ class _RoomScreenState extends State<RoomScreen> {
             'Music',
             () => _showAction(
               'Music',
-              'Room music player connection is not configured in this screen.',
+              'Room music player is not connected yet.',
             ),
           ),
           const SizedBox(height: 15),
@@ -974,7 +1054,7 @@ class _RoomScreenState extends State<RoomScreen> {
             'Cars',
             () => _showAction(
               'Cars',
-              'Your owned car effects will be shown here after inventory is connected.',
+              'Car effects are not connected yet.',
             ),
           ),
           const SizedBox(height: 15),
@@ -983,7 +1063,7 @@ class _RoomScreenState extends State<RoomScreen> {
             'Games',
             () => _showAction(
               'Games',
-              'Room games will open here.',
+              'Room games are not connected yet.',
             ),
           ),
         ],
@@ -1072,6 +1152,8 @@ class _RoomScreenState extends State<RoomScreen> {
                       _leaving = false;
                       _roomJoined = false;
                       _seatRequestSent = false;
+                      _lastSyncedSeatNumber = null;
+                      _pendingSeatNumber = null;
                     });
 
                     _initializeRoom();
@@ -1176,6 +1258,12 @@ class _RoomScreenState extends State<RoomScreen> {
                           ) {
                             _loadSeatAvatars(takenSeats);
 
+                            _syncLocalSeatToDatabase(
+                              Map<int, ZegoUIKitUser>.from(
+                                takenSeats,
+                              ),
+                            );
+
                             final localIsOnSeat =
                                 takenSeats.values.any(
                               (u) => u.id == _zegoUserId,
@@ -1198,7 +1286,7 @@ class _RoomScreenState extends State<RoomScreen> {
                                 });
 
                                 _showSnack(
-                                  'সিটের অনুরোধ ব্যর্থ হয়েছে।',
+                                  'Seat request failed.',
                                 );
                               }
                             },
@@ -1209,7 +1297,7 @@ class _RoomScreenState extends State<RoomScreen> {
                                 });
 
                                 _showSnack(
-                                  'হোস্ট সিটের অনুরোধ গ্রহণ করেননি।',
+                                  'Host rejected the seat request.',
                                 );
                               }
                             },
