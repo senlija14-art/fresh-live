@@ -1,3 +1,4 @@
+
 const ZEGO_APP_ID = 169319773;
 
 const corsHeaders = {
@@ -190,13 +191,21 @@ Deno.serve(async (req) => {
 
     const authUser = await authResponse.json();
 
+    // UUID hyphen বাদ দিয়ে Flutter-এর সঙ্গে একই 32-character ID।
     const userId = String(authUser.id ?? "")
-      .replaceAll("-", "_")
-      .trim();
+      .trim()
+      .replaceAll("-", "");
 
-    if (!userId) {
+    if (
+      !userId ||
+      userId.length > 32 ||
+      !/^[A-Za-z0-9_]+$/.test(userId)
+    ) {
       return json(
-        { error: "User ID is missing." },
+        {
+          error:
+            "Invalid ZEGOCLOUD user ID. Expected 1-32 safe characters.",
+        },
         400,
       );
     }
