@@ -91,7 +91,6 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
     try {
       if (!mounted) return;
-
       Navigator.pop<String>(context, roomId);
     } catch (e) {
       _message('Could not open room: $e');
@@ -139,68 +138,56 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         : 'jpg';
   }
 
+  String _contentType(String ext) {
+    switch (ext) {
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      default:
+        return 'image/jpeg';
+    }
+  }
+
   Future<void> _createRoom() async {
-    if (_creating || !_formKey.currentState!.validate()) return;
+    if (_creating) return;
+    if (!_formKey.currentState!.validate()) return;
 
     if (_imageBytes == null || _selectedImage == null) {
       _message('Please select a room photo.');
       return;
     }
 
-    setState(() => _creating = true);
-
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
 
     if (user == null) {
-      setState(() => _creating = false);
       _message('Please sign in first.');
       return;
     }
+
+    setState(() => _creating = true);
+
+    String? uploadedImagePath;
 
     try {
       final existing =
           await RoomService.instance.getMyPermanentRoom();
 
       if (existing != null) {
-        final existingId =
-            existing['room_id']?.toString() ?? '';
+        final existingId = existing['room_id']?.toString() ?? '';
 
         if (existingId.isNotEmpty) {
-          if (mounted) {
-            Navigator.pop<String>(context, existingId);
-          }
-
+          if (!mounted) return;
+          Navigator.pop<String>(context, existingId);
           return;
         }
       }
 
-      final roomId =
-          'room_${user.id}_${DateTime.now().microsecondsSinceEpoch}';
-
-      final ext = _extension(_selectedImage!.name);
-      final imagePath = '${user.id}/$roomId.$ext';
-
-      await client.storage.from(_bucket).uploadBinary(
-        imagePath,
-        _imageBytes!,
-        fileOptions: FileOptions(
-          contentType: ext == 'png'
-              ? 'image/png'
-              : ext == 'webp'
-                  ? 'image/webp'
-                  : 'image/jpeg',
-          upsert: false,
-        ),
-      );
-
-      final imageUrl =
-          client.storage.from(_bucket).getPublicUrl(imagePath);
-
       final result = await client.rpc(
         'create_live_room',
         params: {
-          'p_room_id': roomId,
+          'p_room_id': '0',
           'p_room_name': _nameController.text.trim(),
           'p_seat_count': _selectedSeatCount,
           'p_category': 'Chat',
@@ -208,26 +195,38 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         },
       );
 
-      String savedId = roomId;
+      final savedId = result?.toString().trim() ?? '';
 
-      if (result is String && result.isNotEmpty) {
-        savedId = result;
-      } else if (result is Map) {
-        savedId =
-            (result['room_id'] ?? result['id'] ?? roomId).toString();
-      } else if (result is List &&
-          result.isNotEmpty &&
-          result.first is Map) {
-        savedId =
-            (result.first['room_id'] ?? roomId).toString();
+      if (savedId.isEmpty || savedId.startsWith('room_')) {
+        throw Exception(
+          'Database did not return the generated Room ID.',
+        );
       }
+
+      final ext = _extension(_selectedImage!.name);
+      final imagePath = '${user.id}/$savedId.$ext';
+
+      await client.storage.from(_bucket).uploadBinary(
+        imagePath,
+        _imageBytes!,
+        fileOptions: FileOptions(
+          contentType: _contentType(ext),
+          upsert: true,
+        ),
+      );
+
+      uploadedImagePath = imagePath;
+
+      final imageUrl =
+          client.storage.from(_bucket).getPublicUrl(imagePath);
 
       await client
           .from('live_rooms')
           .update({
             'cover_image_url': imageUrl,
           })
-          .eq('room_id', savedId);
+          .eq('room_id', savedId)
+          .eq('owner_id', user.id);
 
       if (!mounted) return;
 
@@ -407,7 +406,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                             ),
                             const SizedBox(height: 20),
                             InkWell(
-                              onTap: _pickImage,
+                              onTap: _creating ? null : _pickImage,
                               child: Container(
                                 height: 180,
                                 decoration: BoxDecoration(
@@ -424,8 +423,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                                               MainAxisSize.min,
                                           children: [
                                             Icon(
-                                              Icons
-                                                  .add_photo_alternate,
+                                              Icons.add_photo_alternate,
                                               color: _gold,
                                               size: 42,
                                             ),
@@ -465,8 +463,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                               ),
                               validator: (value) {
                                 if (value == null ||
-                                    value.trim().isEmpty) {
-                                  return 'Enter room name.';
+                                    value.trim().length < 3) {
+                                  return 'Room name must be at least 3 characters.';
                                 }
                                 return null;
                               },
