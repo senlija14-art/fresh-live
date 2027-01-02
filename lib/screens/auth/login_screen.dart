@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/app_theme.dart';
-import '../home/main_navigation_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -14,6 +13,41 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
+  bool _isPhotoLoading = true;
+  String? _loginPhotoUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLoginPhoto();
+  }
+
+  Future<void> _loadLoginPhoto() async {
+    try {
+      final response = await Supabase.instance.client
+          .from('app_control_settings')
+          .select('setting_value')
+          .eq('setting_key', 'login_photo_url')
+          .maybeSingle();
+
+      if (!mounted) return;
+
+      final value = response?['setting_value'];
+
+      setState(() {
+        _loginPhotoUrl =
+            value is String && value.trim().isNotEmpty ? value.trim() : null;
+        _isPhotoLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        _loginPhotoUrl = null;
+        _isPhotoLoading = false;
+      });
+    }
+  }
 
   Future<void> _signInWithGoogle() async {
     if (_isLoading) return;
@@ -34,7 +68,7 @@ class _LoginScreenState extends State<LoginScreen> {
           backgroundColor: Colors.red.shade700,
         ),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -48,6 +82,114 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  Widget _buildLoginPhoto() {
+    return Container(
+      width: 116,
+      height: 116,
+      decoration: BoxDecoration(
+        color: AppColors.deepPurple,
+        borderRadius: BorderRadius.circular(32),
+        border: Border.all(
+          color: AppColors.gold,
+          width: 2.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.deepPurple.withValues(alpha: 0.25),
+            blurRadius: 25,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: _isPhotoLoading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: AppColors.gold,
+                strokeWidth: 2,
+              ),
+            )
+          : _loginPhotoUrl != null
+              ? Image.network(
+                  _loginPhotoUrl!,
+                  fit: BoxFit.cover,
+                  width: 116,
+                  height: 116,
+                  errorBuilder: (context, error, stackTrace) {
+                    return _buildDefaultLogo();
+                  },
+                )
+              : _buildDefaultLogo(),
+    );
+  }
+
+  Widget _buildDefaultLogo() {
+    return const Center(
+      child: Icon(
+        Icons.graphic_eq_rounded,
+        color: AppColors.gold,
+        size: 62,
+      ),
+    );
+  }
+
+  Widget _buildGoogleIcon() {
+    return Container(
+      width: 34,
+      height: 34,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.8),
+          width: 1,
+        ),
+      ),
+      child: const Text(
+        'G',
+        style: TextStyle(
+          color: Color(0xFF4285F4),
+          fontSize: 25,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAppTitle() {
+    return ShaderMask(
+      shaderCallback: (bounds) {
+        return const LinearGradient(
+          colors: [
+            Color(0xFF5420A8),
+            Color(0xFF9B51E0),
+            Color(0xFFFFC94A),
+            Color(0xFFE6A817),
+          ],
+          stops: [0.0, 0.38, 0.72, 1.0],
+        ).createShader(bounds);
+      },
+      child: const Text(
+        'FRESH LIVE',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 32,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 3,
+          shadows: [
+            Shadow(
+              color: Colors.black12,
+              blurRadius: 8,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -65,46 +207,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   const SizedBox(height: 40),
 
-                  Container(
-                    width: 104,
-                    height: 104,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppColors.deepPurple,
-                      borderRadius: BorderRadius.circular(30),
-                      border: Border.all(
-                        color: AppColors.gold,
-                        width: 2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.deepPurple.withValues(
-                            alpha: 0.18,
-                          ),
-                          blurRadius: 22,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.graphic_eq_rounded,
-                      color: AppColors.gold,
-                      size: 58,
-                    ),
+                  Center(
+                    child: _buildLoginPhoto(),
                   ),
 
                   const SizedBox(height: 30),
 
-                  const Text(
-                    'FRESH LIVE',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: AppColors.deepPurple,
-                      fontSize: 30,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 2.5,
-                    ),
-                  ),
+                  _buildAppTitle(),
 
                   const SizedBox(height: 12),
 
@@ -132,44 +241,49 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 42),
 
                   SizedBox(
-                    height: 56,
-                    child: ElevatedButton.icon(
+                    height: 58,
+                    child: ElevatedButton(
                       onPressed: _isLoading ? null : _signInWithGoogle,
-                      icon: _isLoading
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(
-                              Icons.g_mobiledata_rounded,
-                              color: Colors.white,
-                              size: 30,
-                            ),
-                      label: Text(
-                        _isLoading
-                            ? 'Connecting...'
-                            : 'Continue with Google',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.deepPurple,
                         foregroundColor: Colors.white,
-                        elevation: 5,
+                        elevation: 6,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(17),
                           side: const BorderSide(
                             color: AppColors.gold,
                             width: 1.5,
                           ),
                         ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (_isLoading)
+                            const SizedBox(
+                              width: 23,
+                              height: 23,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          else
+                            _buildGoogleIcon(),
+
+                          const SizedBox(width: 13),
+
+                          Text(
+                            _isLoading
+                                ? 'Connecting...'
+                                : 'Continue with Google',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
