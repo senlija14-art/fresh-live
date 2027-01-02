@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:zego_uikit/zego_uikit.dart';
 import 'package:zego_uikit_prebuilt_live_audio_room/zego_uikit_prebuilt_live_audio_room.dart';
 
 import '../../services/room_service.dart';
@@ -56,9 +57,7 @@ class _RoomScreenState extends State<RoomScreen> {
   String? _zegoConnectionError;
 
   int get totalSeats =>
-      [10, 12, 15, 20, 30].contains(widget.seatCount)
-          ? widget.seatCount
-          : 10;
+      [10, 12, 15, 20, 30].contains(widget.seatCount) ? widget.seatCount : 10;
 
   @override
   void initState() {
@@ -116,7 +115,6 @@ class _RoomScreenState extends State<RoomScreen> {
       final result = await RoomService.instance.getSeats(widget.roomId);
       final currentUserId = db.auth.currentUser?.id;
       if (!mounted) return;
-
       setState(() {
         roomSeats = result;
         _hasSeat = widget.isHost ||
@@ -173,9 +171,7 @@ class _RoomScreenState extends State<RoomScreen> {
     });
 
     try {
-      await _zegoLoginCompleter.future.timeout(
-        const Duration(seconds: 30),
-      );
+      await _zegoLoginCompleter.future.timeout(const Duration(seconds: 30));
     } on TimeoutException {
       _zegoConnectionError =
           'Voice connection timed out. Check your internet and try again.';
@@ -193,9 +189,7 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  void _handleZegoRoomState(
-    ZegoUIKitRoomState state,
-  ) {
+  void _handleZegoRoomState(ZegoUIKitRoomState state) {
     if (!mounted) return;
 
     switch (state.reason) {
@@ -236,16 +230,14 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> takeSeat(int number) async {
     if (busy) return;
-
     if (!_zegoReady || !_zegoConnected || _zegoLoginFailed) {
       showMessage(_zegoConnectionError ??
           'Voice connection is not ready yet. Please wait.');
       return;
     }
-
     if (widget.isHost) return;
-    setState(() => busy = true);
 
+    setState(() => busy = true);
     var supabaseSeatReserved = false;
     try {
       final permissionGranted = await _requestMicrophonePermission();
@@ -261,7 +253,6 @@ class _RoomScreenState extends State<RoomScreen> {
 
       final zegoSeatTaken =
           await _zegoController.seat.audience.take(number - 1);
-
       if (!zegoSeatTaken) {
         throw Exception('Could not take the voice seat. Please try again.');
       }
@@ -344,8 +335,7 @@ class _RoomScreenState extends State<RoomScreen> {
       ),
       child: CircleAvatar(
         backgroundColor: const Color(0xFF67445A),
-        backgroundImage:
-            url != null && url.isNotEmpty ? NetworkImage(url) : null,
+        backgroundImage: url != null && url.isNotEmpty ? NetworkImage(url) : null,
         child: url == null || url.isEmpty
             ? const Icon(Icons.person, color: Colors.white)
             : null,
@@ -390,22 +380,18 @@ class _RoomScreenState extends State<RoomScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    widget.roomName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
-                  ),
-                  Text(
-                    'ID: ${widget.roomId}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white70, fontSize: 10),
-                  ),
+                  Text(widget.roomName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13)),
+                  Text('ID: ${widget.roomId}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          const TextStyle(color: Colors.white70, fontSize: 10)),
                 ],
               ),
             ),
@@ -427,19 +413,14 @@ class _RoomScreenState extends State<RoomScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(
-              color: const Color(0xAA08152D),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.emoji_events, color: gold, size: 21),
-                SizedBox(width: 4),
-                Text(
-                  '0',
-                  style: TextStyle(color: gold, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
+                color: const Color(0xAA08152D),
+                borderRadius: BorderRadius.circular(22)),
+            child: const Row(children: [
+              Icon(Icons.emoji_events, color: gold, size: 21),
+              SizedBox(width: 4),
+              Text('0',
+                  style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
+            ]),
           ),
           const Spacer(),
           avatar(myProfile?['photo_url']?.toString(), size: 29),
@@ -453,10 +434,8 @@ class _RoomScreenState extends State<RoomScreen> {
               color: const Color(0xFF25421D),
               border: Border.all(color: gold, width: 1.3),
             ),
-            child: const Text(
-              '1',
-              style: TextStyle(color: gold, fontWeight: FontWeight.bold),
-            ),
+            child: const Text('1',
+                style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -484,28 +463,31 @@ class _RoomScreenState extends State<RoomScreen> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: const Color(0x223B315B),
-                border: Border.all(color: gold.withValues(alpha: .85), width: 1.5),
+                border: Border.all(
+                    color: gold.withValues(alpha: .85), width: 1.5),
                 boxShadow: [
-                  BoxShadow(color: gold.withValues(alpha: .17), blurRadius: 8),
+                  BoxShadow(
+                      color: gold.withValues(alpha: .17), blurRadius: 8),
                 ],
               ),
               child: hostSeat
                   ? ClipOval(
-                      child: avatar(myProfile?['photo_url']?.toString(), size: 44),
-                    )
+                      child:
+                          avatar(myProfile?['photo_url']?.toString(), size: 44))
                   : occupied
-                      ? const Icon(Icons.person, color: Colors.white, size: 27)
-                      : const Icon(Icons.chair_rounded, color: gold, size: 29),
+                      ? const Icon(Icons.person,
+                          color: Colors.white, size: 27)
+                      : const Icon(Icons.chair_rounded,
+                          color: gold, size: 29),
             ),
             const SizedBox(height: 3),
-            Text(
-              hostSeat ? 'Host' : (occupied ? 'Occupied' : '$number'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 10),
-            ),
+            Text(hostSeat ? 'Host' : (occupied ? 'Occupied' : '$number'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 10)),
             if (hostSeat)
-              const Text('🎁 0', style: TextStyle(color: gold, fontSize: 9)),
+              const Text('🎁 0',
+                  style: TextStyle(color: gold, fontSize: 9)),
           ],
         ),
       ),
@@ -536,8 +518,7 @@ class _RoomScreenState extends State<RoomScreen> {
       margin: const EdgeInsets.symmetric(horizontal: 12),
       padding: const EdgeInsets.only(top: 7),
       decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: Color(0x448D91A6))),
-      ),
+          border: Border(top: BorderSide(color: Color(0x448D91A6)))),
       child: Row(
         children: List.generate(labels.length, (index) {
           final active = selectedTab == index;
@@ -546,22 +527,18 @@ class _RoomScreenState extends State<RoomScreen> {
               onTap: () => setState(() => selectedTab = index),
               child: Column(
                 children: [
-                  Text(
-                    labels[index],
-                    style: TextStyle(
-                      color: active ? gold : Colors.white,
-                      fontSize: 14,
-                      fontWeight: active ? FontWeight.bold : FontWeight.normal,
-                    ),
-                  ),
+                  Text(labels[index],
+                      style: TextStyle(
+                          color: active ? gold : Colors.white,
+                          fontSize: 14,
+                          fontWeight:
+                              active ? FontWeight.bold : FontWeight.normal)),
                   const SizedBox(height: 5),
                   Container(
                     width: active ? 24 : 0,
                     height: 3,
                     decoration: BoxDecoration(
-                      color: gold,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
+                        color: gold, borderRadius: BorderRadius.circular(5)),
                   ),
                 ],
               ),
@@ -611,9 +588,7 @@ class _RoomScreenState extends State<RoomScreen> {
         width: 39,
         height: 39,
         decoration: const BoxDecoration(
-          color: Color(0x663B315A),
-          shape: BoxShape.circle,
-        ),
+            color: Color(0x663B315A), shape: BoxShape.circle),
         child: Icon(icon, color: Colors.white, size: 21),
       ),
     );
@@ -626,23 +601,19 @@ class _RoomScreenState extends State<RoomScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           bottomButton(Icons.chat_bubble_outline),
-          bottomButton(
-            _microphoneOn ? Icons.mic : Icons.mic_off,
-            onTap: _toggleMicrophone,
-          ),
+          bottomButton(_microphoneOn ? Icons.mic : Icons.mic_off,
+              onTap: _toggleMicrophone),
           bottomButton(Icons.emoji_emotions_outlined),
           Container(
             width: 59,
             height: 59,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const RadialGradient(
-                colors: [
-                  Color(0xFF397A24),
-                  Color(0xFF142D21),
-                  Color(0xFF30244B),
-                ],
-              ),
+              gradient: const RadialGradient(colors: [
+                Color(0xFF397A24),
+                Color(0xFF142D21),
+                Color(0xFF30244B),
+              ]),
               border: Border.all(color: gold, width: 2),
               boxShadow: [
                 BoxShadow(color: gold.withValues(alpha: .35), blurRadius: 9),
@@ -696,8 +667,7 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
             ),
           const Positioned.fill(
-            child: CustomPaint(painter: _RoomBackgroundPainter()),
-          ),
+              child: CustomPaint(painter: _RoomBackgroundPainter())),
           SafeArea(
             child: Column(
               children: [
@@ -707,20 +677,16 @@ class _RoomScreenState extends State<RoomScreen> {
                   child: Stack(
                     children: [
                       SingleChildScrollView(
-                        child: Column(
-                          children: [seatGrid(), tabs(), welcome()],
-                        ),
+                        child: Column(children: [seatGrid(), tabs(), welcome()]),
                       ),
                       Positioned(
                         right: 7,
                         bottom: 15,
-                        child: Column(
-                          children: [
-                            sideButton(Icons.music_note),
-                            sideButton(Icons.directions_car),
-                            sideButton(Icons.sports_esports),
-                          ],
-                        ),
+                        child: Column(children: [
+                          sideButton(Icons.music_note),
+                          sideButton(Icons.directions_car),
+                          sideButton(Icons.sports_esports),
+                        ]),
                       ),
                     ],
                   ),
@@ -734,8 +700,7 @@ class _RoomScreenState extends State<RoomScreen> {
               child: ColoredBox(
                 color: Color(0x55000000),
                 child: Center(
-                  child: CircularProgressIndicator(color: gold),
-                ),
+                    child: CircularProgressIndicator(color: gold)),
               ),
             ),
         ],
@@ -748,7 +713,8 @@ class _RoomScreenState extends State<RoomScreen> {
         ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
         : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
 
-    config.turnOnMicrophoneWhenJoining = widget.isHost && _micPermissionGranted;
+    config.turnOnMicrophoneWhenJoining =
+        widget.isHost && _micPermissionGranted;
     config.useSpeakerWhenJoining = true;
     config.userAvatarUrl = myProfile?['photo_url']?.toString();
     config.seat.hostIndexes = [2];
@@ -804,15 +770,13 @@ class _RoomBackgroundPainter extends CustomPainter {
       ..color = const Color(0x443E315C)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 35);
     canvas.drawCircle(
-      Offset(size.width * .25, size.height * .78),
-      size.width * .25,
-      cloudPaint,
-    );
+        Offset(size.width * .25, size.height * .78),
+        size.width * .25,
+        cloudPaint);
     canvas.drawCircle(
-      Offset(size.width * .75, size.height * .88),
-      size.width * .32,
-      cloudPaint,
-    );
+        Offset(size.width * .75, size.height * .88),
+        size.width * .32,
+        cloudPaint);
   }
 
   @override
