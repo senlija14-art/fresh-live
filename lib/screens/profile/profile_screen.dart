@@ -31,6 +31,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? error;
   Map<String, dynamic> profile = {};
   String loadedPublicId = '';
+  String selectedFrameUrl = '';
 
   @override
   void initState() {
@@ -68,6 +69,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       if (profileData != null) {
         result = Map<String, dynamic>.from(profileData);
+      }
+
+      // Load the selected profile frame.
+      String frameUrl = '';
+
+      final selectedFrameId =
+          (result['selected_frame'] ?? '').toString().trim();
+
+      if (selectedFrameId.isNotEmpty) {
+        try {
+          final frameData = await client
+              .from('profile_frames')
+              .select('image_url,is_active')
+              .eq('id', selectedFrameId)
+              .maybeSingle();
+
+          if (frameData != null &&
+              frameData['is_active'] == true) {
+            frameUrl =
+                (frameData['image_url'] ?? '').toString().trim();
+          }
+        } catch (_) {
+          frameUrl = '';
+        }
       }
 
       String existingId = '';
@@ -113,6 +138,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         profile = result;
         loadedPublicId = existingId;
         isAppOwner = ownerStatus;
+        selectedFrameUrl = frameUrl;
         loading = false;
       });
     } catch (e) {
@@ -352,19 +378,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ],
             ),
-            child: CircleAvatar(
-              radius: 52,
-              backgroundColor: purple,
-              backgroundImage: photoUrl.isNotEmpty
-                  ? NetworkImage(photoUrl)
-                  : null,
-              child: photoUrl.isEmpty
-                  ? const Icon(
-                      Icons.person,
-                      color: gold,
-                      size: 55,
-                    )
-                  : null,
+            child: SizedBox(
+              width: 124,
+              height: 124,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  CircleAvatar(
+                    radius: 52,
+                    backgroundColor: purple,
+                    backgroundImage: photoUrl.isNotEmpty
+                        ? NetworkImage(photoUrl)
+                        : null,
+                    child: photoUrl.isEmpty
+                        ? const Icon(
+                            Icons.person,
+                            color: gold,
+                            size: 55,
+                          )
+                        : null,
+                  ),
+                  if (selectedFrameUrl.isNotEmpty)
+                    IgnorePointer(
+                      child: Image.network(
+                        selectedFrameUrl,
+                        width: 124,
+                        height: 124,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) {
+                          return const SizedBox.shrink();
+                        },
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -781,12 +828,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'Bag',
               Icons.backpack,
               [Color(0xFFFF8B53), Color(0xFFE83C85)],
-              () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const ItemBagScreen(),
-                ),
-              ),
+              () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ItemBagScreen(),
+                  ),
+                );
+
+                if (mounted) {
+                  await loadProfile();
+                }
+              },
             ),
             _ProfileShortcut(
               'Reward',
