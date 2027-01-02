@@ -1,7 +1,11 @@
 
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:zego_uikit_prebuilt_live_audio_room/zego_uikit_prebuilt_live_audio_room.dart';
+
 import '../../services/room_service.dart';
 import '../../models/room_seat.dart';
 
@@ -35,11 +39,24 @@ class _RoomScreenState extends State<RoomScreen> {
 
   bool loading = true;
   bool busy = false;
+  bool _zegoReady = false;
+  bool _zegoConnected = false;
+  bool _hasSeat = false;
+  bool _micPermissionGranted = false;
+
+  bool _microphoneOn = false;
+
+  String? _zegoToken;
+  String? _zegoUserId;
+  String? _zegoUserName;
 
   int get totalSeats =>
       [10, 12, 15, 20, 30].contains(widget.seatCount)
           ? widget.seatCount
           : 10;
+
+  final ZegoUIKitPrebuiltLiveAudioRoomController _zegoController =
+      ZegoUIKitPrebuiltLiveAudioRoomController();
 
   @override
   void initState() {
@@ -47,20 +64,45 @@ class _RoomScreenState extends State<RoomScreen> {
     loadRoom();
   }
 
+  @override
+  void dispose() {
+    try {
+      _zegoController.audioVideo.microphone.turnOn(false);
+    } catch (_) {}
+    super.dispose();
+  }
+
+  String _safeZegoId(String value) {
+    final cleaned =
+        value.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_');
+
+    return cleaned.isEmpty ? 'fresh_live_user' : cleaned;
+  }
+
+  Future<bool> _requestMicrophonePermission() async {
+    final status = await Permission.microphone.request();
+    _micPermissionGranted = status.isGranted;
+    return _micPermissionGranted;
+  }
+
   Future<void> loadRoom() async {
     try {
       final user = db.auth.currentUser;
 
-      if (user != null) {
-        myProfile = await db
-            .from('profiles')
-            .select('display_name, public_id, photo_url')
-            .eq('id', user.id)
-            .maybeSingle();
+      if (user == null) {
+        throw Exception('Please sign in first.');
       }
+
+      myProfile = await db
+          .from('profiles')
+          .select('display_name, public_id, photo_url')
+          .eq('id', user.id)
+          .maybeSingle();
 
       await RoomService.instance.joinRoom(widget.roomId);
       await refreshSeats();
+
+      await _connectZego();
     } catch (e) {
       if (mounted) showMessage(e.toString());
     } finally {
@@ -73,37 +115,213 @@ class _RoomScreenState extends State<RoomScreen> {
       final result =
           await RoomService.instance.getSeats(widget.roomId);
 
-      if (mounted) {
-        setState(() => roomSeats = result);
-      }
+      final currentUserId = db.auth.currentUser?.id;
+
+      if (!mounted) return;
+
+      setState(() {
+        roomSeats = result;
+        _hasSeat = widget.isHost ||
+            result.any((seat) => seat.userId == currentUserId);
+      });
     } catch (e) {
       if (mounted) showMessage(e.toString());
     }
   }
 
-  RoomSeat? getSeat(int number) {
-    for (final seat in roomSeats) {
-      if (seat.seatIndex == number) return seat;
+  Future<void> _connectZego() async {
+    final user = db.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('Please sign in first.');
     }
-    return null;
+
+    // The token function also replaces UUID hyphens with underscores.
+    _zegoUserId = _safeZegoId(user.id);
+
+    final displayName =
+        myProfile?['display_name']?.toString().trim();
+
+    _zegoUserName =
+        (displayName == null || displayName.isEmpty)
+            ? 'Fresh Live User'
+            : displayName;
+
+    // Ask the host for microphone permission before joining.
+    // Audience members are asked when they tap an empty seat.
+    if (widget.isHost) {
+      await _requestMicrophonePermission();
+    }
+
+    final response = await db.functions.invoke(
+      'zego-room-token',
+      body: {'room_id': widget.roomId},
+    );
+
+    if (response.data is! Map) {
+      throw Exception('Invalid ZEGOCLOUD token response.');
+    }
+
+    final tokenData =
+        Map<String, dynamic>.from(response.data as Map);
+
+    final token = tokenData['token']?.toString();
+    final tokenUserId = tokenData['user_id']?.toString();
+    final appId = (tokenData['app_id'] as num?)?.toInt();
+
+    if (token == null || token.isEmpty) {
+      throw Exception('ZEGOCLOUD token is missing.');
+    }
+
+    if (tokenUserId != _zegoUserId) {
+      throw Exception('ZEGOCLOUD user ID does not match.');
+    }
+
+    if (appId != 169319773) {
+      throw Exception('ZEGOCLOUD App ID does not match.');
+    }
+
+    final config = widget.isHost
+        ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
+        : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
+
+    config.turnOnMicrophoneWhenJoining =
+        widget.isHost && _micPermissionGranted;
+
+    config.useSpeakerWhenJoining = true;
+
+    config.userAvatarUrl =
+        myProfile?['photo_url']?.toString();
+
+    // Host occupies the third visual seat (index 2).
+    config.seat.hostIndexes = [2];
+    config.seat.closeWhenJoining = false;
+    config.seat.takeIndexWhenJoining =
+        widget.isHost ? 2 : -1;
+
+    // ZEGOCLOUD allows a maximum of four seats per row.
+    // The custom screen keeps its original five-column design.
+    final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
+    int remaining = totalSeats;
+
+    while (remaining > 0) {
+      final count = math.min(4, remaining);
+      rows.add(
+        ZegoLiveAudioRoomLayoutRowConfig(count: count),
+      );
+      remaining -= count;
+    }
+
+    config.seat.layout =
+        ZegoLiveAudioRoomLayoutConfig(rowConfigs: rows);
+
+    if (!mounted) return;
+
+    setState(() {
+      _zegoToken = token;
+      _zegoReady = true;
+    });
+
+    // Allow the Zego widget to initialize and join the room.
+    await Future<void>.delayed(
+      const Duration(seconds: 2),
+    );
+
+    if (!mounted) return;
+
+    setState(() => _zegoConnected = true);
+
+    // Host microphone is enabled automatically when permission exists.
+    if (widget.isHost && _micPermissionGranted) {
+      _zegoController.audioVideo.microphone.turnOn(true);
+      _microphoneOn = true;
+    }
   }
 
   Future<void> takeSeat(int number) async {
     if (busy) return;
 
+    if (!_zegoConnected) {
+      showMessage('Voice connection is not ready yet.');
+      return;
+    }
+
+    if (widget.isHost) return;
+
     setState(() => busy = true);
 
     try {
+      final permissionGranted =
+          await _requestMicrophonePermission();
+
+      if (!permissionGranted) {
+        throw Exception(
+          'Microphone permission is required to speak.',
+        );
+      }
+
+      // First reserve the matching Supabase seat.
       await RoomService.instance.takeSeat(
         roomId: widget.roomId,
         seatNumber: number,
       );
+
+      // Supabase seat number starts at 1.
+      // ZEGOCLOUD seat index starts at 0.
+      final zegoSeatTaken =
+          await _zegoController.seat.audience.take(number - 1);
+
+      if (!zegoSeatTaken) {
+        await RoomService.instance.leaveSeat(widget.roomId);
+        throw Exception(
+          'Could not connect your voice seat. Please try again.',
+        );
+      }
+
+      // Automatically turn on the microphone after taking the seat.
+      _zegoController.audioVideo.microphone.turnOn(true);
+      _microphoneOn = true;
+
+      _hasSeat = true;
       await refreshSeats();
     } catch (e) {
-      if (mounted) showMessage(e.toString());
+      if (mounted) {
+        showMessage(
+          e.toString().replaceFirst('Exception: ', ''),
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<void> _toggleMicrophone() async {
+    if (!_zegoConnected) {
+      showMessage('Voice connection is not ready yet.');
+      return;
+    }
+
+    if (!_hasSeat) {
+      showMessage('Take a seat before using the microphone.');
+      return;
+    }
+
+    if (!_micPermissionGranted) {
+      final granted = await _requestMicrophonePermission();
+
+      if (!granted) {
+        showMessage('Microphone permission is required.');
+        return;
+      }
+    }
+
+    _microphoneOn = !_microphoneOn;
+
+    _zegoController.audioVideo.microphone.turnOn(
+      _microphoneOn,
+    );
+
+    if (mounted) setState(() {});
   }
 
   Future<void> leaveRoom() async {
@@ -112,6 +330,10 @@ class _RoomScreenState extends State<RoomScreen> {
     setState(() => busy = true);
 
     try {
+      if (_zegoConnected) {
+        _zegoController.audioVideo.microphone.turnOn(false);
+      }
+
       await RoomService.instance.leaveRoom(widget.roomId);
 
       if (mounted) {
@@ -128,6 +350,13 @@ class _RoomScreenState extends State<RoomScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
+  }
+
+  RoomSeat? getSeat(int number) {
+    for (final seat in roomSeats) {
+      if (seat.seatIndex == number) return seat;
+    }
+    return null;
   }
 
   Widget avatar(String? url, {double size = 38}) {
@@ -177,8 +406,6 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  // Only Room Name and Room ID appear beside the profile.
-  // There is no separate Room Name banner anywhere else.
   Widget header() {
     final photo = myProfile?['photo_url']?.toString();
 
@@ -253,11 +480,7 @@ class _RoomScreenState extends State<RoomScreen> {
             ),
             child: const Row(
               children: [
-                Icon(
-                  Icons.emoji_events,
-                  color: gold,
-                  size: 21,
-                ),
+                Icon(Icons.emoji_events, color: gold, size: 21),
                 SizedBox(width: 4),
                 Text(
                   '0',
@@ -352,7 +575,9 @@ class _RoomScreenState extends State<RoomScreen> {
             ),
             const SizedBox(height: 3),
             Text(
-              hostSeat ? 'Host' : (occupied ? 'Occupied' : '$number'),
+              hostSeat
+                  ? 'Host'
+                  : (occupied ? 'Occupied' : '$number'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -473,26 +698,29 @@ class _RoomScreenState extends State<RoomScreen> {
         shape: BoxShape.circle,
         border: Border.all(color: gold, width: 1.3),
       ),
-      child: Icon(
-        icon,
-        color: gold,
-        size: 24,
-      ),
+      child: Icon(icon, color: gold, size: 24),
     );
   }
 
-  Widget bottomButton(IconData icon) {
-    return Container(
-      width: 39,
-      height: 39,
-      decoration: const BoxDecoration(
-        color: Color(0x663B315A),
-        shape: BoxShape.circle,
-      ),
-      child: Icon(
-        icon,
-        color: Colors.white,
-        size: 21,
+  Widget bottomButton(
+    IconData icon, {
+    VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(50),
+      child: Container(
+        width: 39,
+        height: 39,
+        decoration: const BoxDecoration(
+          color: Color(0x663B315A),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          icon,
+          color: Colors.white,
+          size: 21,
+        ),
       ),
     );
   }
@@ -504,7 +732,10 @@ class _RoomScreenState extends State<RoomScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           bottomButton(Icons.chat_bubble_outline),
-          bottomButton(Icons.mic_none),
+          bottomButton(
+            _microphoneOn ? Icons.mic : Icons.mic_off,
+            onTap: _toggleMicrophone,
+          ),
           bottomButton(Icons.emoji_emotions_outlined),
           Container(
             width: 59,
@@ -546,6 +777,27 @@ class _RoomScreenState extends State<RoomScreen> {
       backgroundColor: navy,
       body: Stack(
         children: [
+          // The ZEGOCLOUD widget runs behind the existing custom UI.
+          // Its visual layer is hidden; the custom Room Screen stays visible.
+          if (_zegoReady && _zegoToken != null && _zegoUserId != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: Opacity(
+                    opacity: 0.001,
+                    child: ZegoUIKitPrebuiltLiveAudioRoom(
+                      appID: 169319773,
+                      token: _zegoToken!,
+                      userID: _zegoUserId!,
+                      userName: _zegoUserName!,
+                      roomID: widget.roomId,
+                      config: _buildZegoConfig(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
           const Positioned.fill(
             child: CustomPaint(
               painter: _RoomBackgroundPainter(),
@@ -591,15 +843,46 @@ class _RoomScreenState extends State<RoomScreen> {
               child: ColoredBox(
                 color: Color(0x55000000),
                 child: Center(
-                  child: CircularProgressIndicator(
-                    color: gold,
-                  ),
+                  child: CircularProgressIndicator(color: gold),
                 ),
               ),
             ),
         ],
       ),
     );
+  }
+
+  ZegoUIKitPrebuiltLiveAudioRoomConfig _buildZegoConfig() {
+    final config = widget.isHost
+        ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
+        : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
+
+    config.turnOnMicrophoneWhenJoining =
+        widget.isHost && _micPermissionGranted;
+    config.useSpeakerWhenJoining = true;
+    config.userAvatarUrl =
+        myProfile?['photo_url']?.toString();
+
+    config.seat.hostIndexes = [2];
+    config.seat.closeWhenJoining = false;
+    config.seat.takeIndexWhenJoining =
+        widget.isHost ? 2 : -1;
+
+    final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
+    int remaining = totalSeats;
+
+    while (remaining > 0) {
+      final count = math.min(4, remaining);
+      rows.add(
+        ZegoLiveAudioRoomLayoutRowConfig(count: count),
+      );
+      remaining -= count;
+    }
+
+    config.seat.layout =
+        ZegoLiveAudioRoomLayoutConfig(rowConfigs: rows);
+
+    return config;
   }
 }
 
@@ -641,11 +924,7 @@ class _RoomBackgroundPainter extends CustomPainter {
           2,
         );
 
-      canvas.drawCircle(
-        Offset(x, y),
-        radius,
-        paint,
-      );
+      canvas.drawCircle(Offset(x, y), radius, paint);
     }
 
     final cloudPaint = Paint()
