@@ -1,11 +1,6 @@
 
 import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:zego_uikit/zego_uikit.dart';
-import 'package:zego_uikit_prebuilt_live_audio_room/zego_uikit_prebuilt_live_audio_room.dart';
 
 class RoomScreen extends StatefulWidget {
   final String roomId;
@@ -16,7 +11,7 @@ class RoomScreen extends StatefulWidget {
   const RoomScreen({
     super.key,
     required this.roomId,
-    this.roomName = 'Fresh Live',
+    this.roomName = 'Fresh Live Room',
     this.seatCount = 10,
     this.isHost = false,
   });
@@ -26,707 +21,165 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> {
-  static const int _zegoAppId = 169319773;
-  static const Color _gold = Color(0xFFFFD54F);
-  static const Color _navy = Color(0xFF06163B);
-  static const Color _purple = Color(0xFF32165C);
+  static const Color gold = Color(0xFFFFD52B);
+  static const Color navy = Color(0xFF00143C);
+  static const Color dark = Color(0xFF000B28);
 
-  final SupabaseClient _supabase = Supabase.instance.client;
+  int selectedTab = 0;
 
-  final ValueNotifier<Map<String, String>> _avatarUrls =
-      ValueNotifier<Map<String, String>>({});
-
-  bool _loading = true;
-  bool _leaving = false;
-  bool _roomJoined = false;
-  bool _isHost = false;
-  bool _seatRequestSent = false;
-  bool _seatSyncRunning = false;
-
-  int? _lastSyncedSeatNumber;
-  int? _pendingSeatNumber;
-
-  String? _error;
-  String _userName = 'Fresh Live User';
-  String _roomName = 'Fresh Live Room';
-  String _zegoToken = '';
-  String _zegoUserId = '';
-  String _photoUrl = '';
-
-  int _memberCount = 0;
-  int _selectedTab = 0;
-
-  int get _seatCount =>
+  int get seats =>
       [10, 12, 15, 20, 30].contains(widget.seatCount)
           ? widget.seatCount
           : 10;
 
-  int get _hostSeatIndex => _seatCount >= 8 ? 7 : _seatCount ~/ 2;
-
-  @override
-  void initState() {
-    super.initState();
-    _initializeRoom();
-  }
-
-  Future<void> _initializeRoom() async {
-    try {
-      final user = _supabase.auth.currentUser;
-
-      if (user == null) {
-        throw Exception('Please login first.');
-      }
-
-      if (widget.roomId.trim().isEmpty) {
-        throw Exception('Room ID is missing.');
-      }
-
-      final permission = await Permission.microphone.request();
-
-      if (!permission.isGranted) {
-        throw Exception('Microphone permission is required.');
-      }
-
-      final profile = await _supabase
-          .from('profiles')
-          .select('display_name, photo_url')
-          .eq('id', user.id)
-          .maybeSingle();
-
-      final name = profile?['display_name']?.toString().trim() ?? '';
-
-      _userName = name.isEmpty ? 'Fresh Live User' : name;
-      _photoUrl = profile?['photo_url']?.toString() ?? '';
-
-      if (_photoUrl.isNotEmpty) {
-        _avatarUrls.value = {
-          ..._avatarUrls.value,
-          user.id.replaceAll('-', '_'): _photoUrl,
-        };
-      }
-
-      final room = await _supabase
-          .from('live_rooms')
-          .select('room_name, owner_id, seat_count')
-          .eq('room_id', widget.roomId)
-          .maybeSingle();
-
-      if (room == null) {
-        throw Exception('Room not found.');
-      }
-
-      final savedName = (room['room_name'] ?? '').toString().trim();
-
-      _roomName = savedName.isEmpty ? widget.roomName : savedName;
-      _isHost = widget.isHost || room['owner_id']?.toString() == user.id;
-
-      final response = await _supabase.functions.invoke(
-        'zego-room-token',
-        body: {
-          'room_id': widget.roomId,
-          'user_id': user.id,
-          'user_name': _userName,
-        },
-      );
-
-      if (response.status != 200 || response.data == null) {
-        throw Exception('Could not get voice room token.');
-      }
-
-      final data = Map<String, dynamic>.from(response.data);
-
-      final appId = int.tryParse(
-        data['app_id']?.toString() ??
-            data['appId']?.toString() ??
-            '',
-      );
-
-      if (appId != _zegoAppId) {
-        throw Exception('ZEGOCLOUD App ID does not match.');
-      }
-
-      final returnedRoomId = data['room_id']?.toString();
-
-      if (returnedRoomId != null && returnedRoomId != widget.roomId) {
-        throw Exception('ZEGOCLOUD room ID does not match.');
-      }
-
-      final token = (
-        data['token'] ??
-        data['zego_token'] ??
-        data['zegoToken']
-      )?.toString();
-
-      if (token == null || !token.startsWith('04')) {
-        throw Exception('Invalid ZEGOCLOUD token.');
-      }
-
-      _zegoToken = token;
-
-      final returnedUserId = data['user_id']?.toString().trim() ?? '';
-
-      _zegoUserId = returnedUserId.isNotEmpty
-          ? returnedUserId
-          : user.id.replaceAll('-', '_');
-
-      await _supabase.rpc(
-        'join_live_room',
-        params: {'p_room_id': widget.roomId},
-      );
-
-      _roomJoined = true;
-
-      await _refreshMemberCount();
-
-      if (!mounted) return;
-
-      setState(() {
-        _loading = false;
-        _error = null;
-      });
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
-    }
-  }
-
-  Future<void> _refreshMemberCount() async {
-    try {
-      final rows = await _supabase
-          .from('live_room_members')
-          .select('user_id')
-          .eq('room_id', widget.roomId);
-
-      if (mounted) {
-        setState(() => _memberCount = rows.length);
-      }
-    } catch (e) {
-      debugPrint('Member count error: $e');
-    }
-  }
-
-  Future<void> _loadSeatAvatars(
-    Map<int, ZegoUIKitUser> takenSeats,
-  ) async {
-    final ids = takenSeats.values
-        .map((u) => u.id)
-        .where((id) => id.isNotEmpty)
-        .map((id) => id.replaceAll('_', '-'))
-        .toSet()
-        .toList();
-
-    if (ids.isEmpty) return;
-
-    try {
-      final rows = await _supabase
-          .from('profiles')
-          .select('id, photo_url')
-          .inFilter('id', ids);
-
-      if (!mounted) return;
-
-      final updated = Map<String, String>.from(_avatarUrls.value);
-
-      for (final row in rows) {
-        final id = row['id']?.toString() ?? '';
-        final photo = row['photo_url']?.toString() ?? '';
-
-        if (id.isEmpty) continue;
-
-        final zegoId = id.replaceAll('-', '_');
-
-        if (photo.trim().isNotEmpty) {
-          updated[zegoId] = photo;
-        } else {
-          updated.remove(zegoId);
-        }
-      }
-
-      _avatarUrls.value = updated;
-    } catch (e) {
-      debugPrint('Avatar loading error: $e');
-    }
-  }
-
-  Future<void> _syncLocalSeatToDatabase(
-    Map<int, ZegoUIKitUser> takenSeats,
-  ) async {
-    if (!_roomJoined || _leaving) return;
-
-    int? localSeatNumber;
-
-    for (final entry in takenSeats.entries) {
-      if (entry.value.id == _zegoUserId) {
-        localSeatNumber = entry.key + 1;
-        break;
-      }
-    }
-
-    _pendingSeatNumber = localSeatNumber;
-
-    if (_seatSyncRunning) return;
-
-    _seatSyncRunning = true;
-
-    try {
-      while (_roomJoined && !_leaving) {
-        final targetSeat = _pendingSeatNumber;
-
-        if (targetSeat == _lastSyncedSeatNumber) break;
-
-        try {
-          if (targetSeat == null) {
-            await _supabase.rpc(
-              'leave_room_seat',
-              params: {'p_room_id': widget.roomId},
-            );
-
-            _lastSyncedSeatNumber = null;
-          } else {
-            await _supabase.rpc(
-              'take_room_seat',
-              params: {
-                'p_room_id': widget.roomId,
-                'p_seat_number': targetSeat,
-              },
-            );
-
-            _lastSyncedSeatNumber = targetSeat;
-          }
-        } catch (e) {
-          debugPrint('Seat sync error: $e');
-          break;
-        }
-
-        if (_pendingSeatNumber == _lastSyncedSeatNumber) break;
-      }
-    } finally {
-      _seatSyncRunning = false;
-    }
-  }
-
-  Widget _defaultAvatar(Size size, String name) {
-    return Container(
-      width: size.width,
-      height: size.height,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          colors: [
-            Color(0xFF173B79),
-            Color(0xFF8C4BA8),
-            Color(0xFFFFC64B),
-          ],
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase(),
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: size.width * .42,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
-
-  Widget? _buildSeatAvatar(
-    BuildContext context,
-    Size size,
-    ZegoUIKitUser? user,
-    Map<String, dynamic> extraInfo,
-  ) {
-    if (user == null) return null;
-
-    return StreamBuilder<double>(
-      stream: user.soundLevel,
-      initialData: 0,
-      builder: (context, snapshot) {
-        final level = snapshot.data ?? 0;
-        final speaking = level > 5;
-        final url = _avatarUrls.value[user.id];
-
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          width: size.width,
-          height: size.height,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: speaking ? const Color(0xFFFFFF70) : _gold,
-              width: speaking ? 3.5 : 1.5,
-            ),
-            boxShadow: speaking
-                ? [
-                    BoxShadow(
-                      color: _gold.withValues(alpha: .95),
-                      blurRadius: 22,
-                      spreadRadius: 7,
-                    ),
-                    BoxShadow(
-                      color: Colors.orange.withValues(alpha: .65),
-                      blurRadius: 32,
-                      spreadRadius: 4,
-                    ),
-                  ]
-                : [],
-          ),
-          child: ClipOval(
-            child: url == null || url.isEmpty
-                ? _defaultAvatar(size, user.name)
-                : Image.network(
-                    url,
-                    width: size.width,
-                    height: size.height,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) =>
-                        _defaultAvatar(size, user.name),
-                  ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildSeatBackground(
-    BuildContext context,
-    Size size,
-    ZegoUIKitUser? user,
-    Map<String, dynamic> extraInfo,
-  ) {
-    return Container(
-      width: size.width,
-      height: size.height,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: const LinearGradient(
-          colors: [
-            Color(0xFFFFF1A8),
-            Color(0xFFFFC33D),
-            Color(0xFF9A5608),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border.all(color: _gold, width: 2.5),
-        boxShadow: [
-          BoxShadow(
-            color: _gold.withValues(alpha: .45),
-            blurRadius: 10,
-            spreadRadius: 1,
-          ),
-        ],
-      ),
-      alignment: Alignment.center,
-      child: user == null
-          ? const Icon(
-              Icons.chair_alt_rounded,
-              color: Color(0xFF75430B),
-              size: 31,
-            )
-          : null,
-    );
-  }
-
-  Widget _buildSeatForeground(
-    BuildContext context,
-    Size size,
-    ZegoUIKitUser? user,
-    Map<String, dynamic> extraInfo,
-  ) {
-    if (user == null) return const SizedBox.shrink();
-
-    final isLocalHost = user.id == _zegoUserId && _isHost;
-
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        if (isLocalHost)
-          Positioned(
-            top: -17,
-            left: 0,
-            right: 0,
-            child: Icon(
-              Icons.workspace_premium,
-              color: _gold,
-              size: 28,
-              shadows: [
-                Shadow(color: _gold, blurRadius: 12),
-              ],
-            ),
-          ),
-        Positioned(
-          top: 0,
-          right: 0,
-          child: Container(
-            width: 20,
-            height: 20,
-            decoration: BoxDecoration(
-              color: const Color(0xFF071735),
-              shape: BoxShape.circle,
-              border: Border.all(color: _gold, width: 1.2),
-            ),
-            alignment: Alignment.center,
-            child: SizedBox(
-              width: 14,
-              height: 14,
-              child: ZegoMicrophoneStateIcon(targetUser: user),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  List<ZegoLiveAudioRoomLayoutRowConfig> _makeRows() {
-    final rowCount = (_seatCount / 4).ceil();
-    final baseCount = _seatCount ~/ rowCount;
-    final extraCount = _seatCount % rowCount;
-
-    final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
-
-    for (int i = 0; i < rowCount; i++) {
-      final count = baseCount + (i < extraCount ? 1 : 0);
-
-      rows.add(
-        ZegoLiveAudioRoomLayoutRowConfig(
-          count: count,
-          seatSpacing: 3,
-          alignment: ZegoLiveAudioRoomLayoutAlignment.spaceAround,
-        ),
-      );
-    }
-
-    return rows;
-  }
-
-  Future<void> _requestSeat() async {
-    if (_isHost || _seatRequestSent) return;
-
-    final permission = await Permission.microphone.status;
-
-    if (!permission.isGranted) {
-      final result = await Permission.microphone.request();
-
-      if (!result.isGranted) {
-        _showSnack('Microphone permission is required.');
-        return;
-      }
-    }
-
-    try {
-      final result =
-          await ZegoUIKitPrebuiltLiveAudioRoomController()
-              .seat
-              .audience
-              .applyToTake();
-
-      if (!mounted) return;
-
-      setState(() => _seatRequestSent = result);
-
-      _showSnack(
-        result ? 'Seat request sent.' : 'Seat request could not be sent.',
-      );
-    } catch (e) {
-      if (mounted) {
-        _showSnack('Seat request error: $e');
-      }
-    }
-  }
-
-  Future<void> _cancelSeatRequest() async {
-    try {
-      await ZegoUIKitPrebuiltLiveAudioRoomController()
-          .seat
-          .audience
-          .cancelTakingRequest();
-
-      if (!mounted) return;
-
-      setState(() => _seatRequestSent = false);
-      _showSnack('Seat request cancelled.');
-    } catch (e) {
-      if (mounted) {
-        _showSnack('Request cancel failed: $e');
-      }
-    }
-  }
-
-  Widget _seatRequestButton() {
-    return OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: _gold,
-        side: const BorderSide(color: _gold),
-        backgroundColor: const Color(0xFF101D43),
-      ),
-      onPressed: _seatRequestSent
-          ? _cancelSeatRequest
-          : _requestSeat,
-      icon: Icon(
-        _seatRequestSent ? Icons.close : Icons.event_seat,
-      ),
-      label: Text(
-        _seatRequestSent ? 'Cancel Request' : 'Request Seat',
-      ),
-    );
-  }
-
-  Future<void> _leaveRoom() async {
-    if (_leaving || !_roomJoined) return;
-
-    _leaving = true;
-    _roomJoined = false;
-
-    try {
-      await _supabase.rpc(
-        'leave_room_seat',
-        params: {'p_room_id': widget.roomId},
-      );
-    } catch (e) {
-      debugPrint('Leave seat error: $e');
-    }
-
-    try {
-      await _supabase.rpc(
-        'leave_live_room',
-        params: {'p_room_id': widget.roomId},
-      );
-    } catch (e) {
-      debugPrint('Leave room error: $e');
-    }
-  }
-
-  Future<void> _exitRoom() async {
-    await _leaveRoom();
-
-    if (mounted) {
-      Navigator.of(context).pop();
-    }
-  }
-
-  void _showSnack(String message) {
-    if (!mounted) return;
-
+  void message(String text) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: _purple,
+        content: Text(text),
+        backgroundColor: const Color(0xFF201348),
       ),
     );
   }
 
-  void _showInfo() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF0B1A3A),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'ROOM INFORMATION',
-                style: TextStyle(
-                  color: _gold,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 14),
-              _infoLine('Room', _roomName),
-              _infoLine('Room ID', widget.roomId),
-              _infoLine('Members', '$_memberCount'),
-              _infoLine('Voice seats', '$_seatCount'),
-              _infoLine('Role', _isHost ? 'Host' : 'Member'),
-            ],
-          ),
-        ),
-      ),
+  Widget circleButton(IconData icon, VoidCallback action) {
+    return IconButton(
+      onPressed: action,
+      icon: Icon(icon, color: Colors.white, size: 32),
     );
   }
 
-  Widget _infoLine(String label, String value) {
+  Widget profileHeader() {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.fromLTRB(15, 8, 12, 4),
       child: Row(
         children: [
-          SizedBox(
-            width: 100,
-            child: Text(
-              label,
-              style: const TextStyle(color: Colors.white60),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: gold, width: 2),
+              boxShadow: [
+                BoxShadow(
+                  color: gold.withValues(alpha: .5),
+                  blurRadius: 10,
+                ),
+              ],
+            ),
+            child: const CircleAvatar(
+              radius: 22,
+              backgroundColor: Color(0xFF783D65),
+              child: Icon(Icons.person, color: Colors.white, size: 27),
             ),
           ),
+          const SizedBox(width: 9),
           Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 7,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xDD020A20),
+                borderRadius: BorderRadius.circular(25),
+                border: Border.all(color: const Color(0xFF4A5274)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Fresh Live User',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  Text(
+                    'ID: ${widget.roomId}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
               ),
             ),
+          ),
+          circleButton(
+            Icons.share_outlined,
+            () => message('Share will be connected later.'),
+          ),
+          circleButton(
+            Icons.power_settings_new,
+            () => Navigator.of(context).maybePop(),
           ),
         ],
       ),
     );
   }
 
-  Widget _profilePill() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(5, 4, 12, 4),
-      decoration: BoxDecoration(
-        color: const Color(0xE6071028),
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: _gold.withValues(alpha: .65)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+  Widget roomTitle() {
+    return SizedBox(
+      height: 70,
+      child: Stack(
+        alignment: Alignment.center,
         children: [
-          CircleAvatar(
-            radius: 23,
-            backgroundColor: const Color(0xFF37643D),
-            backgroundImage:
-                _photoUrl.isNotEmpty ? NetworkImage(_photoUrl) : null,
-            child: _photoUrl.isEmpty
-                ? const Icon(Icons.person, color: Colors.white)
-                : null,
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+          Container(
+            width: 255,
+            height: 48,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              gradient: const LinearGradient(
+                colors: [
+                  Color(0xFF2A1000),
+                  Color(0xFF090817),
+                  Color(0xFF2A1000),
+                ],
+              ),
+              border: Border.all(color: gold, width: 3),
+              boxShadow: [
+                BoxShadow(
+                  color: gold.withValues(alpha: .5),
+                  blurRadius: 12,
+                  spreadRadius: 1,
+                ),
+              ],
+            ),
+            child: Row(
               children: [
-                Text(
-                  _userName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
+                const SizedBox(width: 18),
+                const Icon(Icons.diamond, color: gold, size: 16),
+                Expanded(
+                  child: Text(
+                    widget.roomName,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: gold,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                      shadows: [
+                        Shadow(color: Colors.orange, blurRadius: 9),
+                      ],
+                    ),
                   ),
                 ),
-                Text(
-                  'Room ID: ${widget.roomId}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 10,
-                  ),
-                ),
+                const Icon(Icons.diamond, color: gold, size: 16),
+                const SizedBox(width: 18),
+              ],
+            ),
+          ),
+          Positioned(
+            top: -1,
+            child: Icon(
+              Icons.workspace_premium,
+              size: 39,
+              color: gold,
+              shadows: [
+                Shadow(color: gold, blurRadius: 15),
               ],
             ),
           ),
@@ -735,156 +188,187 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget _goldRoomBanner() {
-    return Center(
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 280),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 9,
-        ),
-        decoration: BoxDecoration(
-          color: const Color(0xFF08152E),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: _gold, width: 2),
-          boxShadow: [
-            BoxShadow(
-              color: _gold.withValues(alpha: .35),
-              blurRadius: 13,
+  Widget topCounters() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 7,
             ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.diamond, color: _gold, size: 18),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                _roomName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFFFFE56B),
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
+            decoration: BoxDecoration(
+              color: const Color(0xD9000A20),
+              borderRadius: BorderRadius.circular(25),
+              border: Border.all(color: const Color(0xFF354B70)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.emoji_events, color: gold, size: 25),
+                SizedBox(width: 5),
+                Text(
+                  '0',
+                  style: TextStyle(
+                    color: gold,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 17,
+                  ),
                 ),
+              ],
+            ),
+          ),
+          const Spacer(),
+          const CircleAvatar(
+            radius: 19,
+            backgroundColor: Color(0xFF713C5B),
+            child: Icon(Icons.person, color: Colors.white),
+          ),
+          const SizedBox(width: 7),
+          Container(
+            width: 43,
+            height: 43,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFF173C0D),
+              border: Border.all(color: gold, width: 2),
+              boxShadow: [
+                BoxShadow(
+                  color: gold.withValues(alpha: .4),
+                  blurRadius: 9,
+                ),
+              ],
+            ),
+            child: const Text(
+              '1',
+              style: TextStyle(
+                color: gold,
+                fontWeight: FontWeight.bold,
+                fontSize: 17,
               ),
             ),
-            const SizedBox(width: 8),
-            const Icon(Icons.diamond, color: _gold, size: 18),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _topHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 5, 12, 0),
+  Widget emptySeat(int number) {
+    return GestureDetector(
+      onTap: () => message('Seat $number will be connected later.'),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Expanded(child: _profilePill()),
-              IconButton(
-                onPressed: _showInfo,
-                icon: const Icon(
-                  Icons.share_outlined,
-                  color: Colors.white,
-                  size: 29,
+          Container(
+            width: 59,
+            height: 59,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFF071A40),
+              border: Border.all(color: gold, width: 2.5),
+              boxShadow: [
+                BoxShadow(
+                  color: gold.withValues(alpha: .35),
+                  blurRadius: 9,
                 ),
-              ),
-              IconButton(
-                onPressed: _exitRoom,
-                icon: const Icon(
-                  Icons.power_settings_new,
-                  color: Colors.white,
-                  size: 31,
+                const BoxShadow(
+                  color: Color(0xFF172E61),
+                  blurRadius: 3,
+                  spreadRadius: 2,
                 ),
+              ],
+            ),
+            child: const Center(
+              child: Icon(
+                Icons.chair_alt_rounded,
+                color: gold,
+                size: 36,
+                shadows: [
+                  Shadow(color: Colors.orange, blurRadius: 8),
+                ],
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 5),
+          Text(
+            '$number',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget hostSeat(int number) {
+    return GestureDetector(
+      onTap: () => message('Host seat'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
           Stack(
+            clipBehavior: Clip.none,
             alignment: Alignment.center,
             children: [
-              _goldRoomBanner(),
-              Positioned(
-                top: -15,
+              Container(
+                width: 72,
+                height: 72,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: gold, width: 3),
+                  boxShadow: [
+                    BoxShadow(
+                      color: gold.withValues(alpha: .9),
+                      blurRadius: 19,
+                      spreadRadius: 4,
+                    ),
+                  ],
+                ),
+                child: const CircleAvatar(
+                  backgroundColor: Color(0xFF8A4355),
+                  child: Icon(
+                    Icons.person,
+                    color: Colors.white,
+                    size: 43,
+                  ),
+                ),
+              ),
+              const Positioned(
+                top: -24,
                 child: Icon(
                   Icons.workspace_premium,
-                  color: _gold,
+                  color: gold,
                   size: 31,
                   shadows: [
-                    Shadow(
-                      color: _gold.withValues(alpha: .8),
-                      blurRadius: 12,
-                    ),
+                    Shadow(color: gold, blurRadius: 12),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 13),
-          Row(
+          const SizedBox(height: 5),
+          const Text(
+            'Host',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 2),
+          const Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xDD07152E),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: _gold.withValues(alpha: .7)),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.emoji_events, color: _gold, size: 24),
-                    SizedBox(width: 5),
-                    Text(
-                      '0',
-                      style: TextStyle(
-                        color: _gold,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
-              CircleAvatar(
-                radius: 17,
-                backgroundColor: const Color(0xFF205B37),
-                backgroundImage:
-                    _photoUrl.isNotEmpty ? NetworkImage(_photoUrl) : null,
-                child: _photoUrl.isEmpty
-                    ? const Icon(
-                        Icons.person,
-                        color: Colors.white,
-                        size: 18,
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 7),
-              Container(
-                width: 37,
-                height: 37,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFF23552C),
-                  border: Border.all(color: _gold, width: 1.5),
-                ),
-                child: const Text(
-                  '1',
-                  style: TextStyle(
-                    color: _gold,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+              Icon(Icons.card_giftcard, color: gold, size: 17),
+              SizedBox(width: 3),
+              Text(
+                '0',
+                style: TextStyle(color: gold, fontSize: 12),
               ),
             ],
           ),
@@ -893,90 +377,318 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget _tabsAndWelcome() {
+  Widget seatGrid() {
+    final hostIndex = seats >= 8 ? 7 : seats ~/ 2;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
+      child: GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: seats,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 5,
+          mainAxisExtent: 91,
+          crossAxisSpacing: 2,
+          mainAxisSpacing: 10,
+        ),
+        itemBuilder: (context, index) {
+          return index == hostIndex
+              ? hostSeat(index + 1)
+              : emptySeat(index + 1);
+        },
+      ),
+    );
+  }
+
+  Widget tabs() {
     const labels = ['All', 'Chat', 'Gifts', 'Notify'];
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 5, 20, 5),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: List.generate(labels.length, (i) {
-              final selected = _selectedTab == i;
+      padding: const EdgeInsets.fromLTRB(20, 8, 15, 0),
+      child: Row(
+        children: List.generate(labels.length, (index) {
+          final active = selectedTab == index;
 
-              return GestureDetector(
-                onTap: () {
-                  setState(() => _selectedTab = i);
-
-                  if (i == 1) {
-                    _showSnack('Room chat is not connected yet.');
-                  } else if (i == 2) {
-                    _showSnack('Gift catalogue is not connected yet.');
-                  } else if (i == 3) {
-                    _showSnack('Notifications are not connected yet.');
-                  }
-                },
-                child: Padding(
-                  padding: const EdgeInsets.only(
-                    right: 22,
-                    top: 8,
-                    bottom: 8,
+          return Expanded(
+            child: GestureDetector(
+              onTap: () {
+                setState(() => selectedTab = index);
+                if (index != 0) {
+                  message('${labels[index]} will be connected later.');
+                }
+              },
+              child: Column(
+                children: [
+                  Text(
+                    labels[index],
+                    style: TextStyle(
+                      color: active ? gold : Colors.white,
+                      fontSize: 18,
+                      fontWeight:
+                          active ? FontWeight.bold : FontWeight.w400,
+                    ),
                   ),
-                  child: Column(
+                  const SizedBox(height: 7),
+                  Container(
+                    height: 4,
+                    width: active ? 37 : 0,
+                    decoration: BoxDecoration(
+                      color: gold,
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: gold.withValues(alpha: .6),
+                          blurRadius: 7,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget welcomeMessage() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(17, 9, 17, 5),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 13,
+        vertical: 14,
+      ),
+      decoration: BoxDecoration(
+        color: const Color(0xE9000C29),
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: const Color(0xFF243A69)),
+        boxShadow: const [
+          BoxShadow(
+            color: Colors.black54,
+            blurRadius: 8,
+          ),
+        ],
+      ),
+      child: const Row(
+        children: [
+          Icon(
+            Icons.campaign_rounded,
+            color: gold,
+            size: 27,
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Welcome to Fresh Live. Please respect each other and talk politely.',
+              style: TextStyle(
+                color: Color(0xFFFFE75D),
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget floatingShortcut(
+    IconData icon,
+    String label,
+  ) {
+    return GestureDetector(
+      onTap: () => message('$label will be connected later.'),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 17),
+        width: 67,
+        height: 67,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: const Color(0xFF071B43),
+          border: Border.all(color: gold, width: 2),
+          boxShadow: [
+            BoxShadow(
+              color: gold.withValues(alpha: .55),
+              blurRadius: 12,
+              spreadRadius: 1,
+            ),
+          ],
+        ),
+        child: Icon(
+          icon,
+          color: gold,
+          size: 38,
+          shadows: const [
+            Shadow(color: Colors.orange, blurRadius: 10),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget bottomControl(
+    IconData icon,
+    String label,
+  ) {
+    return GestureDetector(
+      onTap: () => message('$label will be connected later.'),
+      child: Container(
+        width: 55,
+        height: 55,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: const Color(0xFF080D2B),
+          border: Border.all(
+            color: const Color(0xFF5B4D9A),
+            width: 1.5,
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black45,
+              blurRadius: 8,
+            ),
+          ],
+        ),
+        child: Icon(icon, color: Colors.white, size: 29),
+      ),
+    );
+  }
+
+  Widget giftButton() {
+    return GestureDetector(
+      onTap: () => message('Gift system will be connected later.'),
+      child: Container(
+        width: 82,
+        height: 82,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const RadialGradient(
+            colors: [
+              Color(0xFF145B19),
+              Color(0xFF06300E),
+              Color(0xFF06152B),
+            ],
+          ),
+          border: Border.all(color: gold, width: 3),
+          boxShadow: [
+            BoxShadow(
+              color: gold.withValues(alpha: .8),
+              blurRadius: 17,
+              spreadRadius: 3,
+            ),
+          ],
+        ),
+        child: const Icon(
+          Icons.card_giftcard,
+          color: gold,
+          size: 48,
+          shadows: [
+            Shadow(color: Colors.orange, blurRadius: 14),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget bottomBar() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Color(0x00000B29),
+            Color(0xCC070B2B),
+          ],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          bottomControl(Icons.chat_bubble_outline, 'Chat'),
+          bottomControl(Icons.mic_none_rounded, 'Microphone'),
+          bottomControl(Icons.emoji_emotions_outlined, 'Emoji'),
+          giftButton(),
+          bottomControl(Icons.volume_up_outlined, 'Volume'),
+          bottomControl(Icons.mail_outline, 'Message'),
+          bottomControl(Icons.grid_view_rounded, 'More'),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: navy,
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: CustomPaint(
+              painter: _StarPainter(),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Color(0xFF00102F),
+                      Color(0xFF001D4D),
+                      Color(0xFF090D35),
+                    ],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Column(
+              children: [
+                profileHeader(),
+                topCounters(),
+                roomTitle(),
+                Expanded(
+                  child: Stack(
                     children: [
-                      Text(
-                        labels[i],
-                        style: TextStyle(
-                          color: selected
-                              ? const Color(0xFFFFE56B)
-                              : Colors.white,
-                          fontSize: 17,
-                          fontWeight: selected
-                              ? FontWeight.bold
-                              : FontWeight.w400,
+                      SingleChildScrollView(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Column(
+                          children: [
+                            seatGrid(),
+                            tabs(),
+                            welcomeMessage(),
+                            const SizedBox(height: 125),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 5),
-                      Container(
-                        width: selected ? 25 : 0,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFE56B),
-                          borderRadius: BorderRadius.circular(5),
+                      Positioned(
+                        right: 12,
+                        bottom: 12,
+                        child: Column(
+                          children: [
+                            floatingShortcut(
+                              Icons.music_note_rounded,
+                              'Music',
+                            ),
+                            floatingShortcut(
+                              Icons.directions_car_rounded,
+                              'Cars',
+                            ),
+                            floatingShortcut(
+                              Icons.sports_esports_rounded,
+                              'Games',
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-              );
-            }),
-          ),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 11,
-            ),
-            decoration: BoxDecoration(
-              color: const Color(0xE607142E),
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: const Color(0xFF263A65)),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.campaign_outlined, color: _gold, size: 25),
-                SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    'Welcome to Fresh Live. Please respect each other and talk politely.',
-                    style: TextStyle(
-                      color: Color(0xFFFFF1A5),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
+                bottomBar(),
               ],
             ),
           ),
@@ -984,318 +696,54 @@ class _RoomScreenState extends State<RoomScreen> {
       ),
     );
   }
-
-  Widget _sideButton(IconData icon, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(30),
-      child: Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: const Color(0xCC0B1B43),
-          border: Border.all(color: _gold, width: 1.5),
-          boxShadow: [
-            BoxShadow(
-              color: _gold.withValues(alpha: .3),
-              blurRadius: 9,
-            ),
-          ],
-        ),
-        child: Icon(icon, color: _gold, size: 26),
-      ),
-    );
-  }
-
-  Widget _sideShortcuts() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 20,
-        vertical: 7,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _sideButton(
-            Icons.music_note,
-            () => _showSnack('Music player is not connected yet.'),
-          ),
-          _sideButton(
-            Icons.directions_car,
-            () => _showSnack('Car effects are not connected yet.'),
-          ),
-          _sideButton(
-            Icons.sports_esports,
-            () => _showSnack('Room games are not connected yet.'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _loadingScreen() {
-    return const Scaffold(
-      backgroundColor: _navy,
-      body: Center(
-        child: CircularProgressIndicator(color: _gold),
-      ),
-    );
-  }
-
-  Widget _errorScreen() {
-    return Scaffold(
-      backgroundColor: _navy,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [_navy, _purple, Color(0xFF17133F)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.error_outline,
-                  color: Colors.redAccent,
-                  size: 42,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  _error ?? 'Something went wrong.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white),
-                ),
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: () {
-                    setState(() {
-                      _loading = true;
-                      _error = null;
-                      _leaving = false;
-                      _roomJoined = false;
-                      _seatRequestSent = false;
-                      _lastSyncedSeatNumber = null;
-                      _pendingSeatNumber = null;
-                    });
-
-                    _initializeRoom();
-                  },
-                  child: const Text('RETRY'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  child: const Text(
-                    'GO BACK',
-                    style: TextStyle(color: _gold),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  void dispose() {
-    _leaveRoom();
-    _avatarUrls.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_loading) return _loadingScreen();
-    if (_error != null) return _errorScreen();
-
-    final config = _isHost
-        ? ZegoUIKitPrebuiltLiveAudioRoomConfig.host()
-        : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
-
-    config.background = const _FreshRoomBackground();
-    config.seat.hostIndexes = [_hostSeatIndex];
-
-    if (_isHost) {
-      config.seat.takeIndexWhenJoining = _hostSeatIndex;
-    }
-
-    config.seat.closeWhenJoining = false;
-    config.seat.showSoundWaveInAudioMode = true;
-    config.seat.layout.rowConfigs = _makeRows();
-    config.seat.layout.rowSpacing = 16;
-    config.seat.avatarBuilder = _buildSeatAvatar;
-    config.seat.backgroundBuilder = _buildSeatBackground;
-    config.seat.keepOriginalForeground = true;
-    config.seat.foregroundBuilder = _buildSeatForeground;
-    config.seat.canAutoSwitchOnClicked = (index) => true;
-
-    config.bottomMenuBar.visible = true;
-    config.bottomMenuBar.showInRoomMessageButton = true;
-
-    if (!_isHost) {
-      config.bottomMenuBar.audienceExtendButtons = [
-        _seatRequestButton(),
-      ];
-    }
-
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _exitRoom();
-      },
-      child: Scaffold(
-        backgroundColor: _navy,
-        body: SafeArea(
-          child: Column(
-            children: [
-              _topHeader(),
-              _tabsAndWelcome(),
-              _sideShortcuts(),
-              Expanded(
-                child: ZegoUIKitPrebuiltLiveAudioRoom(
-                  appID: _zegoAppId,
-                  token: _zegoToken,
-                  userID: _zegoUserId,
-                  userName: _userName,
-                  roomID: widget.roomId,
-                  config: config,
-                  events: ZegoUIKitPrebuiltLiveAudioRoomEvents(
-                    seat: ZegoLiveAudioRoomSeatEvents(
-                      onChanged: (takenSeats, untakenSeats) {
-                        _loadSeatAvatars(takenSeats);
-
-                        _syncLocalSeatToDatabase(
-                          Map<int, ZegoUIKitUser>.from(takenSeats),
-                        );
-
-                        final localIsOnSeat = takenSeats.values.any(
-                          (u) => u.id == _zegoUserId,
-                        );
-
-                        if (localIsOnSeat && _seatRequestSent && mounted) {
-                          setState(() => _seatRequestSent = false);
-                        }
-                      },
-                      audience: ZegoLiveAudioRoomSeatAudienceEvents(
-                        onTakingRequestFailed: () {
-                          if (!mounted) return;
-
-                          setState(() => _seatRequestSent = false);
-                          _showSnack('Seat request failed.');
-                        },
-                        onTakingRequestRejected: () {
-                          if (!mounted) return;
-
-                          setState(() => _seatRequestSent = false);
-                          _showSnack('Host rejected the seat request.');
-                        },
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
-class _FreshRoomBackground extends StatelessWidget {
-  const _FreshRoomBackground();
+class _StarPainter extends CustomPainter {
+  const _StarPainter();
 
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _GalaxyPainter(),
-      child: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              Color(0xFF061638),
-              Color(0xFF071D4B),
-              Color(0xFF11194B),
-              Color(0xFF29124C),
-            ],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GalaxyPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final random = math.Random(37);
+    final random = math.Random(27);
 
-    final nebulaPaint = Paint()
-      ..color = const Color(0x222D5BFF)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 42);
-
-    canvas.drawCircle(
-      Offset(size.width * .25, size.height * .77),
-      size.width * .24,
-      nebulaPaint,
-    );
-
-    nebulaPaint.color = const Color(0x334F1B86);
-
-    canvas.drawCircle(
-      Offset(size.width * .75, size.height * .86),
-      size.width * .27,
-      nebulaPaint,
-    );
-
-    for (int i = 0; i < 115; i++) {
+    for (int i = 0; i < 180; i++) {
       final x = random.nextDouble() * size.width;
       final y = random.nextDouble() * size.height;
-      final radius = .6 + random.nextDouble() * 1.4;
+      final radius = .5 + random.nextDouble() * 1.5;
 
       final paint = Paint()
         ..color = Color.lerp(
-          const Color(0xFF78C7FF),
-          const Color(0xFFFFE6A0),
+          const Color(0xFF63B9FF),
+          const Color(0xFFFFE9A0),
           random.nextDouble(),
         )!
         ..maskFilter = const MaskFilter.blur(
           BlurStyle.normal,
-          1.2,
+          1.3,
         );
 
-      canvas.drawCircle(Offset(x, y), radius, paint);
-    }
-
-    for (int i = 0; i < 12; i++) {
-      final x = random.nextDouble() * size.width;
-      final y = random.nextDouble() * size.height;
-      final length = 4 + random.nextDouble() * 7;
-
-      final paint = Paint()
-        ..color = const Color(0xAA70C7FF)
-        ..strokeWidth = 1;
-
-      canvas.drawLine(
-        Offset(x - length, y),
-        Offset(x + length, y),
+      canvas.drawCircle(
+        Offset(x, y),
+        radius,
         paint,
       );
 
-      canvas.drawLine(
-        Offset(x, y - length),
-        Offset(x, y + length),
-        paint,
-      );
+      if (i % 13 == 0) {
+        final glow = Paint()
+          ..color = const Color(0x8877C8FF)
+          ..strokeWidth = 1;
+
+        canvas.drawLine(
+          Offset(x - 7, y),
+          Offset(x + 7, y),
+          glow,
+        );
+
+        canvas.drawLine(
+          Offset(x, y - 7),
+          Offset(x, y + 7),
+          glow,
+        );
+      }
     }
   }
 
