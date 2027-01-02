@@ -207,11 +207,11 @@ jobs:
 
       - name: Download Owner App Logo
         env:
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         shell: bash
         run: |
-          if [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::error::SUPABASE_ANON_KEY secret is missing."
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::SUPABASE_SERVICE_ROLE_KEY secret is missing."
             exit 1
           fi
 
@@ -223,7 +223,7 @@ jobs:
           from pathlib import Path
 
           project_url = "https://udiovoxipdrdfwddtarc.supabase.co"
-          anon_key = os.environ["SUPABASE_ANON_KEY"]
+          service_key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 
           query = urllib.parse.urlencode({
               "setting_key": "eq.app_logo_url",
@@ -234,8 +234,7 @@ jobs:
           request = urllib.request.Request(
               f"{project_url}/rest/v1/app_control_settings?{query}",
               headers={
-                  "apikey": anon_key,
-                  "Authorization": f"Bearer {anon_key}",
+                  "apikey": service_key,
                   "Accept": "application/json"
               }
           )
@@ -245,11 +244,13 @@ jobs:
                   rows = json.loads(response.read().decode("utf-8"))
           except Exception as error:
               raise SystemExit(
-                  "Could not read app_logo_url. Check anon SELECT policy: " + str(error)
+                  "Could not read app_logo_url using server key: " + str(error)
               )
 
           if not rows:
-              raise SystemExit("app_logo_url setting not found or not readable.")
+              raise SystemExit(
+                  "app_logo_url setting not found in app_control_settings."
+              )
 
           logo_url = rows[0].get("setting_value")
 
@@ -257,16 +258,19 @@ jobs:
               logo_url = logo_url.get("url")
 
           if not isinstance(logo_url, str) or not logo_url.startswith("https://"):
-              raise SystemExit("Invalid app_logo_url.")
+              raise SystemExit("Invalid app_logo_url value.")
 
           logo_request = urllib.request.Request(
               logo_url,
               headers={"User-Agent": "FreshLive-Android-Build"}
           )
 
-          with urllib.request.urlopen(logo_request, timeout=60) as response:
-              image_data = response.read()
-              content_type = response.headers.get("Content-Type", "")
+          try:
+              with urllib.request.urlopen(logo_request, timeout=60) as response:
+                  image_data = response.read()
+                  content_type = response.headers.get("Content-Type", "")
+          except Exception as error:
+              raise SystemExit("Could not download app logo: " + str(error))
 
           if not content_type.startswith("image/") or not image_data:
               raise SystemExit("Logo URL did not return a valid image.")
@@ -275,7 +279,7 @@ jobs:
           output.parent.mkdir(parents=True, exist_ok=True)
           output.write_bytes(image_data)
 
-          print("Owner app logo downloaded.")
+          print("Owner app logo downloaded successfully.")
           PY
 
       - name: Install Flutter Dependencies
