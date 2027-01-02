@@ -8,6 +8,7 @@ import 'edit_profile_screen.dart';
 import 'level_details_screen.dart';
 import '../store/store_screen.dart';
 import '../wallet/wallet_screen.dart';
+import 'owner_control_center_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -26,6 +27,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final SupabaseClient client = Supabase.instance.client;
 
   bool loading = true;
+  bool isAppOwner = false;
   String? error;
   Map<String, dynamic> profile = {};
   String loadedPublicId = '';
@@ -97,11 +99,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 .trim();
       }
 
+      bool ownerStatus = false;
+
+      try {
+        ownerStatus = await client.rpc('is_app_owner') == true;
+      } catch (_) {
+        ownerStatus = false;
+      }
+
       if (!mounted) return;
 
       setState(() {
         profile = result;
         loadedPublicId = existingId;
+        isAppOwner = ownerStatus;
         loading = false;
       });
     } catch (e) {
@@ -169,6 +180,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
         builder: (_) => EditProfileScreen(
           currentName: displayName,
         ),
+      ),
+    );
+
+    if (mounted) loadProfile();
+  }
+
+  Future<void> openOwnerCenter() async {
+    if (!isAppOwner) return;
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const OwnerControlCenterScreen(),
       ),
     );
 
@@ -369,6 +393,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ],
           ),
+          if (isAppOwner) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 13,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFFB51E36),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: gold,
+                  width: 1.2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.red.withOpacity(0.35),
+                    blurRadius: 10,
+                  ),
+                ],
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.verified,
+                    color: gold,
+                    size: 15,
+                  ),
+                  SizedBox(width: 5),
+                  Text(
+                    'Apps Owner',
+                    style: TextStyle(
+                      color: white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           const SizedBox(height: 8),
           Wrap(
             alignment: WrapAlignment.center,
@@ -818,6 +884,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               [Color(0xFFE74765), Color(0xFF92254F)],
               logout,
             ),
+            if (isAppOwner)
+              _ProfileShortcut(
+                'Owner Control',
+                Icons.admin_panel_settings,
+                [Color(0xFFB51E36), Color(0xFF6D123F)],
+                openOwnerCenter,
+              ),
           ]),
         ],
       ),
