@@ -1,5 +1,4 @@
 
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -28,14 +27,11 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> {
   static const int _zegoAppId = 169319773;
-  static const String _tokenFunctionName = 'zego-room-token';
-
   static const Color _gold = Color(0xFFFFD54F);
   static const Color _navy = Color(0xFF06163B);
   static const Color _purple = Color(0xFF32165C);
 
   final SupabaseClient _supabase = Supabase.instance.client;
-
   final ValueNotifier<Map<String, String>> _avatarUrls =
       ValueNotifier<Map<String, String>>({});
 
@@ -50,13 +46,11 @@ class _RoomScreenState extends State<RoomScreen> {
   int? _pendingSeatNumber;
 
   String? _error;
-
   String _userName = 'Fresh Live User';
   String _roomName = 'Fresh Live Room';
   String _zegoToken = '';
   String _zegoUserId = '';
   String _photoUrl = '';
-  String _publicId = '';
 
   int _memberCount = 0;
   int _selectedTab = 0;
@@ -66,10 +60,7 @@ class _RoomScreenState extends State<RoomScreen> {
           ? widget.seatCount
           : 10;
 
-  int get _hostSeatIndex {
-    if (_seatCount >= 8) return 7;
-    return _seatCount ~/ 2;
-  }
+  int get _hostSeatIndex => _seatCount >= 8 ? 7 : _seatCount ~/ 2;
 
   @override
   void initState() {
@@ -80,17 +71,12 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void> _initializeRoom() async {
     try {
       final user = _supabase.auth.currentUser;
-
-      if (user == null) {
-        throw Exception('Please login first.');
-      }
-
+      if (user == null) throw Exception('Please login first.');
       if (widget.roomId.trim().isEmpty) {
         throw Exception('Room ID is missing.');
       }
 
       final permission = await Permission.microphone.request();
-
       if (!permission.isGranted) {
         throw Exception('Microphone permission is required.');
       }
@@ -101,9 +87,7 @@ class _RoomScreenState extends State<RoomScreen> {
           .eq('id', user.id)
           .maybeSingle();
 
-      final name =
-          profile?['display_name']?.toString().trim() ?? '';
-
+      final name = profile?['display_name']?.toString().trim() ?? '';
       _userName = name.isEmpty ? 'Fresh Live User' : name;
       _photoUrl = profile?['photo_url']?.toString() ?? '';
 
@@ -120,22 +104,14 @@ class _RoomScreenState extends State<RoomScreen> {
           .eq('room_id', widget.roomId)
           .maybeSingle();
 
-      if (room == null) {
-        throw Exception('Room not found.');
-      }
+      if (room == null) throw Exception('Room not found.');
 
-      final savedRoomName =
-          (room['room_name'] ?? '').toString().trim();
-
-      _roomName = savedRoomName.isNotEmpty
-          ? savedRoomName
-          : widget.roomName;
-
-      _isHost = widget.isHost ||
-          room['owner_id']?.toString() == user.id;
+      final savedName = (room['room_name'] ?? '').toString().trim();
+      _roomName = savedName.isEmpty ? widget.roomName : savedName;
+      _isHost = widget.isHost || room['owner_id']?.toString() == user.id;
 
       final response = await _supabase.functions.invoke(
-        _tokenFunctionName,
+        'zego-room-token',
         body: {
           'room_id': widget.roomId,
           'user_id': user.id,
@@ -148,7 +124,6 @@ class _RoomScreenState extends State<RoomScreen> {
       }
 
       final data = Map<String, dynamic>.from(response.data);
-
       final appId = int.tryParse(
         data['app_id']?.toString() ??
             data['appId']?.toString() ??
@@ -160,9 +135,7 @@ class _RoomScreenState extends State<RoomScreen> {
       }
 
       final returnedRoomId = data['room_id']?.toString();
-
-      if (returnedRoomId != null &&
-          returnedRoomId != widget.roomId) {
+      if (returnedRoomId != null && returnedRoomId != widget.roomId) {
         throw Exception('ZEGOCLOUD room ID does not match.');
       }
 
@@ -177,10 +150,7 @@ class _RoomScreenState extends State<RoomScreen> {
       }
 
       _zegoToken = token;
-
-      final returnedUserId =
-          data['user_id']?.toString().trim() ?? '';
-
+      final returnedUserId = data['user_id']?.toString().trim() ?? '';
       _zegoUserId = returnedUserId.isNotEmpty
           ? returnedUserId
           : user.id.replaceAll('-', '_');
@@ -191,18 +161,15 @@ class _RoomScreenState extends State<RoomScreen> {
       );
 
       _roomJoined = true;
-
       await _refreshMemberCount();
 
       if (!mounted) return;
-
       setState(() {
         _loading = false;
         _error = null;
       });
     } catch (e) {
       if (!mounted) return;
-
       setState(() {
         _error = e.toString();
         _loading = false;
@@ -217,9 +184,7 @@ class _RoomScreenState extends State<RoomScreen> {
           .select('user_id')
           .eq('room_id', widget.roomId);
 
-      if (mounted) {
-        setState(() => _memberCount = rows.length);
-      }
+      if (mounted) setState(() => _memberCount = rows.length);
     } catch (e) {
       debugPrint('Member count error: $e');
     }
@@ -250,11 +215,9 @@ class _RoomScreenState extends State<RoomScreen> {
       for (final row in rows) {
         final id = row['id']?.toString() ?? '';
         final photo = row['photo_url']?.toString() ?? '';
-
         if (id.isEmpty) continue;
 
         final zegoId = id.replaceAll('-', '_');
-
         if (photo.trim().isNotEmpty) {
           updated[zegoId] = photo;
         } else {
@@ -274,7 +237,6 @@ class _RoomScreenState extends State<RoomScreen> {
     if (!_roomJoined || _leaving) return;
 
     int? localSeatNumber;
-
     for (final entry in takenSeats.entries) {
       if (entry.value.id == _zegoUserId) {
         localSeatNumber = entry.key + 1;
@@ -283,15 +245,12 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     _pendingSeatNumber = localSeatNumber;
-
     if (_seatSyncRunning) return;
 
     _seatSyncRunning = true;
-
     try {
       while (_roomJoined && !_leaving) {
         final targetSeat = _pendingSeatNumber;
-
         if (targetSeat == _lastSyncedSeatNumber) break;
 
         try {
@@ -357,25 +316,51 @@ class _RoomScreenState extends State<RoomScreen> {
   ) {
     if (user == null) return null;
 
-    return ValueListenableBuilder<Map<String, String>>(
-      valueListenable: _avatarUrls,
-      builder: (context, avatars, child) {
-        final url = avatars[user.id];
+    return StreamBuilder<double>(
+      stream: user.soundLevel,
+      initialData: 0,
+      builder: (context, snapshot) {
+        final level = snapshot.data ?? 0;
+        final speaking = level > 5;
+        final url = _avatarUrls.value[user.id];
 
-        if (url == null || url.isEmpty) {
-          return _defaultAvatar(size, user.name);
-        }
-
-        return ClipOval(
-          child: SizedBox(
-            width: size.width,
-            height: size.height,
-            child: Image.network(
-              url,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) =>
-                  _defaultAvatar(size, user.name),
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: size.width,
+          height: size.height,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: speaking ? const Color(0xFFFFFF70) : _gold,
+              width: speaking ? 3.5 : 1.5,
             ),
+            boxShadow: speaking
+                ? [
+                    BoxShadow(
+                      color: _gold.withValues(alpha: .95),
+                      blurRadius: 22,
+                      spreadRadius: 7,
+                    ),
+                    BoxShadow(
+                      color: Colors.orange.withValues(alpha: .65),
+                      blurRadius: 32,
+                      spreadRadius: 4,
+                    ),
+                  ]
+                : [],
+          ),
+          child: ClipOval(
+            child: url == null || url.isEmpty
+                ? _defaultAvatar(size, user.name)
+                : Image.network(
+                    url,
+                    width: size.width,
+                    height: size.height,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) =>
+                        _defaultAvatar(size, user.name),
+                  ),
           ),
         );
       },
@@ -402,10 +387,7 @@ class _RoomScreenState extends State<RoomScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        border: Border.all(
-          color: _gold,
-          width: 2.5,
-        ),
+        border: Border.all(color: _gold, width: 2.5),
         boxShadow: [
           BoxShadow(
             color: _gold.withValues(alpha: .45),
@@ -448,10 +430,7 @@ class _RoomScreenState extends State<RoomScreen> {
               color: _gold,
               size: 28,
               shadows: [
-                Shadow(
-                  color: _gold.withValues(alpha: .9),
-                  blurRadius: 12,
-                ),
+                Shadow(color: _gold, blurRadius: 12),
               ],
             ),
           ),
@@ -479,23 +458,21 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   List<ZegoLiveAudioRoomLayoutRowConfig> _makeRows() {
+    final rowCount = (_seatCount / 4).ceil();
+    final baseCount = _seatCount ~/ rowCount;
+    final extraCount = _seatCount % rowCount;
     final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
-    var remaining = _seatCount;
 
-    while (remaining > 0) {
-      final inRow = math.min(5, remaining);
-
+    for (int i = 0; i < rowCount; i++) {
+      final count = baseCount + (i < extraCount ? 1 : 0);
       rows.add(
         ZegoLiveAudioRoomLayoutRowConfig(
-          count: inRow,
+          count: count,
           seatSpacing: 3,
           alignment: ZegoLiveAudioRoomLayoutAlignment.spaceAround,
         ),
       );
-
-      remaining -= inRow;
     }
-
     return rows;
   }
 
@@ -503,10 +480,8 @@ class _RoomScreenState extends State<RoomScreen> {
     if (_isHost || _seatRequestSent) return;
 
     final permission = await Permission.microphone.status;
-
     if (!permission.isGranted) {
       final result = await Permission.microphone.request();
-
       if (!result.isGranted) {
         _showSnack('Microphone permission is required.');
         return;
@@ -521,14 +496,11 @@ class _RoomScreenState extends State<RoomScreen> {
               .applyToTake();
 
       if (!mounted) return;
-
       setState(() => _seatRequestSent = result);
 
-      if (!result) {
-        _showSnack('Seat request could not be sent.');
-      } else {
-        _showSnack('Seat request sent.');
-      }
+      _showSnack(
+        result ? 'Seat request sent.' : 'Seat request could not be sent.',
+      );
     } catch (e) {
       if (mounted) _showSnack('Seat request error: $e');
     }
@@ -542,7 +514,6 @@ class _RoomScreenState extends State<RoomScreen> {
           .cancelTakingRequest();
 
       if (!mounted) return;
-
       setState(() => _seatRequestSent = false);
       _showSnack('Seat request cancelled.');
     } catch (e) {
@@ -596,13 +567,11 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> _exitRoom() async {
     await _leaveRoom();
-
     if (mounted) Navigator.of(context).pop();
   }
 
   void _showSnack(String message) {
     if (!mounted) return;
-
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
@@ -616,9 +585,7 @@ class _RoomScreenState extends State<RoomScreen> {
       context: context,
       backgroundColor: const Color(0xFF0B1A3A),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(22),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (context) => SafeArea(
         child: Padding(
@@ -679,9 +646,7 @@ class _RoomScreenState extends State<RoomScreen> {
       decoration: BoxDecoration(
         color: const Color(0xE6071028),
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(
-          color: _gold.withValues(alpha: .65),
-        ),
+        border: Border.all(color: _gold.withValues(alpha: .65)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -689,9 +654,8 @@ class _RoomScreenState extends State<RoomScreen> {
           CircleAvatar(
             radius: 23,
             backgroundColor: const Color(0xFF37643D),
-            backgroundImage: _photoUrl.isNotEmpty
-                ? NetworkImage(_photoUrl)
-                : null,
+            backgroundImage:
+                _photoUrl.isNotEmpty ? NetworkImage(_photoUrl) : null,
             child: _photoUrl.isEmpty
                 ? const Icon(Icons.person, color: Colors.white)
                 : null,
@@ -713,7 +677,7 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 ),
                 Text(
-                  'ID: ${_publicId.isEmpty ? widget.roomId : _publicId}',
+                  'Room ID: ${widget.roomId}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -733,10 +697,7 @@ class _RoomScreenState extends State<RoomScreen> {
     return Center(
       child: Container(
         constraints: const BoxConstraints(maxWidth: 280),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 9,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
         decoration: BoxDecoration(
           color: const Color(0xFF08152E),
           borderRadius: BorderRadius.circular(8),
@@ -751,11 +712,7 @@ class _RoomScreenState extends State<RoomScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.diamond,
-              color: _gold,
-              size: 18,
-            ),
+            const Icon(Icons.diamond, color: _gold, size: 18),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -771,11 +728,7 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            const Icon(
-              Icons.diamond,
-              color: _gold,
-              size: 18,
-            ),
+            const Icon(Icons.diamond, color: _gold, size: 18),
           ],
         ),
       ),
@@ -840,17 +793,11 @@ class _RoomScreenState extends State<RoomScreen> {
                 decoration: BoxDecoration(
                   color: const Color(0xDD07152E),
                   borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: _gold.withValues(alpha: .7),
-                  ),
+                  border: Border.all(color: _gold.withValues(alpha: .7)),
                 ),
                 child: const Row(
                   children: [
-                    Icon(
-                      Icons.emoji_events,
-                      color: _gold,
-                      size: 24,
-                    ),
+                    Icon(Icons.emoji_events, color: _gold, size: 24),
                     SizedBox(width: 5),
                     Text(
                       '0',
@@ -866,9 +813,8 @@ class _RoomScreenState extends State<RoomScreen> {
               CircleAvatar(
                 radius: 17,
                 backgroundColor: const Color(0xFF205B37),
-                backgroundImage: _photoUrl.isNotEmpty
-                    ? NetworkImage(_photoUrl)
-                    : null,
+                backgroundImage:
+                    _photoUrl.isNotEmpty ? NetworkImage(_photoUrl) : null,
                 child: _photoUrl.isEmpty
                     ? const Icon(
                         Icons.person,
@@ -913,11 +859,9 @@ class _RoomScreenState extends State<RoomScreen> {
           Row(
             children: List.generate(labels.length, (i) {
               final selected = _selectedTab == i;
-
               return GestureDetector(
                 onTap: () {
                   setState(() => _selectedTab = i);
-
                   if (i == 1) {
                     _showSnack('Room chat is not connected yet.');
                   } else if (i == 2) {
@@ -963,24 +907,15 @@ class _RoomScreenState extends State<RoomScreen> {
           ),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 11,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
             decoration: BoxDecoration(
               color: const Color(0xE607142E),
               borderRadius: BorderRadius.circular(13),
-              border: Border.all(
-                color: const Color(0xFF263A65),
-              ),
+              border: Border.all(color: const Color(0xFF263A65)),
             ),
             child: const Row(
               children: [
-                Icon(
-                  Icons.campaign_outlined,
-                  color: _gold,
-                  size: 25,
-                ),
+                Icon(Icons.campaign_outlined, color: _gold, size: 25),
                 SizedBox(width: 9),
                 Expanded(
                   child: Text(
@@ -1000,23 +935,17 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget _sideButton(
-    IconData icon,
-    VoidCallback onTap,
-  ) {
+  Widget _sideButton(IconData icon, VoidCallback onTap) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(30),
       child: Container(
-        width: 53,
-        height: 53,
+        width: 48,
+        height: 48,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: const Color(0xCC0B1B43),
-          border: Border.all(
-            color: _gold,
-            width: 1.5,
-          ),
+          border: Border.all(color: _gold, width: 1.5),
           boxShadow: [
             BoxShadow(
               color: _gold.withValues(alpha: .3),
@@ -1024,27 +953,25 @@ class _RoomScreenState extends State<RoomScreen> {
             ),
           ],
         ),
-        child: Icon(icon, color: _gold, size: 29),
+        child: Icon(icon, color: _gold, size: 26),
       ),
     );
   }
 
   Widget _sideShortcuts() {
-    return Positioned(
-      right: 8,
-      bottom: 105,
-      child: Column(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           _sideButton(
             Icons.music_note,
             () => _showSnack('Music player is not connected yet.'),
           ),
-          const SizedBox(height: 15),
           _sideButton(
             Icons.directions_car,
             () => _showSnack('Car effects are not connected yet.'),
           ),
-          const SizedBox(height: 15),
           _sideButton(
             Icons.sports_esports,
             () => _showSnack('Room games are not connected yet.'),
@@ -1108,8 +1035,7 @@ class _RoomScreenState extends State<RoomScreen> {
                   child: const Text('RETRY'),
                 ),
                 TextButton(
-                  onPressed: () =>
-                      Navigator.of(context).maybePop(),
+                  onPressed: () => Navigator.of(context).maybePop(),
                   child: const Text(
                     'GO BACK',
                     style: TextStyle(color: _gold),
@@ -1140,7 +1066,6 @@ class _RoomScreenState extends State<RoomScreen> {
         : ZegoUIKitPrebuiltLiveAudioRoomConfig.audience();
 
     config.background = const _FreshRoomBackground();
-
     config.seat.hostIndexes = [_hostSeatIndex];
 
     if (_isHost) {
@@ -1148,16 +1073,13 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     config.seat.closeWhenJoining = false;
-    config.seat.showSoundWaveInAudioMode = false;
-
+    config.seat.showSoundWaveInAudioMode = true;
     config.seat.layout.rowConfigs = _makeRows();
-    config.seat.layout.rowSpacing = 20;
-
+    config.seat.layout.rowSpacing = 16;
     config.seat.avatarBuilder = _buildSeatAvatar;
     config.seat.backgroundBuilder = _buildSeatBackground;
     config.seat.keepOriginalForeground = true;
     config.seat.foregroundBuilder = _buildSeatForeground;
-
     config.seat.canAutoSwitchOnClicked = (index) => true;
 
     config.bottomMenuBar.visible = true;
@@ -1177,76 +1099,51 @@ class _RoomScreenState extends State<RoomScreen> {
       child: Scaffold(
         backgroundColor: _navy,
         body: SafeArea(
-          child: Stack(
+          child: Column(
             children: [
-              Column(
-                children: [
-                  _topHeader(),
-                  _tabsAndWelcome(),
-                  Expanded(
-                    child: ZegoUIKitPrebuiltLiveAudioRoom(
-                      appID: _zegoAppId,
-                      token: _zegoToken,
-                      userID: _zegoUserId,
-                      userName: _userName,
-                      roomID: widget.roomId,
-                      config: config,
-                      events:
-                          ZegoUIKitPrebuiltLiveAudioRoomEvents(
-                        seat: ZegoLiveAudioRoomSeatEvents(
-                          onChanged: (
-                            takenSeats,
-                            untakenSeats,
-                          ) {
-                            _loadSeatAvatars(takenSeats);
+              _topHeader(),
+              _tabsAndWelcome(),
+              _sideShortcuts(),
+              Expanded(
+                child: ZegoUIKitPrebuiltLiveAudioRoom(
+                  appID: _zegoAppId,
+                  token: _zegoToken,
+                  userID: _zegoUserId,
+                  userName: _userName,
+                  roomID: widget.roomId,
+                  config: config,
+                  events: ZegoUIKitPrebuiltLiveAudioRoomEvents(
+                    seat: ZegoLiveAudioRoomSeatEvents(
+                      onChanged: (takenSeats, untakenSeats) {
+                        _loadSeatAvatars(takenSeats);
+                        _syncLocalSeatToDatabase(
+                          Map<int, ZegoUIKitUser>.from(takenSeats),
+                        );
 
-                            _syncLocalSeatToDatabase(
-                              Map<int, ZegoUIKitUser>.from(
-                                takenSeats,
-                              ),
-                            );
+                        final localIsOnSeat = takenSeats.values.any(
+                          (u) => u.id == _zegoUserId,
+                        );
 
-                            final localIsOnSeat =
-                                takenSeats.values.any(
-                              (u) => u.id == _zegoUserId,
-                            );
-
-                            if (localIsOnSeat &&
-                                _seatRequestSent &&
-                                mounted) {
-                              setState(() {
-                                _seatRequestSent = false;
-                              });
-                            }
-                          },
-                          audience:
-                              ZegoLiveAudioRoomSeatAudienceEvents(
-                            onTakingRequestFailed: () {
-                              if (mounted) {
-                                setState(() {
-                                  _seatRequestSent = false;
-                                });
-                                _showSnack('Seat request failed.');
-                              }
-                            },
-                            onTakingRequestRejected: () {
-                              if (mounted) {
-                                setState(() {
-                                  _seatRequestSent = false;
-                                });
-                                _showSnack(
-                                  'Host rejected the seat request.',
-                                );
-                              }
-                            },
-                          ),
-                        ),
+                        if (localIsOnSeat && _seatRequestSent && mounted) {
+                          setState(() => _seatRequestSent = false);
+                        }
+                      },
+                      audience: ZegoLiveAudioRoomSeatAudienceEvents(
+                        onTakingRequestFailed: () {
+                          if (!mounted) return;
+                          setState(() => _seatRequestSent = false);
+                          _showSnack('Seat request failed.');
+                        },
+                        onTakingRequestRejected: () {
+                          if (!mounted) return;
+                          setState(() => _seatRequestSent = false);
+                          _showSnack('Host rejected the seat request.');
+                        },
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
-              _sideShortcuts(),
             ],
           ),
         ),
@@ -1346,7 +1243,5 @@ class _GalaxyPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) {
-    return false;
-  }
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
