@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../store/store_screen.dart';
@@ -74,7 +73,7 @@ class _ItemBagScreenState extends State<ItemBagScreen> {
       final result = await db
           .from('profiles')
           .select('selected_frame')
-          .eq('id', user.id)
+          .eq('user_id', user.id)
           .maybeSingle();
 
       if (!mounted) return;
@@ -101,7 +100,7 @@ class _ItemBagScreenState extends State<ItemBagScreen> {
       await db
           .from('profiles')
           .update({'selected_frame': frame})
-          .eq('id', user.id);
+          .eq('user_id', user.id);
 
       if (!mounted) return;
       setState(() => selectedFrame = frame);
@@ -123,7 +122,7 @@ class _ItemBagScreenState extends State<ItemBagScreen> {
       await db
           .from('profiles')
           .update({'selected_frame': null})
-          .eq('id', user.id);
+          .eq('user_id', user.id);
 
       if (!mounted) return;
       setState(() => selectedFrame = '');
@@ -269,6 +268,100 @@ class _ItemBagScreenState extends State<ItemBagScreen> {
     );
   }
 
+  Widget frameArtwork(_Frame frame) {
+    final index = frames.indexOf(frame);
+    const palettes = <List<Color>>[
+      [Color(0xFFFFD45C), Color(0xFF9B5B08)],
+      [Color(0xFFB8F3FF), Color(0xFF347DCE)],
+      [Color(0xFFFFA34A), Color(0xFF8A1D12)],
+      [Color(0xFFB7A6D9), Color(0xFF292039)],
+      [Color(0xFFFFD45C), Color(0xFF9B2D75)],
+      [Color(0xFFFFE27A), Color(0xFF8A4B12)],
+      [Color(0xFFFFB9E6), Color(0xFF8A3D9E)],
+      [Color(0xFFFF7A3D), Color(0xFF8D1724)],
+      [Color(0xFF9BE7FF), Color(0xFF174C9A)],
+      [Color(0xFFFFA8D2), Color(0xFF9D245D)],
+      [Color(0xFF6BEBB0), Color(0xFF075B42)],
+      [Color(0xFFFFE58A), Color(0xFF8D4C9F)],
+      [Color(0xFFE7E7F2), Color(0xFF656B85)],
+      [Color(0xFFB99BFF), Color(0xFF3A167C)],
+      [Color(0xFFB5F4FF), Color(0xFF5B3EAA)],
+    ];
+    final colors = palettes[index % palettes.length];
+
+    return Center(
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              width: 104,
+              height: 104,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: colors,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: colors.first.withOpacity(0.45),
+                    blurRadius: 14,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              padding: const EdgeInsets.all(5),
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFF071D18),
+                  border: Border.all(
+                    color: Colors.white.withOpacity(0.85),
+                    width: 1.5,
+                  ),
+                ),
+                child: Icon(
+                  Icons.person_rounded,
+                  size: 49,
+                  color: colors.first,
+                ),
+              ),
+            ),
+            Positioned(
+              top: 3,
+              child: Icon(
+                Icons.auto_awesome,
+                size: 19,
+                color: colors.first,
+              ),
+            ),
+            Positioned(
+              bottom: 3,
+              right: 8,
+              child: Icon(
+                Icons.auto_awesome,
+                size: 15,
+                color: colors.first,
+              ),
+            ),
+            Positioned(
+              bottom: 3,
+              left: 8,
+              child: Icon(
+                Icons.auto_awesome,
+                size: 15,
+                color: colors.first,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget frameCard(_Frame frame) {
     final active = selectedFrame == frame.id;
 
@@ -311,15 +404,7 @@ class _ItemBagScreenState extends State<ItemBagScreen> {
           ),
           const SizedBox(height: 5),
           Expanded(
-            child: Image.asset(
-              'assets/frames/${frame.id}.png',
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const Icon(
-                Icons.workspace_premium_rounded,
-                color: gold,
-                size: 48,
-              ),
-            ),
+            child: frameArtwork(frame),
           ),
           const SizedBox(height: 4),
           Text(
