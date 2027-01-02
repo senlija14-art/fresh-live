@@ -1,4 +1,6 @@
+
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -16,6 +18,8 @@ class _OwnerControlCenterScreenState
   static const Color bg = Color(0xFF180027);
   static const Color panel = Color(0xFF34204C);
   static const Color gold = Color(0xFFFFD45C);
+
+  static const String appAssetsBucket = 'app-assets';
 
   final SupabaseClient db = Supabase.instance.client;
   final ImagePicker picker = ImagePicker();
@@ -51,6 +55,8 @@ class _OwnerControlCenterScreenState
   }
 
   Future<void> loadAll() async {
+    if (!mounted) return;
+
     setState(() {
       loading = true;
       error = null;
@@ -131,6 +137,213 @@ class _OwnerControlCenterScreenState
     } finally {
       if (mounted) setState(() => saving = false);
     }
+  }
+
+  String settingPhotoUrl(String key) {
+    final value = settings[key];
+
+    if (value is String) return value.trim();
+
+    if (value is Map) {
+      return (value['url'] ?? '').toString().trim();
+    }
+
+    return '';
+  }
+
+  Future<void> uploadAppPhoto({
+    required String settingKey,
+    required String title,
+    required String folder,
+  }) async {
+    if (saving) return;
+
+    try {
+      if (!await verifyOwner()) {
+        throw Exception('Owner access denied.');
+      }
+
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+      );
+
+      if (picked == null) return;
+
+      if (!mounted) return;
+
+      setState(() => saving = true);
+
+      final user = db.auth.currentUser;
+
+      if (user == null) {
+        throw Exception('Please sign in again.');
+      }
+
+      final extension = picked.name.contains('.')
+          ? picked.name.split('.').last.toLowerCase()
+          : 'jpg';
+
+      final safeExtension = RegExp(r'^[a-z0-9]+$')
+              .hasMatch(extension)
+          ? extension
+          : 'jpg';
+
+      final path =
+          '$folder/${user.id}/${DateTime.now().microsecondsSinceEpoch}.$safeExtension';
+
+      await db.storage.from(appAssetsBucket).upload(
+        path,
+        File(picked.path),
+        fileOptions: const FileOptions(
+          upsert: false,
+        ),
+      );
+
+      final url = db.storage
+          .from(appAssetsBucket)
+          .getPublicUrl(path);
+
+      await db.from('app_control_settings').upsert({
+        'setting_key': settingKey,
+        'setting_value': url,
+        'updated_by': user.id,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+
+      if (!mounted) return;
+
+      setState(() {
+        settings[settingKey] = url;
+      });
+
+      notify('$title uploaded successfully.');
+    } catch (e) {
+      notify('$title upload failed: $e');
+    } finally {
+      if (mounted) {
+        setState(() => saving = false);
+      }
+    }
+  }
+
+  Widget appPhotoTile({
+    required String title,
+    required String description,
+    required String settingKey,
+    required String folder,
+    required IconData icon,
+  }) {
+    final url = settingPhotoUrl(settingKey);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: panel,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: gold, size: 25),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    Text(
+                      description,
+                      style: const TextStyle(
+                        color: Colors.white60,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            height: 145,
+            decoration: BoxDecoration(
+              color: Colors.black26,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: Colors.white12),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: url.isEmpty
+                ? const Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.image_outlined,
+                          color: Colors.white38,
+                          size: 38,
+                        ),
+                        SizedBox(height: 6),
+                        Text(
+                          'No photo uploaded',
+                          style: TextStyle(
+                            color: Colors.white54,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : Image.network(
+                    url,
+                    fit: BoxFit.cover,
+                    width: double.infinity,
+                    errorBuilder: (_, __, ___) {
+                      return const Center(
+                        child: Icon(
+                          Icons.broken_image,
+                          color: gold,
+                          size: 35,
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: saving
+                  ? null
+                  : () => uploadAppPhoto(
+                        settingKey: settingKey,
+                        title: title,
+                        folder: folder,
+                      ),
+              icon: Icon(
+                url.isEmpty
+                    ? Icons.upload
+                    : Icons.change_circle,
+              ),
+              label: Text(
+                url.isEmpty ? 'Upload Photo' : 'Change Photo',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> editFrame([
@@ -589,10 +802,35 @@ class _OwnerControlCenterScreenState
                           ],
                         ),
                       ),
+
+                      sectionTitle(
+                        'Login & Banner Photos',
+                        Icons.photo_library,
+                      ),
+
+                      appPhotoTile(
+                        title: 'Login Photo',
+                        description:
+                            'Photo displayed on the login screen.',
+                        settingKey: 'login_photo_url',
+                        folder: 'login-photo',
+                        icon: Icons.login,
+                      ),
+
+                      appPhotoTile(
+                        title: 'Banner Photo',
+                        description:
+                            'Photo displayed in the Home Page banner.',
+                        settingKey: 'banner_photo_url',
+                        folder: 'banner-photo',
+                        icon: Icons.panorama,
+                      ),
+
                       sectionTitle(
                         'Profile Frames',
                         Icons.auto_awesome,
                       ),
+
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
@@ -603,7 +841,9 @@ class _OwnerControlCenterScreenState
                           label: const Text('Upload New Frame'),
                         ),
                       ),
+
                       const SizedBox(height: 10),
+
                       if (frames.isEmpty)
                         const Padding(
                           padding: EdgeInsets.all(16),
@@ -614,25 +854,31 @@ class _OwnerControlCenterScreenState
                         )
                       else
                         ...frames.map(frameTile),
+
                       sectionTitle(
                         'App-Wide Feature Controls',
                         Icons.tune,
                       ),
+
                       ...controlGroups.entries.map(
                         (entry) => settingTile(
                           entry.key,
                           entry.value,
                         ),
                       ),
+
                       settingTile(
                         'Maintenance Mode',
                         'maintenance_mode',
                       ),
+
                       settingTile(
                         'Global Announcements',
                         'global_announcements',
                       ),
+
                       const SizedBox(height: 8),
+
                       const Text(
                         'Feature switches save settings in Supabase. '
                         'Each app feature must read its setting to '
