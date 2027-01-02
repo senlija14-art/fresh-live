@@ -1,4 +1,7 @@
 
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -33,46 +36,137 @@ class _HomeScreenState extends State<HomeScreen> {
   static const Color red = Color(0xFFD20B42);
 
   final List<LiveRoom> _rooms = [];
+  final PageController _bannerController = PageController();
+
+  Timer? _bannerTimer;
 
   bool _loading = true;
   bool _creatingRoom = false;
   String? _error;
-  String? _bannerPhotoUrl;
   String _searchQuery = '';
   String _selectedTab = 'Hot';
+
+  List<String> _bannerUrls = [];
+  int _currentBannerIndex = 0;
 
   @override
   void initState() {
     super.initState();
     _loadRooms();
-    _loadBannerPhoto();
+    _loadBannerPhotos();
   }
 
-  Future<void> _loadBannerPhoto() async {
+  @override
+  void dispose() {
+    _bannerTimer?.cancel();
+    _bannerController.dispose();
+    super.dispose();
+  }
+
+  List<String> _parseBannerUrls(dynamic value) {
+    if (value is List) {
+      return value
+          .map((item) => item.toString().trim())
+          .where((item) => item.isNotEmpty)
+          .toList();
+    }
+
+    if (value is String && value.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(value);
+
+        if (decoded is List) {
+          return decoded
+              .map((item) => item.toString().trim())
+              .where((item) => item.isNotEmpty)
+              .toList();
+        }
+
+        return [value.trim()];
+      } catch (_) {
+        return [value.trim()];
+      }
+    }
+
+    return [];
+  }
+
+  Future<void> _loadBannerPhotos() async {
     try {
-      final response = await Supabase.instance.client
+      final client = Supabase.instance.client;
+
+      final response = await client
           .from('app_control_settings')
           .select('setting_value')
-          .eq('setting_key', 'banner_photo_url')
+          .eq('setting_key', 'banner_photo_urls')
           .maybeSingle();
+
+      List<String> urls = _parseBannerUrls(
+        response?['setting_value'],
+      );
+
+      if (urls.isEmpty) {
+        final oldResponse = await client
+            .from('app_control_settings')
+            .select('setting_value')
+            .eq('setting_key', 'banner_photo_url')
+            .maybeSingle();
+
+        final oldUrl = oldResponse?['setting_value'];
+
+        if (oldUrl is String && oldUrl.trim().isNotEmpty) {
+          urls = [oldUrl.trim()];
+        }
+      }
 
       if (!mounted) return;
 
-      final value = response?['setting_value'];
-
       setState(() {
-        _bannerPhotoUrl =
-            value is String && value.trim().isNotEmpty
-                ? value.trim()
-                : null;
+        _bannerUrls = urls;
+        _currentBannerIndex = 0;
       });
+
+      if (_bannerController.hasClients) {
+        _bannerController.jumpToPage(0);
+      }
+
+      _startBannerTimer();
     } catch (_) {
       if (!mounted) return;
 
       setState(() {
-        _bannerPhotoUrl = null;
+        _bannerUrls = [];
+        _currentBannerIndex = 0;
       });
+
+      _startBannerTimer();
     }
+  }
+
+  void _startBannerTimer() {
+    _bannerTimer?.cancel();
+
+    if (_bannerUrls.length <= 1) return;
+
+    _bannerTimer = Timer.periodic(
+      const Duration(milliseconds: 4500),
+      (_) {
+        if (!mounted ||
+            !_bannerController.hasClients ||
+            _bannerUrls.length <= 1) {
+          return;
+        }
+
+        final nextIndex =
+            (_currentBannerIndex + 1) % _bannerUrls.length;
+
+        _bannerController.animateToPage(
+          nextIndex,
+          duration: const Duration(milliseconds: 550),
+          curve: Curves.easeInOut,
+        );
+      },
+    );
   }
 
   Future<void> _loadRooms() async {
@@ -391,7 +485,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   onRefresh: () async {
                     await Future.wait([
                       _loadRooms(),
-                      _loadBannerPhoto(),
+                      _loadBannerPhotos(),
                     ]);
                   },
                   child: ListView(
@@ -582,6 +676,99 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildContactBanner() {
+    if (_bannerUrls.isEmpty) {
+      return _buildDefaultBanner();
+    }
+
+    return Column(
+      children: [
+        Container(
+          height: 122,
+          margin: const EdgeInsets.symmetric(horizontal: 10),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: gold, width: 2.5),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0xCCB45CFF),
+                blurRadius: 16,
+                spreadRadius: 1,
+              ),
+              BoxShadow(
+                color: Color(0x99FFD66B),
+                blurRadius: 5,
+              ),
+            ],
+          ),
+          child: PageView.builder(
+            controller: _bannerController,
+            itemCount: _bannerUrls.length,
+            onPageChanged: (index) {
+              if (!mounted) return;
+              setState(() => _currentBannerIndex = index);
+            },
+            itemBuilder: (context, index) {
+              return Image.network(
+                _bannerUrls[index],
+                width: double.infinity,
+                height: double.infinity,
+                fit: BoxFit.cover,
+                loadingBuilder: (context, child, progress) {
+                  if (progress == null) return child;
+
+                  return Container(
+                    color: const Color(0xFF31004F),
+                    alignment: Alignment.center,
+                    child: const CircularProgressIndicator(
+                      color: gold,
+                    ),
+                  );
+                },
+                errorBuilder: (context, error, stackTrace) {
+                  return _buildDefaultBannerBackground();
+                },
+              );
+            },
+          ),
+        ),
+        if (_bannerUrls.length > 1) ...[
+          const SizedBox(height: 7),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(
+              _bannerUrls.length,
+              (index) {
+                final selected = index == _currentBannerIndex;
+
+                return GestureDetector(
+                  onTap: () {
+                    _bannerController.animateToPage(
+                      index,
+                      duration: const Duration(milliseconds: 350),
+                      curve: Curves.easeInOut,
+                    );
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: selected ? 19 : 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: selected ? gold : Colors.white54,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildDefaultBanner() {
     return InkWell(
       onTap: () => _showFeature('Weekly Star'),
       borderRadius: BorderRadius.circular(17),
@@ -616,112 +803,95 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         child: Stack(
           children: [
-            if (_bannerPhotoUrl != null)
-              Positioned.fill(
-                child: Image.network(
-                  _bannerPhotoUrl!,
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  height: double.infinity,
-                  errorBuilder: (context, error, stackTrace) {
-                    return _buildDefaultBannerBackground();
-                  },
-                ),
-              )
-            else
-              Positioned.fill(
-                child: _buildDefaultBannerBackground(),
+            Positioned.fill(
+              child: _buildDefaultBannerBackground(),
+            ),
+            const Positioned(
+              left: 15,
+              top: 12,
+              child: Icon(
+                Icons.auto_awesome,
+                color: Color(0xFFFFF0B5),
+                size: 20,
               ),
-
-            if (_bannerPhotoUrl == null)
-              ...[
-                Positioned(
-                  left: 15,
-                  top: 12,
-                  child: Icon(
-                    Icons.auto_awesome,
-                    color: Color(0xFFFFF0B5),
-                    size: 20,
-                  ),
-                ),
-                Positioned(
-                  right: 18,
-                  top: 10,
-                  child: Icon(
-                    Icons.star_rounded,
-                    color: Color(0xFFFFE28B),
-                    size: 25,
-                  ),
-                ),
-                Positioned(
-                  left: 24,
-                  bottom: 12,
-                  child: Icon(
-                    Icons.stars_rounded,
-                    color: Color(0xFFFFE28B),
-                    size: 30,
-                  ),
-                ),
-                Positioned(
-                  right: 24,
-                  bottom: 10,
-                  child: Icon(
-                    Icons.workspace_premium_rounded,
-                    color: Color(0xFFFFE28B),
-                    size: 34,
-                  ),
-                ),
-                Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Text(
-                        'Weekly',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 37,
-                          height: 0.95,
-                          fontWeight: FontWeight.w900,
-                          fontStyle: FontStyle.italic,
-                          letterSpacing: 1.2,
-                          shadows: [
-                            Shadow(
-                              color: Colors.black87,
-                              blurRadius: 5,
-                              offset: Offset(2, 3),
-                            ),
-                            Shadow(
-                              color: Color(0xFFFFE7A0),
-                              blurRadius: 12,
-                            ),
-                          ],
+            ),
+            const Positioned(
+              right: 18,
+              top: 10,
+              child: Icon(
+                Icons.star_rounded,
+                color: Color(0xFFFFE28B),
+                size: 25,
+              ),
+            ),
+            const Positioned(
+              left: 24,
+              bottom: 12,
+              child: Icon(
+                Icons.stars_rounded,
+                color: Color(0xFFFFE28B),
+                size: 30,
+              ),
+            ),
+            const Positioned(
+              right: 24,
+              bottom: 10,
+              child: Icon(
+                Icons.workspace_premium_rounded,
+                color: Color(0xFFFFE28B),
+                size: 34,
+              ),
+            ),
+            const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'Weekly',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 37,
+                      height: 0.95,
+                      fontWeight: FontWeight.w900,
+                      fontStyle: FontStyle.italic,
+                      letterSpacing: 1.2,
+                      shadows: [
+                        Shadow(
+                          color: Colors.black87,
+                          blurRadius: 5,
+                          offset: Offset(2, 3),
                         ),
-                      ),
-                      const Text(
-                        'STAR',
-                        style: TextStyle(
-                          color: Color(0xFFFFE6A0),
-                          fontSize: 31,
-                          height: 0.98,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 5,
-                          shadows: [
-                            Shadow(
-                              color: Colors.black87,
-                              blurRadius: 5,
-                              offset: Offset(2, 3),
-                            ),
-                            Shadow(
-                              color: Color(0xFFFFD45A),
-                              blurRadius: 10,
-                            ),
-                          ],
+                        Shadow(
+                          color: Color(0xFFFFE7A0),
+                          blurRadius: 12,
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  Text(
+                    'STAR',
+                    style: TextStyle(
+                      color: Color(0xFFFFE6A0),
+                      fontSize: 31,
+                      height: 0.98,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 5,
+                      shadows: [
+                        Shadow(
+                          color: Colors.black87,
+                          blurRadius: 5,
+                          offset: Offset(2, 3),
+                        ),
+                        Shadow(
+                          color: Color(0xFFFFD45A),
+                          blurRadius: 10,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
