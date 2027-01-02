@@ -331,7 +331,9 @@ class _RoomScreenState extends State<RoomScreen> {
     } catch (e) {
       if (zegoSeatReserved) {
         try {
-          await _zegoController.seat.audience.leave();
+          await _zegoController.seat.speaker.leave(
+            showDialog: false,
+          );
         } catch (_) {}
       }
 
@@ -387,9 +389,13 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       _zegoController.audioVideo.microphone.turnOn(false);
 
-      try {
-        await _zegoController.seat.audience.leave();
-      } catch (_) {}
+      if (_hasSeat && !widget.isHost) {
+        try {
+          await _zegoController.seat.speaker.leave(
+            showDialog: false,
+          );
+        } catch (_) {}
+      }
 
       await RoomService.instance.leaveRoom(widget.roomId);
 
