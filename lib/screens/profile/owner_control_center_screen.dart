@@ -583,7 +583,7 @@ class _OwnerControlCenterScreenState
                     right: 4,
                     top: 4,
                     child: Material(
-                      color: Colors.black75,
+                      color: Colors.black.withOpacity(0.75),
                       shape: const CircleBorder(),
                       child: IconButton(
                         constraints: const BoxConstraints(
@@ -1068,26 +1068,21 @@ class _OwnerControlCenterScreenState
                           ],
                         ),
                       ),
-
                       sectionTitle(
                         'Photos & Banners',
                         Icons.photo_library,
                       ),
-
                       appPhotoTile(
                         title: 'Login Photo',
                         settingKey: 'login_photo_url',
                         icon: Icons.login,
                         onUpload: uploadLoginPhoto,
                       ),
-
                       bannerSection(),
-
                       sectionTitle(
                         'Profile Frames',
                         Icons.auto_awesome,
                       ),
-
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
@@ -1096,9 +1091,7 @@ class _OwnerControlCenterScreenState
                           label: const Text('Add Profile Frame'),
                         ),
                       ),
-
                       const SizedBox(height: 9),
-
                       if (frames.isEmpty)
                         const Padding(
                           padding: EdgeInsets.all(14),
@@ -1111,24 +1104,20 @@ class _OwnerControlCenterScreenState
                         )
                       else
                         ...frames.map(frameTile),
-
                       sectionTitle(
                         'App Controls',
                         Icons.tune,
                       ),
-
                       ...controlGroups.entries.map(
                         (entry) => settingTile(
                           entry.key,
                           entry.value,
                         ),
                       ),
-
                       settingTile(
                         'Maintenance Mode',
                         'maintenance_mode',
                       ),
-
                       settingTile(
                         'Global Announcements',
                         'global_announcements',
