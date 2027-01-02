@@ -1,6 +1,8 @@
-
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/room_service.dart';
+import '../../models/room_seat.dart';
 
 class RoomScreen extends StatefulWidget {
   final String roomId;
@@ -21,84 +23,163 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> {
-  static const gold = Color(0xFFFFD638);
-  static const navy = Color(0xFF00143C);
+  static const gold = Color(0xFFFFD75B);
+  static const navy = Color(0xFF172A49);
 
-  int tab = 0;
+  int selectedTab = 0;
+  List<RoomSeat> roomSeats = [];
+  Map<String, dynamic>? myProfile;
+  bool loading = true;
+  bool busy = false;
 
-  int get seats =>
-      [10, 12, 15, 20, 30].contains(widget.seatCount)
-          ? widget.seatCount
-          : 10;
+  final db = Supabase.instance.client;
 
-  void info(String value) {
+  int get totalSeats => [10, 12, 15, 20, 30].contains(widget.seatCount)
+      ? widget.seatCount
+      : 10;
+
+  @override
+  void initState() {
+    super.initState();
+    loadRoom();
+  }
+
+  Future<void> loadRoom() async {
+    try {
+      final user = db.auth.currentUser;
+
+      if (user != null) {
+        myProfile = await db
+            .from('profiles')
+            .select('display_name, public_id, photo_url')
+            .eq('id', user.id)
+            .maybeSingle();
+      }
+
+      await RoomService.instance.joinRoom(widget.roomId);
+      await refreshSeats();
+    } catch (e) {
+      if (mounted) {
+        showMessage(e.toString());
+      }
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> refreshSeats() async {
+    try {
+      final result = await RoomService.instance.getSeats(widget.roomId);
+      if (mounted) setState(() => roomSeats = result);
+    } catch (e) {
+      if (mounted) showMessage(e.toString());
+    }
+  }
+
+  Future<void> takeSeat(int number) async {
+    if (busy) return;
+
+    setState(() => busy = true);
+
+    try {
+      await RoomService.instance.takeSeat(
+        roomId: widget.roomId,
+        seatNumber: number,
+      );
+      await refreshSeats();
+    } catch (e) {
+      showMessage(e.toString());
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> leaveRoom() async {
+    try {
+      await RoomService.instance.leaveRoom(widget.roomId);
+    } catch (e) {
+      showMessage(e.toString());
+    }
+
+    if (mounted) Navigator.of(context).maybePop();
+  }
+
+  void showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(value),
-        backgroundColor: const Color(0xFF17133B),
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Widget avatar(String? url, {double size = 37}) {
+    return Container(
+      width: size,
+      height: size,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: gold, width: 1.5),
+      ),
+      child: CircleAvatar(
+        backgroundColor: const Color(0xFF67445A),
+        backgroundImage:
+            url != null && url.isNotEmpty ? NetworkImage(url) : null,
+        child: url == null || url.isEmpty
+            ? const Icon(Icons.person, color: Colors.white)
+            : null,
       ),
     );
   }
 
-  Widget roundButton(IconData icon, VoidCallback onTap, {double size = 39}) {
-    return GestureDetector(
-      onTap: onTap,
+  Widget circleButton(IconData icon, VoidCallback action,
+      {double size = 39}) {
+    return InkWell(
+      onTap: action,
+      borderRadius: BorderRadius.circular(50),
       child: Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
+          color: const Color(0x66313A59),
           shape: BoxShape.circle,
-          color: const Color(0xCC071331),
-          border: Border.all(
-            color: const Color(0xFF514A83),
-            width: 1,
-          ),
+          border: Border.all(color: const Color(0xFF8D91A6)),
         ),
-        child: Icon(icon, color: Colors.white, size: size * .53),
+        child: Icon(icon, color: Colors.white, size: size * .55),
       ),
     );
   }
 
   Widget header() {
+    final name =
+        myProfile?['display_name']?.toString() ?? 'Fresh Live User';
+    final photo = myProfile?['photo_url']?.toString();
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 5, 8, 3),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 5),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: gold, width: 2),
-            ),
-            child: const CircleAvatar(
-              radius: 19,
-              backgroundColor: Color(0xFF773A52),
-              child: Icon(Icons.person, color: Colors.white, size: 23),
-            ),
-          ),
-          const SizedBox(width: 6),
+          avatar(photo, size: 43),
+          const SizedBox(width: 7),
           Expanded(
             child: Container(
               padding: const EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: 5,
+                horizontal: 10,
+                vertical: 6,
               ),
               decoration: BoxDecoration(
-                color: const Color(0xE900091F),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: const Color(0xFF39466B)),
+                color: const Color(0xB9001029),
+                borderRadius: BorderRadius.circular(25),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Fresh Live User',
+                  Text(
+                    widget.roomName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 12,
                       fontWeight: FontWeight.bold,
+                      fontSize: 13,
                     ),
                   ),
                   Text(
@@ -106,7 +187,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: Colors.white70,
                       fontSize: 10,
                     ),
                   ),
@@ -114,18 +195,10 @@ class _RoomScreenState extends State<RoomScreen> {
               ),
             ),
           ),
-          const SizedBox(width: 5),
-          roundButton(
-            Icons.share_outlined,
-            () => info('Share will be connected later.'),
-            size: 38,
-          ),
-          const SizedBox(width: 5),
-          roundButton(
-            Icons.power_settings_new,
-            () => Navigator.of(context).maybePop(),
-            size: 38,
-          ),
+          const SizedBox(width: 8),
+          circleButton(Icons.refresh, refreshSeats),
+          const SizedBox(width: 7),
+          circleButton(Icons.power_settings_new, leaveRoom),
         ],
       ),
     );
@@ -133,40 +206,34 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Widget counters() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 15),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.symmetric(
-              horizontal: 8,
-              vertical: 4,
+              horizontal: 9,
+              vertical: 5,
             ),
             decoration: BoxDecoration(
-              color: const Color(0xD9000A20),
+              color: const Color(0xAA08152D),
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: const Color(0xFF35476A)),
             ),
             child: const Row(
               children: [
                 Icon(Icons.emoji_events, color: gold, size: 22),
-                SizedBox(width: 3),
+                SizedBox(width: 4),
                 Text(
                   '0',
                   style: TextStyle(
                     color: gold,
                     fontWeight: FontWeight.bold,
-                    fontSize: 14,
                   ),
                 ),
               ],
             ),
           ),
           const Spacer(),
-          const CircleAvatar(
-            radius: 14,
-            backgroundColor: Color(0xFF713D55),
-            child: Icon(Icons.person, color: Colors.white, size: 17),
-          ),
+          avatar(myProfile?['photo_url']?.toString(), size: 29),
           const SizedBox(width: 5),
           Container(
             width: 29,
@@ -174,16 +241,12 @@ class _RoomScreenState extends State<RoomScreen> {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: const Color(0xFF173A0D),
+              color: const Color(0xFF25421D),
               border: Border.all(color: gold, width: 1.5),
             ),
             child: const Text(
               '1',
-              style: TextStyle(
-                color: gold,
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: gold, fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -191,159 +254,84 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget titleBanner() {
-    return SizedBox(
-      height: 65,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            width: 190,
-            height: 37,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF100B19),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: gold, width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: gold.withValues(alpha: .45),
-                  blurRadius: 9,
+  Widget seat(int number) {
+    final seatData = roomSeats.where((s) => s.seatIndex == number).firstOrNull;
+    final occupied = seatData?.isOccupied ?? false;
+    final hostSeat = number == 3;
+
+    return InkWell(
+      onTap: () {
+        if (!occupied && !hostSeat) takeSeat(number);
+      },
+      borderRadius: BorderRadius.circular(50),
+      child: SizedBox(
+        height: 75,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: hostSeat ? 72 : 48,
+              height: hostSeat ? 72 : 48,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0x223B315B),
+                border: Border.all(
+                  color: gold.withValues(alpha: .85),
+                  width: 1.5,
                 ),
-              ],
-            ),
-            child: Center(
-              child: Text(
-                widget.roomName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: gold,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 14,
-                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: gold.withValues(alpha: .17),
+                    blurRadius: 8,
+                  ),
+                ],
               ),
-            ),
-          ),
-          const Positioned(
-            top: 0,
-            child: Icon(
-              Icons.workspace_premium,
-              color: gold,
-              size: 29,
-              shadows: [Shadow(color: gold, blurRadius: 9)],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget seat(int number, bool isHost) {
-    final diameter = isHost ? 49.0 : 43.0;
-
-    return GestureDetector(
-      onTap: () => info(
-        isHost ? 'Host seat' : 'Seat $number will be connected later.',
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            height: 48,
-            child: Stack(
-              alignment: Alignment.center,
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  width: diameter,
-                  height: diameter,
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFF071A40),
-                    border: Border.all(color: gold, width: 2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: gold.withValues(alpha: .35),
-                        blurRadius: 7,
+              child: hostSeat
+                  ? ClipOval(
+                      child: avatar(
+                        myProfile?['photo_url']?.toString(),
+                        size: 68,
                       ),
-                    ],
-                  ),
-                  child: isHost
-                      ? const CircleAvatar(
-                          backgroundColor: Color(0xFF863E56),
-                          child: Icon(
-                            Icons.person,
-                            color: Colors.white,
-                            size: 29,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.chair_alt_rounded,
-                          color: gold,
-                          size: 29,
-                          shadows: [
-                            Shadow(color: Colors.orange, blurRadius: 7),
-                          ],
-                        ),
-                ),
-                if (isHost)
-                  const Positioned(
-                    top: -10,
-                    child: Icon(
-                      Icons.workspace_premium,
+                    )
+                  : const Icon(
+                      Icons.chair_rounded,
                       color: gold,
-                      size: 22,
+                      size: 31,
                     ),
-                  ),
-              ],
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            isHost ? 'Host' : '$number',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
+            const SizedBox(height: 3),
+            Text(
+              hostSeat ? 'Host' : '$number',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+              ),
             ),
-          ),
-          if (isHost)
-            const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.card_giftcard, color: gold, size: 12),
-                SizedBox(width: 2),
-                Text(
-                  '0',
-                  style: TextStyle(color: gold, fontSize: 10),
-                ),
-              ],
-            ),
-        ],
+            if (hostSeat)
+              const Text(
+                '🎁 0',
+                style: TextStyle(color: gold, fontSize: 10),
+              ),
+          ],
+        ),
       ),
     );
   }
 
   Widget seatGrid() {
-    final hostIndex = seats >= 8 ? 7 : seats ~/ 2;
-
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 5, 8, 3),
+      padding: const EdgeInsets.fromLTRB(8, 15, 8, 5),
       child: GridView.builder(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        itemCount: seats,
+        itemCount: totalSeats,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 5,
-          mainAxisExtent: 68,
-          crossAxisSpacing: 0,
-          mainAxisSpacing: 9,
+          mainAxisExtent: 83,
+          crossAxisSpacing: 1,
+          mainAxisSpacing: 1,
         ),
-        itemBuilder: (context, index) {
-          return seat(index + 1, index == hostIndex);
-        },
+        itemBuilder: (_, index) => seat(index + 1),
       ),
     );
   }
@@ -351,163 +339,123 @@ class _RoomScreenState extends State<RoomScreen> {
   Widget tabs() {
     const labels = ['All', 'Chat', 'Gifts', 'Notify'];
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(15, 4, 15, 0),
-      child: Row(
-        children: List.generate(labels.length, (i) {
-          final active = tab == i;
+    return Row(
+      children: List.generate(labels.length, (index) {
+        final active = selectedTab == index;
 
-          return Expanded(
-            child: GestureDetector(
-              onTap: () {
-                setState(() => tab = i);
-                if (i != 0) info('${labels[i]} will be connected later.');
-              },
-              child: Column(
-                children: [
-                  Text(
-                    labels[i],
-                    style: TextStyle(
-                      color: active ? gold : Colors.white,
-                      fontSize: 16,
-                      fontWeight:
-                          active ? FontWeight.bold : FontWeight.normal,
-                    ),
+        return Expanded(
+          child: InkWell(
+            onTap: () => setState(() => selectedTab = index),
+            child: Column(
+              children: [
+                Text(
+                  labels[index],
+                  style: TextStyle(
+                    color: active ? gold : Colors.white,
+                    fontSize: 16,
+                    fontWeight:
+                        active ? FontWeight.bold : FontWeight.normal,
                   ),
-                  const SizedBox(height: 5),
-                  Container(
-                    width: active ? 25 : 0,
-                    height: 3,
-                    decoration: BoxDecoration(
-                      color: gold,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
+                ),
+                const SizedBox(height: 5),
+                Container(
+                  width: active ? 24 : 0,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: gold,
+                    borderRadius: BorderRadius.circular(5),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          );
-        }),
-      ),
+          ),
+        );
+      }),
     );
   }
 
   Widget welcome() {
     return Container(
-      margin: const EdgeInsets.fromLTRB(11, 7, 40, 5),
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 10,
-      ),
+      margin: const EdgeInsets.fromLTRB(12, 12, 48, 8),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xE9000C29),
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: const Color(0xFF243A69)),
+        color: const Color(0xD9000C22),
+        borderRadius: BorderRadius.circular(12),
       ),
-      child: const Row(
-        children: [
-          Icon(Icons.campaign_rounded, color: gold, size: 22),
-          SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              'Welcome to Fresh Live. Please respect each other and talk politely.',
-              style: TextStyle(
-                color: Color(0xFFFFE75D),
-                fontWeight: FontWeight.w600,
-                fontSize: 11,
-              ),
-            ),
-          ),
-        ],
+      child: const Text(
+        'Welcome to Fresh Live. Please respect each other and talk politely.',
+        style: TextStyle(
+          color: Color(0xFFFFF2A0),
+          fontSize: 12,
+        ),
       ),
     );
   }
 
-  Widget sideIcon(IconData icon, String label) {
-    return GestureDetector(
-      onTap: () => info('$label will be connected later.'),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 13),
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: const Color(0xFF071B43),
-          border: Border.all(color: gold, width: 1.5),
-          boxShadow: [
-            BoxShadow(
-              color: gold.withValues(alpha: .4),
-              blurRadius: 8,
-            ),
-          ],
-        ),
-        child: Icon(icon, color: gold, size: 27),
+  Widget sideButton(IconData icon) {
+    return Container(
+      width: 48,
+      height: 48,
+      margin: const EdgeInsets.only(bottom: 15),
+      decoration: BoxDecoration(
+        color: const Color(0x443A315A),
+        shape: BoxShape.circle,
+        border: Border.all(color: gold, width: 1.5),
       ),
+      child: Icon(icon, color: gold, size: 27),
     );
   }
 
-  Widget bottomIcon(IconData icon, String label) {
-    return GestureDetector(
-      onTap: () => info('$label will be connected later.'),
-      child: Container(
-        width: 41,
-        height: 41,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: const Color(0xFF080D2B),
-          border: Border.all(color: const Color(0xFF514A83)),
-        ),
-        child: Icon(icon, color: Colors.white, size: 23),
+  Widget bottomButton(IconData icon) {
+    return Container(
+      width: 42,
+      height: 42,
+      decoration: const BoxDecoration(
+        color: Color(0x663B315A),
+        shape: BoxShape.circle,
       ),
-    );
-  }
-
-  Widget gift() {
-    return GestureDetector(
-      onTap: () => info('Gift system will be connected later.'),
-      child: Container(
-        width: 62,
-        height: 62,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: const RadialGradient(
-            colors: [
-              Color(0xFF17621A),
-              Color(0xFF062B13),
-              Color(0xFF06152B),
-            ],
-          ),
-          border: Border.all(color: gold, width: 2.5),
-          boxShadow: [
-            BoxShadow(
-              color: gold.withValues(alpha: .7),
-              blurRadius: 12,
-              spreadRadius: 1,
-            ),
-          ],
-        ),
-        child: const Icon(
-          Icons.card_giftcard,
-          color: gold,
-          size: 36,
-        ),
-      ),
+      child: Icon(icon, color: Colors.white, size: 23),
     );
   }
 
   Widget bottomBar() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 5, 8, 8),
+      padding: const EdgeInsets.fromLTRB(10, 5, 10, 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          bottomIcon(Icons.chat_bubble_outline, 'Chat'),
-          bottomIcon(Icons.mic_none, 'Microphone'),
-          bottomIcon(Icons.emoji_emotions_outlined, 'Emoji'),
-          gift(),
-          bottomIcon(Icons.volume_up_outlined, 'Volume'),
-          bottomIcon(Icons.mail_outline, 'Message'),
-          bottomIcon(Icons.grid_view_rounded, 'More'),
+          bottomButton(Icons.chat_bubble_outline),
+          bottomButton(Icons.mic_none),
+          bottomButton(Icons.emoji_emotions_outlined),
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const RadialGradient(
+                colors: [
+                  Color(0xFF397A24),
+                  Color(0xFF142D21),
+                  Color(0xFF30244B),
+                ],
+              ),
+              border: Border.all(color: gold, width: 2),
+              boxShadow: [
+                BoxShadow(
+                  color: gold.withValues(alpha: .35),
+                  blurRadius: 10,
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.card_giftcard,
+              color: gold,
+              size: 35,
+            ),
+          ),
+          bottomButton(Icons.volume_up),
+          bottomButton(Icons.mail_outline),
+          bottomButton(Icons.grid_view_rounded),
         ],
       ),
     );
@@ -520,29 +468,13 @@ class _RoomScreenState extends State<RoomScreen> {
       body: Stack(
         children: [
           const Positioned.fill(
-            child: CustomPaint(
-              painter: _StarPainter(),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Color(0xFF00102E),
-                      Color(0xFF001B49),
-                      Color(0xFF090D35),
-                    ],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                  ),
-                ),
-              ),
-            ),
+            child: CustomPaint(painter: _RoomBackgroundPainter()),
           ),
           SafeArea(
             child: Column(
               children: [
                 header(),
                 counters(),
-                titleBanner(),
                 Expanded(
                   child: Stack(
                     children: [
@@ -556,13 +488,13 @@ class _RoomScreenState extends State<RoomScreen> {
                         ),
                       ),
                       Positioned(
-                        right: 7,
-                        bottom: 18,
+                        right: 8,
+                        bottom: 20,
                         child: Column(
                           children: [
-                            sideIcon(Icons.music_note, 'Music'),
-                            sideIcon(Icons.directions_car, 'Cars'),
-                            sideIcon(Icons.sports_esports, 'Games'),
+                            sideButton(Icons.music_note),
+                            sideButton(Icons.directions_car),
+                            sideButton(Icons.sports_esports),
                           ],
                         ),
                       ),
@@ -573,50 +505,74 @@ class _RoomScreenState extends State<RoomScreen> {
               ],
             ),
           ),
+          if (loading || busy)
+            const Positioned.fill(
+              child: ColoredBox(
+                color: Color(0x55000000),
+                child: Center(
+                  child: CircularProgressIndicator(color: gold),
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-class _StarPainter extends CustomPainter {
-  const _StarPainter();
+class _RoomBackgroundPainter extends CustomPainter {
+  const _RoomBackgroundPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final random = math.Random(27);
+    final rect = Offset.zero & size;
 
-    for (int i = 0; i < 170; i++) {
+    final background = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Color(0xFF172B49),
+          Color(0xFF202B49),
+          Color(0xFF3D3156),
+          Color(0xFF6A4B72),
+        ],
+        stops: [0, .48, .78, 1],
+      ).createShader(rect);
+
+    canvas.drawRect(rect, background);
+
+    final random = math.Random(31);
+
+    for (int i = 0; i < 115; i++) {
       final x = random.nextDouble() * size.width;
-      final y = random.nextDouble() * size.height;
-      final radius = .4 + random.nextDouble() * 1.1;
+      final y = random.nextDouble() * size.height * .75;
+      final radius = .5 + random.nextDouble() * 2.2;
 
       final paint = Paint()
-        ..color = Color.lerp(
-          const Color(0xFF65BFFF),
-          const Color(0xFFFFE9A0),
-          random.nextDouble(),
-        )!;
+        ..color = Colors.lightBlueAccent.withValues(
+          alpha: .12 + random.nextDouble() * .35,
+        )
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
 
       canvas.drawCircle(Offset(x, y), radius, paint);
-
-      if (i % 14 == 0) {
-        final glow = Paint()
-          ..color = const Color(0x9977C8FF)
-          ..strokeWidth = .8;
-
-        canvas.drawLine(
-          Offset(x - 5, y),
-          Offset(x + 5, y),
-          glow,
-        );
-        canvas.drawLine(
-          Offset(x, y - 5),
-          Offset(x, y + 5),
-          glow,
-        );
-      }
     }
+
+    final cloudPaint = Paint()
+      ..color = const Color(0x443E315C)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 35);
+
+    canvas.drawCircle(
+      Offset(size.width * .25, size.height * .78),
+      size.width * .25,
+      cloudPaint,
+    );
+
+    canvas.drawCircle(
+      Offset(size.width * .75, size.height * .88),
+      size.width * .32,
+      cloudPaint,
+    );
   }
 
   @override
