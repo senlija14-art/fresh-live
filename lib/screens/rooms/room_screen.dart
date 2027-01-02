@@ -30,9 +30,9 @@ class _RoomScreenState extends State<RoomScreen> {
   static const int _zegoAppId = 169319773;
   static const String _tokenFunctionName = 'zego-room-token';
 
-  static const Color _gold = Color(0xFFFFD76A);
-  static const Color _navy = Color(0xFF101D3A);
-  static const Color _purple = Color(0xFF392052);
+  static const Color _gold = Color(0xFFFFD54F);
+  static const Color _navy = Color(0xFF06163B);
+  static const Color _purple = Color(0xFF32165C);
 
   final SupabaseClient _supabase = Supabase.instance.client;
 
@@ -52,7 +52,7 @@ class _RoomScreenState extends State<RoomScreen> {
   String? _error;
 
   String _userName = 'Fresh Live User';
-  String _roomName = 'Loading room...';
+  String _roomName = 'Fresh Live Room';
   String _zegoToken = '';
   String _zegoUserId = '';
   String _photoUrl = '';
@@ -60,6 +60,16 @@ class _RoomScreenState extends State<RoomScreen> {
 
   int _memberCount = 0;
   int _selectedTab = 0;
+
+  int get _seatCount =>
+      [10, 12, 15, 20, 30].contains(widget.seatCount)
+          ? widget.seatCount
+          : 10;
+
+  int get _hostSeatIndex {
+    if (_seatCount >= 8) return 7;
+    return _seatCount ~/ 2;
+  }
 
   @override
   void initState() {
@@ -119,9 +129,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
       _roomName = savedRoomName.isNotEmpty
           ? savedRoomName
-          : (widget.roomName.trim().isNotEmpty
-              ? widget.roomName.trim()
-              : 'Live Room');
+          : widget.roomName;
 
       _isHost = widget.isHost ||
           room['owner_id']?.toString() == user.id;
@@ -213,7 +221,7 @@ class _RoomScreenState extends State<RoomScreen> {
         setState(() => _memberCount = rows.length);
       }
     } catch (e) {
-      debugPrint('Room member count error: $e');
+      debugPrint('Member count error: $e');
     }
   }
 
@@ -237,9 +245,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
       if (!mounted) return;
 
-      final updated = Map<String, String>.from(
-        _avatarUrls.value,
-      );
+      final updated = Map<String, String>.from(_avatarUrls.value);
 
       for (final row in rows) {
         final id = row['id']?.toString() ?? '';
@@ -258,12 +264,10 @@ class _RoomScreenState extends State<RoomScreen> {
 
       _avatarUrls.value = updated;
     } catch (e) {
-      debugPrint('Seat avatar loading error: $e');
+      debugPrint('Avatar loading error: $e');
     }
   }
 
-  // ZEGOCLOUD seat index starts at 0.
-  // Supabase room_seats seat_number starts at 1.
   Future<void> _syncLocalSeatToDatabase(
     Map<int, ZegoUIKitUser> takenSeats,
   ) async {
@@ -288,9 +292,7 @@ class _RoomScreenState extends State<RoomScreen> {
       while (_roomJoined && !_leaving) {
         final targetSeat = _pendingSeatNumber;
 
-        if (targetSeat == _lastSyncedSeatNumber) {
-          break;
-        }
+        if (targetSeat == _lastSyncedSeatNumber) break;
 
         try {
           if (targetSeat == null) {
@@ -298,7 +300,6 @@ class _RoomScreenState extends State<RoomScreen> {
               'leave_room_seat',
               params: {'p_room_id': widget.roomId},
             );
-
             _lastSyncedSeatNumber = null;
           } else {
             await _supabase.rpc(
@@ -308,21 +309,44 @@ class _RoomScreenState extends State<RoomScreen> {
                 'p_seat_number': targetSeat,
               },
             );
-
             _lastSyncedSeatNumber = targetSeat;
           }
         } catch (e) {
-          debugPrint('Database seat sync error: $e');
+          debugPrint('Seat sync error: $e');
           break;
         }
 
-        if (_pendingSeatNumber == _lastSyncedSeatNumber) {
-          break;
-        }
+        if (_pendingSeatNumber == _lastSyncedSeatNumber) break;
       }
     } finally {
       _seatSyncRunning = false;
     }
+  }
+
+  Widget _defaultAvatar(Size size, String name) {
+    return Container(
+      width: size.width,
+      height: size.height,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          colors: [
+            Color(0xFF173B79),
+            Color(0xFF8C4BA8),
+            Color(0xFFFFC64B),
+          ],
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase(),
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: size.width * .42,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
   }
 
   Widget? _buildSeatAvatar(
@@ -358,33 +382,6 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget _defaultAvatar(Size size, String name) {
-    return Container(
-      width: size.width,
-      height: size.height,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          colors: [
-            Color(0xFF1C633D),
-            Color(0xFFB98A25),
-          ],
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        name.trim().isEmpty
-            ? '?'
-            : name.trim()[0].toUpperCase(),
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: size.width * .42,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
-
   Widget _buildSeatBackground(
     BuildContext context,
     Size size,
@@ -398,21 +395,21 @@ class _RoomScreenState extends State<RoomScreen> {
         shape: BoxShape.circle,
         gradient: const LinearGradient(
           colors: [
-            Color(0xFFFFEBA8),
-            Color(0xFFB47A1D),
-            Color(0xFF56340B),
+            Color(0xFFFFF1A8),
+            Color(0xFFFFC33D),
+            Color(0xFF9A5608),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         border: Border.all(
           color: _gold,
-          width: 2,
+          width: 2.5,
         ),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x665D451B),
-            blurRadius: 7,
+            color: _gold.withValues(alpha: .45),
+            blurRadius: 10,
             spreadRadius: 1,
           ),
         ],
@@ -421,8 +418,8 @@ class _RoomScreenState extends State<RoomScreen> {
       child: user == null
           ? const Icon(
               Icons.chair_alt_rounded,
-              color: Color(0xFF6B4311),
-              size: 29,
+              color: Color(0xFF75430B),
+              size: 31,
             )
           : null,
     );
@@ -434,60 +431,65 @@ class _RoomScreenState extends State<RoomScreen> {
     ZegoUIKitUser? user,
     Map<String, dynamic> extraInfo,
   ) {
-    if (user == null) {
-      return const SizedBox.shrink();
-    }
+    if (user == null) return const SizedBox.shrink();
 
-    return Positioned(
-      top: 0,
-      right: 0,
-      child: Container(
-        width: 20,
-        height: 20,
-        decoration: BoxDecoration(
-          color: const Color(0xFF111A35),
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: _gold,
-            width: 1.2,
+    final isLocalHost = user.id == _zegoUserId && _isHost;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (isLocalHost)
+          Positioned(
+            top: -17,
+            left: 0,
+            right: 0,
+            child: Icon(
+              Icons.workspace_premium,
+              color: _gold,
+              size: 28,
+              shadows: [
+                Shadow(
+                  color: _gold.withValues(alpha: .9),
+                  blurRadius: 12,
+                ),
+              ],
+            ),
+          ),
+        Positioned(
+          top: 0,
+          right: 0,
+          child: Container(
+            width: 20,
+            height: 20,
+            decoration: BoxDecoration(
+              color: const Color(0xFF071735),
+              shape: BoxShape.circle,
+              border: Border.all(color: _gold, width: 1.2),
+            ),
+            alignment: Alignment.center,
+            child: SizedBox(
+              width: 14,
+              height: 14,
+              child: ZegoMicrophoneStateIcon(targetUser: user),
+            ),
           ),
         ),
-        alignment: Alignment.center,
-        child: SizedBox(
-          width: 14,
-          height: 14,
-          child: ZegoMicrophoneStateIcon(
-            targetUser: user,
-          ),
-        ),
-      ),
+      ],
     );
   }
 
   List<ZegoLiveAudioRoomLayoutRowConfig> _makeRows() {
-    final count = [
-      10,
-      12,
-      15,
-      20,
-      30,
-    ].contains(widget.seatCount)
-        ? widget.seatCount
-        : 10;
-
     final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
-
-    var remaining = count;
+    var remaining = _seatCount;
 
     while (remaining > 0) {
-      final inRow = math.min(4, remaining);
+      final inRow = math.min(5, remaining);
 
       rows.add(
         ZegoLiveAudioRoomLayoutRowConfig(
           count: inRow,
-          seatSpacing: 4,
-          alignment:
-              ZegoLiveAudioRoomLayoutAlignment.spaceAround,
+          seatSpacing: 3,
+          alignment: ZegoLiveAudioRoomLayoutAlignment.spaceAround,
         ),
       );
 
@@ -520,21 +522,15 @@ class _RoomScreenState extends State<RoomScreen> {
 
       if (!mounted) return;
 
-      setState(() {
-        _seatRequestSent = result;
-      });
+      setState(() => _seatRequestSent = result);
 
       if (!result) {
         _showSnack('Seat request could not be sent.');
       } else {
-        _showSnack(
-          'Seat request sent. Waiting for host approval.',
-        );
+        _showSnack('Seat request sent.');
       }
     } catch (e) {
-      if (mounted) {
-        _showSnack('Seat request error: $e');
-      }
+      if (mounted) _showSnack('Seat request error: $e');
     }
   }
 
@@ -548,37 +544,27 @@ class _RoomScreenState extends State<RoomScreen> {
       if (!mounted) return;
 
       setState(() => _seatRequestSent = false);
-
       _showSnack('Seat request cancelled.');
     } catch (e) {
-      if (mounted) {
-        _showSnack('Request cancel failed: $e');
-      }
+      if (mounted) _showSnack('Request cancel failed: $e');
     }
   }
 
   Widget _seatRequestButton() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5),
-      child: OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: _gold,
-          side: const BorderSide(color: _gold),
-          backgroundColor: const Color(0xFF28163D),
-        ),
-        onPressed: _seatRequestSent
-            ? _cancelSeatRequest
-            : _requestSeat,
-        icon: Icon(
-          _seatRequestSent
-              ? Icons.close
-              : Icons.event_seat,
-        ),
-        label: Text(
-          _seatRequestSent
-              ? 'Cancel Request'
-              : 'Request Seat',
-        ),
+    return OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: _gold,
+        side: const BorderSide(color: _gold),
+        backgroundColor: const Color(0xFF101D43),
+      ),
+      onPressed: _seatRequestSent
+          ? _cancelSeatRequest
+          : _requestSeat,
+      icon: Icon(
+        _seatRequestSent ? Icons.close : Icons.event_seat,
+      ),
+      label: Text(
+        _seatRequestSent ? 'Cancel Request' : 'Request Seat',
       ),
     );
   }
@@ -611,9 +597,7 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void> _exitRoom() async {
     await _leaveRoom();
 
-    if (mounted) {
-      Navigator.of(context).pop();
-    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   void _showSnack(String message) {
@@ -630,7 +614,7 @@ class _RoomScreenState extends State<RoomScreen> {
   void _showInfo() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF111C37),
+      backgroundColor: const Color(0xFF0B1A3A),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(22),
@@ -654,11 +638,8 @@ class _RoomScreenState extends State<RoomScreen> {
               _infoLine('Room', _roomName),
               _infoLine('Room ID', widget.roomId),
               _infoLine('Members', '$_memberCount'),
-              _infoLine('Voice seats', '${widget.seatCount}'),
-              _infoLine(
-                'Role',
-                _isHost ? 'Host' : 'Member',
-              ),
+              _infoLine('Voice seats', '$_seatCount'),
+              _infoLine('Role', _isHost ? 'Host' : 'Member'),
             ],
           ),
         ),
@@ -675,9 +656,7 @@ class _RoomScreenState extends State<RoomScreen> {
             width: 100,
             child: Text(
               label,
-              style: const TextStyle(
-                color: Colors.white60,
-              ),
+              style: const TextStyle(color: Colors.white60),
             ),
           ),
           Expanded(
@@ -694,51 +673,15 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  void _showAction(String title, String message) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF111C37),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(22),
-        ),
-      ),
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: _gold,
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white70,
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _profilePill() {
     return Container(
       padding: const EdgeInsets.fromLTRB(5, 4, 12, 4),
       decoration: BoxDecoration(
-        color: const Color(0xCC07152E),
+        color: const Color(0xE6071028),
         borderRadius: BorderRadius.circular(28),
+        border: Border.all(
+          color: _gold.withValues(alpha: .65),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -750,11 +693,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 ? NetworkImage(_photoUrl)
                 : null,
             child: _photoUrl.isEmpty
-                ? const Icon(
-                    Icons.person,
-                    color: Colors.white,
-                    size: 25,
-                  )
+                ? const Icon(Icons.person, color: Colors.white)
                 : null,
           ),
           const SizedBox(width: 8),
@@ -763,23 +702,18 @@ class _RoomScreenState extends State<RoomScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: 175,
-                  ),
-                  child: Text(
-                    _userName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                    ),
+                Text(
+                  _userName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
                 Text(
-                  'ID:${_publicId.isEmpty ? widget.roomId : _publicId}',
+                  'ID: ${_publicId.isEmpty ? widget.roomId : _publicId}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -795,19 +729,69 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
+  Widget _goldRoomBanner() {
+    return Center(
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 280),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 9,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFF08152E),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: _gold, width: 2),
+          boxShadow: [
+            BoxShadow(
+              color: _gold.withValues(alpha: .35),
+              blurRadius: 13,
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.diamond,
+              color: _gold,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                _roomName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFFFFE56B),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Icon(
+              Icons.diamond,
+              color: _gold,
+              size: 18,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _topHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 7, 12, 3),
+      padding: const EdgeInsets.fromLTRB(12, 5, 12, 0),
       child: Column(
         children: [
           Row(
             children: [
               Expanded(child: _profilePill()),
               IconButton(
-                onPressed: () => _showAction(
-                  'Share room',
-                  'Room sharing is not connected yet.',
-                ),
+                onPressed: _showInfo,
                 icon: const Icon(
                   Icons.share_outlined,
                   color: Colors.white,
@@ -819,53 +803,33 @@ class _RoomScreenState extends State<RoomScreen> {
                 icon: const Icon(
                   Icons.power_settings_new,
                   color: Colors.white,
-                  size: 30,
+                  size: 31,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 5),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 260),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 11,
-                vertical: 5,
-              ),
-              decoration: BoxDecoration(
-                color: const Color(0xAA07152E),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: _gold.withValues(alpha: .65),
+          const SizedBox(height: 8),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              _goldRoomBanner(),
+              Positioned(
+                top: -15,
+                child: Icon(
+                  Icons.workspace_premium,
+                  color: _gold,
+                  size: 31,
+                  shadows: [
+                    Shadow(
+                      color: _gold.withValues(alpha: .8),
+                      blurRadius: 12,
+                    ),
+                  ],
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.meeting_room_rounded,
-                    color: _gold,
-                    size: 15,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      _roomName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: _gold,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            ],
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 13),
           Row(
             children: [
               Container(
@@ -874,8 +838,11 @@ class _RoomScreenState extends State<RoomScreen> {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xCC07152E),
+                  color: const Color(0xDD07152E),
                   borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: _gold.withValues(alpha: .7),
+                  ),
                 ),
                 child: const Row(
                   children: [
@@ -888,8 +855,8 @@ class _RoomScreenState extends State<RoomScreen> {
                     Text(
                       '0',
                       style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
+                        color: _gold,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ],
@@ -918,10 +885,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: const Color(0xFF23552C),
-                  border: Border.all(
-                    color: _gold,
-                    width: 1.5,
-                  ),
+                  border: Border.all(color: _gold, width: 1.5),
                 ),
                 child: const Text(
                   '1',
@@ -939,15 +903,10 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Widget _tabsAndWelcome() {
-    const labels = [
-      'All',
-      'Chat',
-      'Gifts',
-      'Notify',
-    ];
+    const labels = ['All', 'Chat', 'Gifts', 'Notify'];
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 5),
+      padding: const EdgeInsets.fromLTRB(20, 5, 20, 5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -960,25 +919,16 @@ class _RoomScreenState extends State<RoomScreen> {
                   setState(() => _selectedTab = i);
 
                   if (i == 1) {
-                    _showAction(
-                      'Room chat',
-                      'Room chat database connection is not configured yet.',
-                    );
+                    _showSnack('Room chat is not connected yet.');
                   } else if (i == 2) {
-                    _showAction(
-                      'Gifts',
-                      'Gift catalogue connection is not configured yet.',
-                    );
+                    _showSnack('Gift catalogue is not connected yet.');
                   } else if (i == 3) {
-                    _showAction(
-                      'Notifications',
-                      'Room notifications are not configured yet.',
-                    );
+                    _showSnack('Notifications are not connected yet.');
                   }
                 },
                 child: Padding(
                   padding: const EdgeInsets.only(
-                    right: 23,
+                    right: 22,
                     top: 8,
                     bottom: 8,
                   ),
@@ -998,7 +948,7 @@ class _RoomScreenState extends State<RoomScreen> {
                       ),
                       const SizedBox(height: 5),
                       Container(
-                        width: selected ? 22 : 0,
+                        width: selected ? 25 : 0,
                         height: 4,
                         decoration: BoxDecoration(
                           color: const Color(0xFFFFE56B),
@@ -1018,52 +968,31 @@ class _RoomScreenState extends State<RoomScreen> {
               vertical: 11,
             ),
             decoration: BoxDecoration(
-              color: const Color(0xCC071323),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Text(
-              'Welcome to Fresh Live. Please respect each other and talk politely.',
-              style: TextStyle(
-                color: Color(0xFFFFF1A5),
-                fontSize: 12,
+              color: const Color(0xE607142E),
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(
+                color: const Color(0xFF263A65),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _sideShortcuts() {
-    return Positioned(
-      right: 7,
-      bottom: 95,
-      child: Column(
-        children: [
-          _sideButton(
-            Icons.music_note,
-            'Music',
-            () => _showAction(
-              'Music',
-              'Room music player is not connected yet.',
-            ),
-          ),
-          const SizedBox(height: 15),
-          _sideButton(
-            Icons.directions_car,
-            'Cars',
-            () => _showAction(
-              'Cars',
-              'Car effects are not connected yet.',
-            ),
-          ),
-          const SizedBox(height: 15),
-          _sideButton(
-            Icons.sports_esports,
-            'Games',
-            () => _showAction(
-              'Games',
-              'Room games are not connected yet.',
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.campaign_outlined,
+                  color: _gold,
+                  size: 25,
+                ),
+                SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    'Welcome to Fresh Live. Please respect each other and talk politely.',
+                    style: TextStyle(
+                      color: Color(0xFFFFF1A5),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1073,27 +1002,54 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Widget _sideButton(
     IconData icon,
-    String label,
     VoidCallback onTap,
   ) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(15),
+      borderRadius: BorderRadius.circular(30),
       child: Container(
-        width: 48,
-        height: 48,
+        width: 53,
+        height: 53,
         decoration: BoxDecoration(
-          color: const Color(0xBB102044),
-          borderRadius: BorderRadius.circular(15),
+          shape: BoxShape.circle,
+          color: const Color(0xCC0B1B43),
           border: Border.all(
-            color: _gold.withValues(alpha: .8),
+            color: _gold,
+            width: 1.5,
           ),
+          boxShadow: [
+            BoxShadow(
+              color: _gold.withValues(alpha: .3),
+              blurRadius: 9,
+            ),
+          ],
         ),
-        child: Icon(
-          icon,
-          color: _gold,
-          size: 27,
-        ),
+        child: Icon(icon, color: _gold, size: 29),
+      ),
+    );
+  }
+
+  Widget _sideShortcuts() {
+    return Positioned(
+      right: 8,
+      bottom: 105,
+      child: Column(
+        children: [
+          _sideButton(
+            Icons.music_note,
+            () => _showSnack('Music player is not connected yet.'),
+          ),
+          const SizedBox(height: 15),
+          _sideButton(
+            Icons.directions_car,
+            () => _showSnack('Car effects are not connected yet.'),
+          ),
+          const SizedBox(height: 15),
+          _sideButton(
+            Icons.sports_esports,
+            () => _showSnack('Room games are not connected yet.'),
+          ),
+        ],
       ),
     );
   }
@@ -1102,9 +1058,7 @@ class _RoomScreenState extends State<RoomScreen> {
     return const Scaffold(
       backgroundColor: _navy,
       body: Center(
-        child: CircularProgressIndicator(
-          color: _gold,
-        ),
+        child: CircularProgressIndicator(color: _gold),
       ),
     );
   }
@@ -1115,11 +1069,7 @@ class _RoomScreenState extends State<RoomScreen> {
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [
-              _navy,
-              _purple,
-              Color(0xFF241A40),
-            ],
+            colors: [_navy, _purple, Color(0xFF17133F)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
@@ -1139,9 +1089,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 Text(
                   _error ?? 'Something went wrong.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                  ),
+                  style: const TextStyle(color: Colors.white),
                 ),
                 const SizedBox(height: 18),
                 FilledButton(
@@ -1155,7 +1103,6 @@ class _RoomScreenState extends State<RoomScreen> {
                       _lastSyncedSeatNumber = null;
                       _pendingSeatNumber = null;
                     });
-
                     _initializeRoom();
                   },
                   child: const Text('RETRY'),
@@ -1186,7 +1133,6 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   Widget build(BuildContext context) {
     if (_loading) return _loadingScreen();
-
     if (_error != null) return _errorScreen();
 
     final config = _isHost
@@ -1195,10 +1141,10 @@ class _RoomScreenState extends State<RoomScreen> {
 
     config.background = const _FreshRoomBackground();
 
-    config.seat.hostIndexes = [0];
+    config.seat.hostIndexes = [_hostSeatIndex];
 
     if (_isHost) {
-      config.seat.takeIndexWhenJoining = 0;
+      config.seat.takeIndexWhenJoining = _hostSeatIndex;
     }
 
     config.seat.closeWhenJoining = false;
@@ -1212,9 +1158,7 @@ class _RoomScreenState extends State<RoomScreen> {
     config.seat.keepOriginalForeground = true;
     config.seat.foregroundBuilder = _buildSeatForeground;
 
-    config.seat.canAutoSwitchOnClicked = (index) {
-      return true;
-    };
+    config.seat.canAutoSwitchOnClicked = (index) => true;
 
     config.bottomMenuBar.visible = true;
     config.bottomMenuBar.showInRoomMessageButton = true;
@@ -1228,9 +1172,7 @@ class _RoomScreenState extends State<RoomScreen> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) {
-          _exitRoom();
-        }
+        if (!didPop) _exitRoom();
       },
       child: Scaffold(
         backgroundColor: _navy,
@@ -1284,10 +1226,7 @@ class _RoomScreenState extends State<RoomScreen> {
                                 setState(() {
                                   _seatRequestSent = false;
                                 });
-
-                                _showSnack(
-                                  'Seat request failed.',
-                                );
+                                _showSnack('Seat request failed.');
                               }
                             },
                             onTakingRequestRejected: () {
@@ -1295,7 +1234,6 @@ class _RoomScreenState extends State<RoomScreen> {
                                 setState(() {
                                   _seatRequestSent = false;
                                 });
-
                                 _showSnack(
                                   'Host rejected the seat request.',
                                 );
@@ -1323,15 +1261,15 @@ class _FreshRoomBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      foregroundPainter: _StarPainter(),
+      painter: _GalaxyPainter(),
       child: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              Color(0xFF101D3A),
-              Color(0xFF18294B),
-              Color(0xFF39234F),
-              Color(0xFF151D3A),
+              Color(0xFF061638),
+              Color(0xFF071D4B),
+              Color(0xFF11194B),
+              Color(0xFF29124C),
             ],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -1342,29 +1280,73 @@ class _FreshRoomBackground extends StatelessWidget {
   }
 }
 
-class _StarPainter extends CustomPainter {
+class _GalaxyPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0x668FC7F2);
+    final random = math.Random(37);
 
-    for (int i = 0; i < 45; i++) {
-      final x = (i * 73.7) % size.width;
-      final y = (i * 113.9) % size.height;
-      final radius = 0.8 + (i % 3) * 0.65;
+    final nebulaPaint = Paint()
+      ..color = const Color(0x222D5BFF)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 42);
 
-      canvas.drawCircle(
-        Offset(x, y),
-        radius,
+    canvas.drawCircle(
+      Offset(size.width * .25, size.height * .77),
+      size.width * .24,
+      nebulaPaint,
+    );
+
+    nebulaPaint.color = const Color(0x334F1B86);
+
+    canvas.drawCircle(
+      Offset(size.width * .75, size.height * .86),
+      size.width * .27,
+      nebulaPaint,
+    );
+
+    for (int i = 0; i < 115; i++) {
+      final x = random.nextDouble() * size.width;
+      final y = random.nextDouble() * size.height;
+      final radius = .6 + random.nextDouble() * 1.4;
+
+      final paint = Paint()
+        ..color = Color.lerp(
+          const Color(0xFF78C7FF),
+          const Color(0xFFFFE6A0),
+          random.nextDouble(),
+        )!
+        ..maskFilter = const MaskFilter.blur(
+          BlurStyle.normal,
+          1.2,
+        );
+
+      canvas.drawCircle(Offset(x, y), radius, paint);
+    }
+
+    for (int i = 0; i < 12; i++) {
+      final x = random.nextDouble() * size.width;
+      final y = random.nextDouble() * size.height;
+      final length = 4 + random.nextDouble() * 7;
+
+      final paint = Paint()
+        ..color = const Color(0xAA70C7FF)
+        ..strokeWidth = 1;
+
+      canvas.drawLine(
+        Offset(x - length, y),
+        Offset(x + length, y),
+        paint,
+      );
+
+      canvas.drawLine(
+        Offset(x, y - length),
+        Offset(x, y + length),
         paint,
       );
     }
   }
 
   @override
-  bool shouldRepaint(
-    covariant CustomPainter oldDelegate,
-  ) {
+  bool shouldRepaint(covariant CustomPainter oldDelegate) {
     return false;
   }
 }
