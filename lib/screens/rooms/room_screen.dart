@@ -32,6 +32,7 @@ class _RoomScreenState extends State<RoomScreen> {
   static const Color _purple = Color(0xFF32165C);
 
   final SupabaseClient _supabase = Supabase.instance.client;
+
   final ValueNotifier<Map<String, String>> _avatarUrls =
       ValueNotifier<Map<String, String>>({});
 
@@ -71,12 +72,17 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void> _initializeRoom() async {
     try {
       final user = _supabase.auth.currentUser;
-      if (user == null) throw Exception('Please login first.');
+
+      if (user == null) {
+        throw Exception('Please login first.');
+      }
+
       if (widget.roomId.trim().isEmpty) {
         throw Exception('Room ID is missing.');
       }
 
       final permission = await Permission.microphone.request();
+
       if (!permission.isGranted) {
         throw Exception('Microphone permission is required.');
       }
@@ -88,6 +94,7 @@ class _RoomScreenState extends State<RoomScreen> {
           .maybeSingle();
 
       final name = profile?['display_name']?.toString().trim() ?? '';
+
       _userName = name.isEmpty ? 'Fresh Live User' : name;
       _photoUrl = profile?['photo_url']?.toString() ?? '';
 
@@ -104,9 +111,12 @@ class _RoomScreenState extends State<RoomScreen> {
           .eq('room_id', widget.roomId)
           .maybeSingle();
 
-      if (room == null) throw Exception('Room not found.');
+      if (room == null) {
+        throw Exception('Room not found.');
+      }
 
       final savedName = (room['room_name'] ?? '').toString().trim();
+
       _roomName = savedName.isEmpty ? widget.roomName : savedName;
       _isHost = widget.isHost || room['owner_id']?.toString() == user.id;
 
@@ -124,6 +134,7 @@ class _RoomScreenState extends State<RoomScreen> {
       }
 
       final data = Map<String, dynamic>.from(response.data);
+
       final appId = int.tryParse(
         data['app_id']?.toString() ??
             data['appId']?.toString() ??
@@ -135,6 +146,7 @@ class _RoomScreenState extends State<RoomScreen> {
       }
 
       final returnedRoomId = data['room_id']?.toString();
+
       if (returnedRoomId != null && returnedRoomId != widget.roomId) {
         throw Exception('ZEGOCLOUD room ID does not match.');
       }
@@ -150,7 +162,9 @@ class _RoomScreenState extends State<RoomScreen> {
       }
 
       _zegoToken = token;
+
       final returnedUserId = data['user_id']?.toString().trim() ?? '';
+
       _zegoUserId = returnedUserId.isNotEmpty
           ? returnedUserId
           : user.id.replaceAll('-', '_');
@@ -161,15 +175,18 @@ class _RoomScreenState extends State<RoomScreen> {
       );
 
       _roomJoined = true;
+
       await _refreshMemberCount();
 
       if (!mounted) return;
+
       setState(() {
         _loading = false;
         _error = null;
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() {
         _error = e.toString();
         _loading = false;
@@ -184,7 +201,9 @@ class _RoomScreenState extends State<RoomScreen> {
           .select('user_id')
           .eq('room_id', widget.roomId);
 
-      if (mounted) setState(() => _memberCount = rows.length);
+      if (mounted) {
+        setState(() => _memberCount = rows.length);
+      }
     } catch (e) {
       debugPrint('Member count error: $e');
     }
@@ -215,9 +234,11 @@ class _RoomScreenState extends State<RoomScreen> {
       for (final row in rows) {
         final id = row['id']?.toString() ?? '';
         final photo = row['photo_url']?.toString() ?? '';
+
         if (id.isEmpty) continue;
 
         final zegoId = id.replaceAll('-', '_');
+
         if (photo.trim().isNotEmpty) {
           updated[zegoId] = photo;
         } else {
@@ -237,6 +258,7 @@ class _RoomScreenState extends State<RoomScreen> {
     if (!_roomJoined || _leaving) return;
 
     int? localSeatNumber;
+
     for (final entry in takenSeats.entries) {
       if (entry.value.id == _zegoUserId) {
         localSeatNumber = entry.key + 1;
@@ -245,12 +267,15 @@ class _RoomScreenState extends State<RoomScreen> {
     }
 
     _pendingSeatNumber = localSeatNumber;
+
     if (_seatSyncRunning) return;
 
     _seatSyncRunning = true;
+
     try {
       while (_roomJoined && !_leaving) {
         final targetSeat = _pendingSeatNumber;
+
         if (targetSeat == _lastSyncedSeatNumber) break;
 
         try {
@@ -259,6 +284,7 @@ class _RoomScreenState extends State<RoomScreen> {
               'leave_room_seat',
               params: {'p_room_id': widget.roomId},
             );
+
             _lastSyncedSeatNumber = null;
           } else {
             await _supabase.rpc(
@@ -268,6 +294,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 'p_seat_number': targetSeat,
               },
             );
+
             _lastSyncedSeatNumber = targetSeat;
           }
         } catch (e) {
@@ -461,10 +488,12 @@ class _RoomScreenState extends State<RoomScreen> {
     final rowCount = (_seatCount / 4).ceil();
     final baseCount = _seatCount ~/ rowCount;
     final extraCount = _seatCount % rowCount;
+
     final rows = <ZegoLiveAudioRoomLayoutRowConfig>[];
 
     for (int i = 0; i < rowCount; i++) {
       final count = baseCount + (i < extraCount ? 1 : 0);
+
       rows.add(
         ZegoLiveAudioRoomLayoutRowConfig(
           count: count,
@@ -473,6 +502,7 @@ class _RoomScreenState extends State<RoomScreen> {
         ),
       );
     }
+
     return rows;
   }
 
@@ -480,8 +510,10 @@ class _RoomScreenState extends State<RoomScreen> {
     if (_isHost || _seatRequestSent) return;
 
     final permission = await Permission.microphone.status;
+
     if (!permission.isGranted) {
       final result = await Permission.microphone.request();
+
       if (!result.isGranted) {
         _showSnack('Microphone permission is required.');
         return;
@@ -496,13 +528,16 @@ class _RoomScreenState extends State<RoomScreen> {
               .applyToTake();
 
       if (!mounted) return;
+
       setState(() => _seatRequestSent = result);
 
       _showSnack(
         result ? 'Seat request sent.' : 'Seat request could not be sent.',
       );
     } catch (e) {
-      if (mounted) _showSnack('Seat request error: $e');
+      if (mounted) {
+        _showSnack('Seat request error: $e');
+      }
     }
   }
 
@@ -514,10 +549,13 @@ class _RoomScreenState extends State<RoomScreen> {
           .cancelTakingRequest();
 
       if (!mounted) return;
+
       setState(() => _seatRequestSent = false);
       _showSnack('Seat request cancelled.');
     } catch (e) {
-      if (mounted) _showSnack('Request cancel failed: $e');
+      if (mounted) {
+        _showSnack('Request cancel failed: $e');
+      }
     }
   }
 
@@ -567,11 +605,15 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> _exitRoom() async {
     await _leaveRoom();
-    if (mounted) Navigator.of(context).pop();
+
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
   }
 
   void _showSnack(String message) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
@@ -697,7 +739,10 @@ class _RoomScreenState extends State<RoomScreen> {
     return Center(
       child: Container(
         constraints: const BoxConstraints(maxWidth: 280),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 9,
+        ),
         decoration: BoxDecoration(
           color: const Color(0xFF08152E),
           borderRadius: BorderRadius.circular(8),
@@ -859,9 +904,11 @@ class _RoomScreenState extends State<RoomScreen> {
           Row(
             children: List.generate(labels.length, (i) {
               final selected = _selectedTab == i;
+
               return GestureDetector(
                 onTap: () {
                   setState(() => _selectedTab = i);
+
                   if (i == 1) {
                     _showSnack('Room chat is not connected yet.');
                   } else if (i == 2) {
@@ -907,7 +954,10 @@ class _RoomScreenState extends State<RoomScreen> {
           ),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 11,
+            ),
             decoration: BoxDecoration(
               color: const Color(0xE607142E),
               borderRadius: BorderRadius.circular(13),
@@ -960,7 +1010,10 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Widget _sideShortcuts() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 20,
+        vertical: 7,
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
@@ -1030,6 +1083,7 @@ class _RoomScreenState extends State<RoomScreen> {
                       _lastSyncedSeatNumber = null;
                       _pendingSeatNumber = null;
                     });
+
                     _initializeRoom();
                   },
                   child: const Text('RETRY'),
@@ -1116,6 +1170,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     seat: ZegoLiveAudioRoomSeatEvents(
                       onChanged: (takenSeats, untakenSeats) {
                         _loadSeatAvatars(takenSeats);
+
                         _syncLocalSeatToDatabase(
                           Map<int, ZegoUIKitUser>.from(takenSeats),
                         );
@@ -1131,11 +1186,13 @@ class _RoomScreenState extends State<RoomScreen> {
                       audience: ZegoLiveAudioRoomSeatAudienceEvents(
                         onTakingRequestFailed: () {
                           if (!mounted) return;
+
                           setState(() => _seatRequestSent = false);
                           _showSnack('Seat request failed.');
                         },
                         onTakingRequestRejected: () {
                           if (!mounted) return;
+
                           setState(() => _seatRequestSent = false);
                           _showSnack('Host rejected the seat request.');
                         },
