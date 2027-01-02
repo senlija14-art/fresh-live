@@ -43,28 +43,20 @@ jobs:
           import re
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
-
           if not manifest.exists():
               raise SystemExit("AndroidManifest.xml not found")
 
           content = manifest.read_text()
 
           if 'android:scheme="freshlive"' not in content:
-              activity_pattern = r'<activity\b[\s\S]*?</activity>'
-
-              activities = list(re.finditer(activity_pattern, content))
-
+              activities = list(re.finditer(r'<activity\b[\s\S]*?</activity>', content))
               if not activities:
-                  raise SystemExit("No Android activity found in manifest")
+                  raise SystemExit("No Android activity found")
 
               main_activity = None
-
               for match in activities:
                   block = match.group(0)
-                  if (
-                      "android.intent.action.MAIN" in block
-                      and "android.intent.category.LAUNCHER" in block
-                  ):
+                  if "android.intent.action.MAIN" in block and "android.intent.category.LAUNCHER" in block:
                       main_activity = match
                       break
 
@@ -76,31 +68,19 @@ jobs:
                       <action android:name="android.intent.action.VIEW" />
                       <category android:name="android.intent.category.DEFAULT" />
                       <category android:name="android.intent.category.BROWSABLE" />
-                      <data
-                          android:scheme="freshlive"
-                          android:host="login-callback" />
+                      <data android:scheme="freshlive" android:host="login-callback" />
                   </intent-filter>
               """
 
               block = main_activity.group(0)
-              updated_block = block.replace(
-                  "</activity>",
-                  intent_filter + "\n    </activity>",
-                  1
-              )
-
-              content = (
-                  content[:main_activity.start()]
-                  + updated_block
-                  + content[main_activity.end():]
-              )
-
+              updated = block.replace("</activity>", intent_filter + "\n    </activity>", 1)
+              content = content[:main_activity.start()] + updated + content[main_activity.end():]
               manifest.write_text(content)
 
           if 'android:scheme="freshlive"' not in manifest.read_text():
               raise SystemExit("Deep Link verification failed")
 
-          print("Google Login Deep Link configured successfully.")
+          print("Google Login Deep Link configured.")
           PY
 
       - name: Configure Android Build
@@ -114,143 +94,190 @@ jobs:
               Path("android/app/build.gradle.kts"),
               Path("android/app/build.gradle")
           ]
-
           app_file = next((p for p in app_files if p.exists()), None)
 
           if app_file is None:
               raise SystemExit("Android app Gradle file not found")
 
-          text = app_file.read_text()
+          content = app_file.read_text()
 
           if app_file.suffix == ".kts":
-              if not re.search(r'^\s*ndkVersion\s*=', text, re.M):
-                  text, n = re.subn(
+              if not re.search(r'^\s*ndkVersion\s*=', content, re.M):
+                  content, count = re.subn(
                       r'(^\s*android\s*\{\s*$)',
                       r'\1\n    ndkVersion = "27.0.12077973"',
-                      text, count=1, flags=re.M
+                      content, count=1, flags=re.M
                   )
-                  if n == 0:
+                  if count == 0:
                       raise SystemExit("Android block not found")
 
-              text, n = re.subn(
+              content, count = re.subn(
                   r'^\s*minSdk\s*=.*$',
                   '        minSdk = 22',
-                  text, count=1, flags=re.M
+                  content, count=1, flags=re.M
               )
-              if n == 0:
-                  text, n = re.subn(
+              if count == 0:
+                  content, count = re.subn(
                       r'(^\s*defaultConfig\s*\{\s*$)',
                       r'\1\n        minSdk = 22',
-                      text, count=1, flags=re.M
+                      content, count=1, flags=re.M
                   )
           else:
-              if not re.search(r'^\s*ndkVersion\s+', text, re.M):
-                  text, n = re.subn(
+              if not re.search(r'^\s*ndkVersion\s+', content, re.M):
+                  content, count = re.subn(
                       r'(^\s*android\s*\{\s*$)',
                       r'\1\n    ndkVersion "27.0.12077973"',
-                      text, count=1, flags=re.M
+                      content, count=1, flags=re.M
                   )
-                  if n == 0:
+                  if count == 0:
                       raise SystemExit("Android block not found")
 
-              text, n = re.subn(
+              content, count = re.subn(
                   r'^\s*minSdkVersion\s+.*$',
                   '        minSdkVersion 22',
-                  text, count=1, flags=re.M
+                  content, count=1, flags=re.M
               )
-              if n == 0:
-                  text, n = re.subn(
+              if count == 0:
+                  content, count = re.subn(
                       r'(^\s*defaultConfig\s*\{\s*$)',
                       r'\1\n        minSdkVersion 22',
-                      text, count=1, flags=re.M
+                      content, count=1, flags=re.M
                   )
 
-          if n == 0:
+          if count == 0:
               raise SystemExit("Could not configure minSdk")
 
-          app_file.write_text(text)
+          app_file.write_text(content)
 
           settings_files = [
               Path("android/settings.gradle"),
               Path("android/settings.gradle.kts")
           ]
-
           updated = False
 
+          pattern = (
+              r'(id\s*\(?\s*["\']'
+              r'(?:org\.jetbrains\.kotlin\.android|kotlin-android)'
+              r'["\']\s*\)?\s*version\s*["\'])'
+              r'[^"\']+'
+              r'(["\'])'
+          )
+
           for file in settings_files:
-              if not file.exists():
-                  continue
-
-              content = file.read_text()
-
-              pattern = (
-                  r'(id\s*\(?\s*["\']'
-                  r'(?:org\.jetbrains\.kotlin\.android|kotlin-android)'
-                  r'["\']\s*\)?\s*version\s*["\'])'
-                  r'[^"\']+'
-                  r'(["\'])'
-              )
-
-              content, count = re.subn(
-                  pattern,
-                  r'\g<1>2.2.20\g<2>',
-                  content,
-                  count=1
-              )
-
-              if count:
-                  file.write_text(content)
-                  updated = True
-                  break
+              if file.exists():
+                  content = file.read_text()
+                  content, n = re.subn(
+                      pattern, r'\g<1>2.2.20\g<2>',
+                      content, count=1
+                  )
+                  if n:
+                      file.write_text(content)
+                      updated = True
+                      break
 
           if not updated:
-              root_files = [
+              for file in [
                   Path("android/build.gradle"),
                   Path("android/build.gradle.kts")
-              ]
-
-              for file in root_files:
+              ]:
                   if not file.exists():
                       continue
 
                   content = file.read_text()
-
-                  patterns = [
-                      (
-                          r'(ext\.kotlin_version\s*=\s*["\'])'
-                          r'[^"\']+'
-                          r'(["\'])'
-                      ),
-                      (
-                          r'(kotlin_version\s*=\s*["\'])'
-                          r'[^"\']+'
-                          r'(["\'])'
+                  for pattern in [
+                      r'(ext\.kotlin_version\s*=\s*["\'])[^"\']+(["\'])',
+                      r'(kotlin_version\s*=\s*["\'])[^"\']+(["\'])'
+                  ]:
+                      content, n = re.subn(
+                          pattern, r'\g<1>2.2.20\g<2>',
+                          content, count=1
                       )
-                  ]
-
-                  for pattern in patterns:
-                      content, count = re.subn(
-                          pattern,
-                          r'\g<1>2.2.20\g<2>',
-                          content,
-                          count=1
-                      )
-                      if count:
+                      if n:
                           file.write_text(content)
                           updated = True
                           break
-
                   if updated:
                       break
 
           if not updated:
               raise SystemExit("Kotlin plugin declaration not found")
 
-          print("Android SDK, NDK and Kotlin configuration completed.")
+          print("Android SDK, NDK and Kotlin configured.")
+          PY
+
+      - name: Download Owner App Logo
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        shell: bash
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::SUPABASE_SERVICE_ROLE_KEY secret is missing."
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.parse
+          import urllib.request
+          from pathlib import Path
+
+          project_url = "https://udiovoxipdrdfwddtarc.supabase.co"
+          service_key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+
+          query = urllib.parse.urlencode({
+              "setting_key": "eq.app_logo_url",
+              "select": "setting_value",
+              "limit": "1"
+          })
+
+          request = urllib.request.Request(
+              f"{project_url}/rest/v1/app_control_settings?{query}",
+              headers={
+                  "apikey": service_key,
+                  "Authorization": f"Bearer {service_key}",
+                  "Accept": "application/json"
+              }
+          )
+
+          with urllib.request.urlopen(request, timeout=30) as response:
+              rows = json.loads(response.read().decode("utf-8"))
+
+          if not rows:
+              raise SystemExit("app_logo_url setting not found.")
+
+          logo_url = rows[0].get("setting_value")
+
+          if isinstance(logo_url, dict):
+              logo_url = logo_url.get("url")
+
+          if not isinstance(logo_url, str) or not logo_url.startswith("https://"):
+              raise SystemExit("Invalid app_logo_url.")
+
+          logo_request = urllib.request.Request(
+              logo_url,
+              headers={"User-Agent": "FreshLive-Android-Build"}
+          )
+
+          with urllib.request.urlopen(logo_request, timeout=60) as response:
+              image_data = response.read()
+              content_type = response.headers.get("Content-Type", "")
+
+          if not content_type.startswith("image/") or not image_data:
+              raise SystemExit("Logo URL did not return a valid image.")
+
+          output = Path("assets/app_launcher_source.png")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_bytes(image_data)
+
+          print("Owner app logo downloaded.")
           PY
 
       - name: Install Flutter Dependencies
         run: flutter pub get
+
+      - name: Generate Android Launcher Icons
+        run: dart run flutter_launcher_icons
 
       - name: Check Supabase Configuration
         env:
