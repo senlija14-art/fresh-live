@@ -33,9 +33,11 @@ class _HomeScreenState extends State<HomeScreen> {
   static const Color red = Color(0xFFD20B42);
 
   final List<LiveRoom> _rooms = [];
+
   bool _loading = true;
   bool _creatingRoom = false;
   String? _error;
+  String? _bannerPhotoUrl;
   String _searchQuery = '';
   String _selectedTab = 'Hot';
 
@@ -43,6 +45,34 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadRooms();
+    _loadBannerPhoto();
+  }
+
+  Future<void> _loadBannerPhoto() async {
+    try {
+      final response = await Supabase.instance.client
+          .from('app_control_settings')
+          .select('setting_value')
+          .eq('setting_key', 'banner_photo_url')
+          .maybeSingle();
+
+      if (!mounted) return;
+
+      final value = response?['setting_value'];
+
+      setState(() {
+        _bannerPhotoUrl =
+            value is String && value.trim().isNotEmpty
+                ? value.trim()
+                : null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        _bannerPhotoUrl = null;
+      });
+    }
   }
 
   Future<void> _loadRooms() async {
@@ -358,7 +388,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: RefreshIndicator(
                   color: gold,
                   backgroundColor: deep,
-                  onRefresh: _loadRooms,
+                  onRefresh: () async {
+                    await Future.wait([
+                      _loadRooms(),
+                      _loadBannerPhoto(),
+                    ]);
+                  },
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.only(bottom: 14),
@@ -581,109 +616,149 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         child: Stack(
           children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment.center,
-                    radius: 1.15,
-                    colors: [
-                      const Color(0x66E8B8FF),
-                      Colors.transparent,
+            if (_bannerPhotoUrl != null)
+              Positioned.fill(
+                child: Image.network(
+                  _bannerPhotoUrl!,
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: double.infinity,
+                  errorBuilder: (context, error, stackTrace) {
+                    return _buildDefaultBannerBackground();
+                  },
+                ),
+              )
+            else
+              Positioned.fill(
+                child: _buildDefaultBannerBackground(),
+              ),
+
+            if (_bannerPhotoUrl == null)
+              ...[
+                Positioned(
+                  left: 15,
+                  top: 12,
+                  child: Icon(
+                    Icons.auto_awesome,
+                    color: Color(0xFFFFF0B5),
+                    size: 20,
+                  ),
+                ),
+                Positioned(
+                  right: 18,
+                  top: 10,
+                  child: Icon(
+                    Icons.star_rounded,
+                    color: Color(0xFFFFE28B),
+                    size: 25,
+                  ),
+                ),
+                Positioned(
+                  left: 24,
+                  bottom: 12,
+                  child: Icon(
+                    Icons.stars_rounded,
+                    color: Color(0xFFFFE28B),
+                    size: 30,
+                  ),
+                ),
+                Positioned(
+                  right: 24,
+                  bottom: 10,
+                  child: Icon(
+                    Icons.workspace_premium_rounded,
+                    color: Color(0xFFFFE28B),
+                    size: 34,
+                  ),
+                ),
+                Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text(
+                        'Weekly',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 37,
+                          height: 0.95,
+                          fontWeight: FontWeight.w900,
+                          fontStyle: FontStyle.italic,
+                          letterSpacing: 1.2,
+                          shadows: [
+                            Shadow(
+                              color: Colors.black87,
+                              blurRadius: 5,
+                              offset: Offset(2, 3),
+                            ),
+                            Shadow(
+                              color: Color(0xFFFFE7A0),
+                              blurRadius: 12,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Text(
+                        'STAR',
+                        style: TextStyle(
+                          color: Color(0xFFFFE6A0),
+                          fontSize: 31,
+                          height: 0.98,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 5,
+                          shadows: [
+                            Shadow(
+                              color: Colors.black87,
+                              blurRadius: 5,
+                              offset: Offset(2, 3),
+                            ),
+                            Shadow(
+                              color: Color(0xFFFFD45A),
+                              blurRadius: 10,
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ),
-            ),
-            const Positioned(
-              left: 15,
-              top: 12,
-              child: Icon(
-                Icons.auto_awesome,
-                color: Color(0xFFFFF0B5),
-                size: 20,
-              ),
-            ),
-            const Positioned(
-              right: 18,
-              top: 10,
-              child: Icon(
-                Icons.star_rounded,
-                color: Color(0xFFFFE28B),
-                size: 25,
-              ),
-            ),
-            const Positioned(
-              left: 24,
-              bottom: 12,
-              child: Icon(
-                Icons.stars_rounded,
-                color: Color(0xFFFFE28B),
-                size: 30,
-              ),
-            ),
-            const Positioned(
-              right: 24,
-              bottom: 10,
-              child: Icon(
-                Icons.workspace_premium_rounded,
-                color: Color(0xFFFFE28B),
-                size: 34,
-              ),
-            ),
-            Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text(
-                    'Weekly',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 37,
-                      height: 0.95,
-                      fontWeight: FontWeight.w900,
-                      fontStyle: FontStyle.italic,
-                      letterSpacing: 1.2,
-                      shadows: [
-                        Shadow(
-                          color: Colors.black87,
-                          blurRadius: 5,
-                          offset: Offset(2, 3),
-                        ),
-                        Shadow(
-                          color: Color(0xFFFFE7A0),
-                          blurRadius: 12,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Text(
-                    'STAR',
-                    style: TextStyle(
-                      color: Color(0xFFFFE6A0),
-                      fontSize: 31,
-                      height: 0.98,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 5,
-                      shadows: [
-                        Shadow(
-                          color: Colors.black87,
-                          blurRadius: 5,
-                          offset: Offset(2, 3),
-                        ),
-                        Shadow(
-                          color: Color(0xFFFFD45A),
-                          blurRadius: 10,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+              ],
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildDefaultBannerBackground() {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFF16003B),
+                Color(0xFF4B16A0),
+                Color(0xFF9A43D8),
+                Color(0xFF26004E),
+              ],
+            ),
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment.center,
+              radius: 1.15,
+              colors: [
+                const Color(0x66E8B8FF),
+                Colors.transparent,
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
