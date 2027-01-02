@@ -24,12 +24,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
   static const Color aqua = Color(0xFF20D9D0);
   static const Color white = Colors.white;
 
+  static const double profilePhotoSize = 88;
+  static const double profileFrameSize = 124;
+
   final SupabaseClient client = Supabase.instance.client;
 
   bool loading = true;
   bool isAppOwner = false;
   String? error;
+
   Map<String, dynamic> profile = {};
+
   String loadedPublicId = '';
   String selectedFrameUrl = '';
 
@@ -71,7 +76,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         result = Map<String, dynamic>.from(profileData);
       }
 
-      // Load the selected profile frame.
       String frameUrl = '';
 
       final selectedFrameId =
@@ -337,6 +341,74 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  // Transparent profile photo with PNG/GIF frame overlay.
+  Widget profileAvatar() {
+    return SizedBox(
+      width: profileFrameSize,
+      height: profileFrameSize,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // Profile photo has no extra colored background.
+          ClipOval(
+            child: SizedBox(
+              width: profilePhotoSize,
+              height: profilePhotoSize,
+              child: photoUrl.isNotEmpty
+                  ? Image.network(
+                      photoUrl,
+                      width: profilePhotoSize,
+                      height: profilePhotoSize,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) {
+                        return const SizedBox.expand(
+                          child: ColoredBox(
+                            color: Colors.transparent,
+                            child: Icon(
+                              Icons.person,
+                              color: gold,
+                              size: 48,
+                            ),
+                          ),
+                        );
+                      },
+                    )
+                  : const SizedBox.expand(
+                      child: ColoredBox(
+                        color: Colors.transparent,
+                        child: Icon(
+                          Icons.person,
+                          color: gold,
+                          size: 48,
+                        ),
+                      ),
+                    ),
+            ),
+          ),
+
+          // Transparent PNG or animated GIF frame.
+          if (selectedFrameUrl.isNotEmpty)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Image.network(
+                  selectedFrameUrl,
+                  width: profileFrameSize,
+                  height: profileFrameSize,
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.high,
+                  errorBuilder: (_, __, ___) {
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget profileHeader() {
     return Container(
       width: double.infinity,
@@ -366,55 +438,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       child: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: gold, width: 2.5),
-              boxShadow: [
-                BoxShadow(
-                  color: gold.withOpacity(0.4),
-                  blurRadius: 16,
-                ),
-              ],
-            ),
-            child: SizedBox(
-              width: 124,
-              height: 124,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  CircleAvatar(
-                    radius: 52,
-                    backgroundColor: purple,
-                    backgroundImage: photoUrl.isNotEmpty
-                        ? NetworkImage(photoUrl)
-                        : null,
-                    child: photoUrl.isEmpty
-                        ? const Icon(
-                            Icons.person,
-                            color: gold,
-                            size: 55,
-                          )
-                        : null,
-                  ),
-                  if (selectedFrameUrl.isNotEmpty)
-                    IgnorePointer(
-                      child: Image.network(
-                        selectedFrameUrl,
-                        width: 124,
-                        height: 124,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) {
-                          return const SizedBox.shrink();
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
+          profileAvatar(),
+
           const SizedBox(height: 12),
+
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -440,6 +467,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ],
           ),
+
           if (isAppOwner) ...[
             Container(
               padding: const EdgeInsets.symmetric(
@@ -482,7 +510,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             const SizedBox(height: 8),
           ],
+
           const SizedBox(height: 8),
+
           Wrap(
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -767,6 +797,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         children: [
           profileHeader(),
           statistics(),
+
           Row(
             children: [
               membershipCard(
@@ -800,7 +831,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ],
           ),
+
           const SizedBox(height: 13),
+
           sectionCard([
             _ProfileShortcut(
               'Wallet',
@@ -851,7 +884,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
           ]),
+
           const SizedBox(height: 13),
+
           sectionCard([
             _ProfileShortcut(
               'Host Center',
