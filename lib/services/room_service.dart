@@ -22,30 +22,24 @@ class RoomService {
   Future<Map<String, dynamic>?> getMyPermanentRoom() async {
     _userId;
 
-    try {
-      final result = await _db.rpc('get_my_permanent_room');
+    final result = await _db.rpc('get_my_permanent_room');
 
-      if (result is List && result.isNotEmpty) {
-        return Map<String, dynamic>.from(result.first);
-      }
-
-      if (result is Map) {
-        return Map<String, dynamic>.from(result);
-      }
-
-      return null;
-    } catch (e) {
-      throw Exception('Could not load your permanent room: $e');
+    if (result is List && result.isNotEmpty) {
+      return Map<String, dynamic>.from(result.first);
     }
+
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+
+    return null;
   }
 
   Future<String?> getMyPermanentRoomId() async {
     final room = await getMyPermanentRoom();
     final id = room?['room_id']?.toString();
 
-    if (id == null || id.trim().isEmpty) {
-      return null;
-    }
+    if (id == null || id.trim().isEmpty) return null;
 
     return id;
   }
@@ -55,19 +49,52 @@ class RoomService {
       throw Exception('Room ID is missing.');
     }
 
-    final result = await _db
-        .from('room_seats')
-        .select('room_id, seat_number, user_id, updated_at')
-        .eq('room_id', roomId)
-        .order('seat_number');
+    final result = await _db.rpc(
+      'get_room_seats',
+      params: {'p_room_id': roomId},
+    );
 
-    return result
-        .map<RoomSeat>(
-          (item) => RoomSeat.fromMap(
-            Map<String, dynamic>.from(item),
-          ),
-        )
+    return (result as List)
+        .map((item) => RoomSeat.fromMap(
+              Map<String, dynamic>.from(item),
+            ))
         .toList();
+  }
+
+  Future<void> takeSeat({
+    required String roomId,
+    required int seatNumber,
+  }) async {
+    _userId;
+
+    if (roomId.trim().isEmpty) {
+      throw Exception('Room ID is missing.');
+    }
+
+    if (seatNumber < 1) {
+      throw Exception('Invalid seat number.');
+    }
+
+    await _db.rpc(
+      'take_room_seat',
+      params: {
+        'p_room_id': roomId,
+        'p_seat_number': seatNumber,
+      },
+    );
+  }
+
+  Future<void> leaveSeat(String roomId) async {
+    if (_db.auth.currentUser == null) return;
+
+    if (roomId.trim().isEmpty) {
+      throw Exception('Room ID is missing.');
+    }
+
+    await _db.rpc(
+      'leave_room_seat',
+      params: {'p_room_id': roomId},
+    );
   }
 
   Future<List<RoomMember>> getMembers(String roomId) async {
@@ -81,20 +108,17 @@ class RoomService {
         .eq('room_id', roomId)
         .order('last_seen');
 
-    if (result.isEmpty) {
-      return [];
-    }
+    if (result.isEmpty) return [];
 
     final members = List<Map<String, dynamic>>.from(result);
+
     final userIds = members
         .map((member) => member['user_id'].toString())
         .where((id) => id.isNotEmpty)
         .toSet()
         .toList();
 
-    if (userIds.isEmpty) {
-      return [];
-    }
+    if (userIds.isEmpty) return [];
 
     final profiles = await _db
         .from('profiles')
@@ -124,7 +148,8 @@ class RoomService {
         id: userId,
         roomId: roomId,
         userId: userId,
-        userName: (profile?['display_name'] ?? 'User').toString(),
+        userName:
+            (profile?['display_name'] ?? 'User').toString(),
         userPhoto: profile?['photo_url']?.toString(),
         role: userId == ownerId ? 'host' : 'audience',
         joinedAt: DateTime.tryParse(
@@ -136,48 +161,36 @@ class RoomService {
   }
 
   Future<void> joinRoom(String roomId) async {
-    if (roomId.trim().isEmpty) {
-      throw Exception('Room ID is missing.');
-    }
-
     _userId;
 
     await _db.rpc(
       'join_live_room',
-      params: {
-        'p_room_id': roomId.trim(),
-      },
+      params: {'p_room_id': roomId.trim()},
     );
   }
 
   Future<void> leaveRoom(String roomId) async {
-    if (_db.auth.currentUser == null || roomId.trim().isEmpty) {
+    if (_db.auth.currentUser == null ||
+        roomId.trim().isEmpty) {
       return;
     }
 
+    await leaveSeat(roomId);
+
     await _db.rpc(
       'leave_live_room',
-      params: {
-        'p_room_id': roomId.trim(),
-      },
+      params: {'p_room_id': roomId.trim()},
     );
   }
 
   Future<void> closeRoomIfEmpty(String roomId) async {
-    if (roomId.trim().isEmpty) {
-      return;
-    }
+    if (roomId.trim().isEmpty) return;
 
     final members = await _db
         .from('live_room_members')
         .select('user_id')
         .eq('room_id', roomId);
 
-    if (members.isNotEmpty) {
-      return;
-    }
-
-    // Room deletion is intentionally not performed here.
-    // The database room lifecycle must decide when to close it.
+    if (members.isNotEmpty) return;
   }
 }
