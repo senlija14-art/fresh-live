@@ -11,18 +11,41 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen>
+    with WidgetsBindingObserver {
   bool _isLoading = false;
   bool _isPhotoLoading = true;
+
   String? _loginPhotoUrl;
+  String? _displayPhotoUrl;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadLoginPhoto();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadLoginPhoto();
+    }
+  }
+
   Future<void> _loadLoginPhoto() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isPhotoLoading = true;
+    });
+
     try {
       final response = await Supabase.instance.client
           .from('app_control_settings')
@@ -34,16 +57,58 @@ class _LoginScreenState extends State<LoginScreen> {
 
       final value = response?['setting_value'];
 
+      String? photoUrl;
+
+      if (value is String) {
+        photoUrl = value.trim();
+      } else if (value is Map) {
+        final url = value['url'];
+        if (url is String) {
+          photoUrl = url.trim();
+        }
+      }
+
+      if (photoUrl == null || photoUrl.isEmpty) {
+        setState(() {
+          _loginPhotoUrl = null;
+          _displayPhotoUrl = null;
+          _isPhotoLoading = false;
+        });
+        return;
+      }
+
+      final uri = Uri.tryParse(photoUrl);
+
+      if (uri == null || !uri.hasScheme) {
+        setState(() {
+          _loginPhotoUrl = null;
+          _displayPhotoUrl = null;
+          _isPhotoLoading = false;
+        });
+        return;
+      }
+
+      final refreshedUrl = uri.replace(
+        queryParameters: {
+          ...uri.queryParameters,
+          'fresh_live_refresh':
+              DateTime.now().millisecondsSinceEpoch.toString(),
+        },
+      ).toString();
+
       setState(() {
-        _loginPhotoUrl =
-            value is String && value.trim().isNotEmpty ? value.trim() : null;
+        _loginPhotoUrl = photoUrl;
+        _displayPhotoUrl = refreshedUrl;
         _isPhotoLoading = false;
       });
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Login photo loading error: $error');
+
       if (!mounted) return;
 
       setState(() {
         _loginPhotoUrl = null;
+        _displayPhotoUrl = null;
         _isPhotoLoading = false;
       });
     }
@@ -111,9 +176,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 strokeWidth: 2,
               ),
             )
-          : _loginPhotoUrl != null
+          : _displayPhotoUrl != null
               ? Image.network(
-                  _loginPhotoUrl!,
+                  _displayPhotoUrl!,
+                  key: ValueKey(_displayPhotoUrl),
                   fit: BoxFit.cover,
                   width: 116,
                   height: 116,
