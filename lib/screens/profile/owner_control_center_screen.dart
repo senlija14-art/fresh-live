@@ -22,6 +22,7 @@ class _OwnerControlCenterScreenState
 
   static const String appAssetsBucket = 'app-assets';
   static const String bannerSettingKey = 'banner_photo_urls';
+  static const String appLogoSettingKey = 'app_logo_url';
 
   final SupabaseClient db = Supabase.instance.client;
   final ImagePicker picker = ImagePicker();
@@ -243,6 +244,55 @@ class _OwnerControlCenterScreenState
     );
 
     return db.storage.from(appAssetsBucket).getPublicUrl(path);
+  }
+
+  Future<void> uploadAppLogo() async {
+    if (saving) return;
+
+    try {
+      if (!await verifyOwner()) {
+        throw Exception('Owner access denied.');
+      }
+
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 95,
+      );
+
+      if (picked == null) return;
+
+      setState(() => saving = true);
+
+      final url = await uploadImageFile(
+        picked: picked,
+        folder: 'app-logo',
+      );
+
+      final user = db.auth.currentUser;
+
+      if (user == null) {
+        throw Exception('Please sign in again.');
+      }
+
+      await db.from('app_control_settings').upsert({
+        'setting_key': appLogoSettingKey,
+        'setting_value': url,
+        'updated_by': user.id,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+
+      if (!mounted) return;
+
+      setState(() {
+        settings[appLogoSettingKey] = url;
+      });
+
+      notify('App logo updated successfully.');
+    } catch (e) {
+      notify('App logo upload failed: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
   }
 
   Future<void> uploadLoginPhoto() async {
@@ -583,7 +633,7 @@ class _OwnerControlCenterScreenState
                     right: 4,
                     top: 4,
                     child: Material(
-                      color: Colors.black.withOpacity(0.75),
+                      color: const Color(0xBF000000),
                       shape: const CircleBorder(),
                       child: IconButton(
                         constraints: const BoxConstraints(
@@ -1067,6 +1117,16 @@ class _OwnerControlCenterScreenState
                             ),
                           ],
                         ),
+                      ),
+                      sectionTitle(
+                        'App Branding',
+                        Icons.branding_watermark,
+                      ),
+                      appPhotoTile(
+                        title: 'App Logo',
+                        settingKey: appLogoSettingKey,
+                        icon: Icons.apps,
+                        onUpload: uploadAppLogo,
                       ),
                       sectionTitle(
                         'Photos & Banners',
